@@ -1,18 +1,18 @@
-/* ============ net.js — conexión entre los jugadores de una sala ============
- * Topología en estrella: el ANFITRIÓN habla con cada invitado; los invitados
- * sólo hablan con el anfitrión (él reenvía lo que haga falta).
+/* ============ net.js — connection between the players in a room ============
+ * Star topology: the HOST talks to each guest; guests only talk to the
+ * host (who forwards whatever is needed).
  *
- * Dos caminos, a la vez:
- *   directo  WebRTC (canal de datos entre navegadores, sin pasar por ningún
- *            servidor). La negociación (señalización) va por la base de datos.
- *            Sólo con STUN gratuito de Google: si la red no deja conectar
- *            directo (algunos routers y datos móviles), esa pareja no puede
- *            jugar junta. El TURN de Cloudflare se QUITÓ el 15-10-2026 (de pago).
- *   relé     (APAGADO) los mensajes irían por la Realtime Database:
- *            rooms/{sala}/q/{destinatario}/{id}, a 1 $ el GB.
+ * Two paths, at the same time:
+ *   direct   WebRTC (data channel between browsers, without going through any
+ *            server). Negotiation (signaling) goes through the database.
+ *            Only Google's free STUN: if the network doesn't allow a direct
+ *            connection (some routers and mobile data), that pair can't
+ *            play together. Cloudflare's TURN was REMOVED on 15-10-2026 (paid).
+ *   relay    (DISABLED) messages would go through the Realtime Database:
+ *            rooms/{room}/q/{recipient}/{id}, at $1 per GB.
  *
- * Se envía por el canal directo si está abierto; si no, por el relé. El que
- * recibe escucha los dos, así que no hace falta ponerse de acuerdo.
+ * Messages go over the direct channel if it's open; otherwise via the relay.
+ * The receiver listens on both, so no agreement is needed.
  *
  * API:  open(roomId, isHost, hostUid) · close() · send(to, msg) · toHost(msg)
  *       broadcast(msg) · on(fn(from, msg)) · onPeer(fn(uid, state))
@@ -20,11 +20,11 @@
  */
 G.Net = (() => {
   const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
-  const DIRECT_TIMEOUT = 9000;     // ms para conseguir canal directo antes de usar el relé
-  // Relé por la Realtime Database APAGADO (12-10-2026): a 1 $ el GB era lo que más
-  // costaba del cooperativo. Sin conexión directa, esa pareja no puede jugar
-  // junta ('failed') y el anfitrión lo reintenta cada RETRY_MS. Por la base de datos
-  // sólo pasa la señalización (unos pocos mensajes pequeños para conectarse).
+  const DIRECT_TIMEOUT = 9000;     // ms to establish a direct channel before using the relay
+  // Realtime Database relay DISABLED (12-10-2026): at $1 per GB it was the most
+  // expensive part of co-op. Without a direct connection, that pair can't play
+  // together ('failed') and the host retries every RETRY_MS. Only signaling goes
+  // through the database (a few small messages to connect).
   const ALLOW_RELAY = false, RETRY_MS = 15000;
 
 
@@ -33,7 +33,7 @@ G.Net = (() => {
   const peers = new Map();         // uid -> { pc, dc, mode, timer }
   const handlers = new Set(), peerHandlers = new Set();
   const stats = { sent: 0, recv: 0, relaySent: 0,
-    // Sólo los datos de la partida que se han mandado bien (sin ICE/SCTP/DTLS/TURN).
+    // Only game data that was sent successfully (excluding ICE/SCTP/DTLS/TURN).
     sentBytes: 0, jsonBytes: 0, recvBytes: 0, binarySent: 0, binaryRecv: 0, invalidBinary: 0 };
 
   function emitPeer(u) {
@@ -41,7 +41,7 @@ G.Net = (() => {
     peerHandlers.forEach(fn => { try { fn(u, p ? p.mode : 'closed'); } catch (e) { console.warn(e); } });
   }
 
-  // ---------------- apertura ----------------
+  // ---------------- opening ----------------
 
   function open(id, host, hostId) {
     if (roomId === id) return;
@@ -59,8 +59,8 @@ G.Net = (() => {
       if (m.sig) onSignal(m.f, m.sig);
       else deliver(m.f, m.d);
     });
-    // Invitado: hueco para el anfitrión desde ya (se sustituye al llegar su
-    // oferta). Así, si no llega nunca, se sigue por el relé y se sabe cuándo se va.
+    // Guest: reserve a slot for the host right away (replaced when its offer
+    // arrives). That way, if it never arrives, we fall back to the relay and know when it leaves.
     if (!isHost) {
       const p = { pc: null, dc: null, mode: 'connecting', timer: 0 };
       p.timer = setTimeout(() => { if (p.mode === 'connecting') { p.mode = ALLOW_RELAY ? 'relay' : 'failed'; emitPeer(hostId); } }, DIRECT_TIMEOUT + 3000);
@@ -74,7 +74,7 @@ G.Net = (() => {
     roomId = null; isHost = false; hostUid = null;
   }
 
-  /** El anfitrión llama a esto cuando cambian los miembros de la sala. */
+  /** The host calls this when the room's members change. */
   function syncMembers(uids) {
     if (!roomId) return;
     if (isHost) {
@@ -90,7 +90,7 @@ G.Net = (() => {
   function newPeer(u) {
     const p = { pc: null, dc: null, mode: 'connecting', timer: 0 };
     peers.set(u, p);
-    // Sin WebRTC (navegador antiguo o bloqueado): directamente por el relé.
+    // No WebRTC (old or blocked browser): go straight to the relay.
     let pc;
     try { pc = p.pc = new RTCPeerConnection({ iceServers: ICE }); }
     catch (e) { p.mode = 'relay'; emitPeer(u); return p; }
@@ -98,7 +98,7 @@ G.Net = (() => {
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed' && p.mode !== 'closed') useRelay(u);
     };
-    // Si en unos segundos no hay canal directo, se sigue por el relé.
+    // If there's no direct channel within a few seconds, fall back to the relay.
     p.timer = setTimeout(() => { if (p.mode === 'connecting') useRelay(u); }, DIRECT_TIMEOUT);
     emitPeer(u);
     return p;
@@ -110,9 +110,9 @@ G.Net = (() => {
     dc.binaryType = 'arraybuffer';
     dc.onopen = () => {
       clearTimeout(p.timer); p.mode = 'direct';
-      // Aviso de que entendemos binario (las versiones viejas lo ignoran); hasta que el otro
-      // mande el suyo, se le habla en JSON.
-      try { dc.send(JSON.stringify({ k: 'net-cap', binary: G.NetCodec.version })); } catch (e) { /* el JSON sigue valiendo */ }
+      // Announce that we understand binary (old versions ignore it); until the peer
+      // sends its own, we talk to it in JSON.
+      try { dc.send(JSON.stringify({ k: 'net-cap', binary: G.NetCodec.version })); } catch (e) { /* JSON still works */ }
       emitPeer(u);
     };
     dc.onclose = () => { if (p.mode === 'direct') { p.mode = 'connecting'; useRelay(u); } };
@@ -141,15 +141,15 @@ G.Net = (() => {
     const p = peers.get(u);
     if (!p || p.mode === 'direct' || p.mode === 'closed' || p.mode === 'failed') return;
     if (ALLOW_RELAY) { p.mode = 'relay'; emitPeer(u); return; }
-    // Sin relé: no se puede jugar con esa persona por ahora. El anfitrión reintenta.
+    // No relay: can't play with that person for now. The host retries.
     clearTimeout(p.timer);
     p.mode = 'failed';
-    try { if (p.pc) p.pc.close(); } catch (e) { /* nada */ }
+    try { if (p.pc) p.pc.close(); } catch (e) { /* nothing */ }
     emitPeer(u);
     if (isHost) p.timer = setTimeout(() => { if (peers.get(u) === p && p.mode === 'failed' && roomId) { drop(u, true); connect(u); } }, RETRY_MS);
   }
 
-  /** Anfitrión: abre conexión con un invitado. */
+  /** Host: opens a connection with a guest. */
   async function connect(u) {
     if (!roomId || peers.has(u)) return;
     const p = newPeer(u);
@@ -162,7 +162,7 @@ G.Net = (() => {
     } catch (e) { useRelay(u); }
   }
 
-  const pendingIce = new Map();     // candidatos que llegan antes que la oferta
+  const pendingIce = new Map();     // candidates that arrive before the offer
 
   async function onSignal(from, sig) {
     let p = peers.get(from);
@@ -186,7 +186,7 @@ G.Net = (() => {
         else { if (!pendingIce.has(from)) pendingIce.set(from, []); pendingIce.get(from).push(sig.c); }
       }
     } catch (e) {
-      console.warn('[Net] señalización:', e.message);
+      console.warn('[Net] signaling:', e.message);
       useRelay(from);
     }
   }
@@ -198,17 +198,17 @@ G.Net = (() => {
     if (!p) return;
     clearTimeout(p.timer);
     p.mode = 'closed';
-    try { if (p.dc) p.dc.close(); } catch (e) { /* nada */ }
-    try { if (p.pc) p.pc.close(); } catch (e) { /* nada */ }
+    try { if (p.dc) p.dc.close(); } catch (e) { /* nothing */ }
+    try { if (p.pc) p.pc.close(); } catch (e) { /* nothing */ }
     peers.delete(u);
     if (!silent) emitPeer(u);
   }
 
-  // ---------------- envío / recepción ----------------
+  // ---------------- sending / receiving ----------------
 
   function relayPush(to, env) {
     if (!rtdb || !roomId) return;
-    rtdb.ref('rooms/' + roomId + '/q/' + to).push(JSON.stringify(env)).catch(e => console.warn('[Net] relé:', e.code || e.message));
+    rtdb.ref('rooms/' + roomId + '/q/' + to).push(JSON.stringify(env)).catch(e => console.warn('[Net] relay:', e.code || e.message));
   }
 
   function send(to, msg) {
@@ -226,10 +226,10 @@ G.Net = (() => {
         stats.jsonBytes += jsonBytes;
         if (binary) stats.binarySent++;
         return;
-      } catch (e) { /* cae al relé */ }
+      } catch (e) { /* falls back to the relay */ }
     }
-    // Sin relé, los datos de la partida no van por la base de datos (se pierden: esa
-    // pareja no está conectada). Sólo pasa el aviso de empezar.
+    // Without the relay, game data doesn't go through the database (it's dropped: that
+    // pair isn't connected). Only the start notice gets through.
     if (!ALLOW_RELAY && !(msg && msg.k === 'start')) return;
     stats.relaySent++;
     relayPush(to, { f: uid, d: msg });
@@ -248,7 +248,7 @@ G.Net = (() => {
     on(fn) { handlers.add(fn); }, off(fn) { handlers.delete(fn); },
     onPeer(fn) { peerHandlers.add(fn); },
     mode(u) { const p = peers.get(u); return p ? p.mode : 'closed'; },
-    /** ¿Va por el relé (o no hay conexión)? Entonces se manda menos a menudo. */
+    /** Going through the relay (or no connection)? Then send less often. */
     slow(u) { const p = peers.get(u); return !p || p.mode !== 'direct'; },
     peers() { return [...peers.keys()]; },
     get open_() { return !!roomId; },

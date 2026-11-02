@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contact · PokéSurvivor</title>
+<meta name="description" content="How to contact PokéSurvivor: email, bugs and suggestions.">
+<link rel="canonical" href="https://pokesurvivor.com/contact/">
+<meta name="theme-color" content="#0a1430">
+<link rel="icon" href="../favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="48x48" href="../assets/icons/icon-48.png"><link rel="icon" type="image/png" sizes="96x96" href="../assets/icons/icon-96.png">
+<link rel="stylesheet" href="../css/pages.css">
+<style>
+  .contact { list-style: none; padding: 0; display: grid; gap: 10px; }
+  .contact li { background: rgba(5,10,30,.45); border: 2px solid rgba(244,248,255,.25); border-radius: 10px; padding: 12px 14px; margin: 0; }
+  .contact b { display: block; color: var(--gold); font-family: 'Pixelify', sans-serif; font-size: 19px; }
+  .contact .mail { font-size: 18px; word-break: break-all; }
+  .contact .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .btn.small { font-size: 15px; padding: 6px 14px; }
+  #copied { color: #5fe08a; margin-left: 6px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../">PokéSurvivor</a>
+  <nav><a class="play" href="../">Back to the game</a></nav>
+</header>
+<main>
+<article class="doc">
+  <h1>Contact</h1>
+  <p class="lead">Found a bug, have an idea or want to tell us something? Get in touch.</p>
+  <ul class="contact">
+    <li>
+      <b>Email</b>
+      <span class="mail" id="mail">jpieratorregrosa@gmail.com</span>
+      <div class="row">
+        <a class="btn small" href="mailto:jpieratorregrosa@gmail.com?subject=Pok%C3%A9Survivor">Send an email</a>
+        <button class="btn small ghost" id="copy" type="button">Copy</button>
+        <span id="copied"></span>
+      </div>
+      <p>For anything: questions, account problems, suggestions, or if you are a rights holder and want something removed.</p>
+    </li>
+    <li>
+      <b>Bugs and suggestions</b>
+      <p>If you have a GitHub account, you can open an issue in the game's repository.</p>
+      <div class="row"><a class="btn small ghost" href="https://github.com/JPTER78/pokesurvivor/issues" target="_blank" rel="noopener">GitHub</a></div>
+    </li>
+    <li>
+      <b>Cryptocurrencies</b>
+      <p>PokéSurvivor has no official cryptocurrency, token or NFT, and its author has not created any. Any token using the game's name was created by third parties: we take no responsibility for any purchase, sale or investment you make with them, and nothing here is investment advice.</p>
+    </li>
+  </ul>
+</article>
+</main>
+<script>
+  document.getElementById('copy').onclick = function () {
+    var t = document.getElementById('mail').textContent;
+    var ok = function () { document.getElementById('copied').textContent = 'Copied!'; };
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(ok, function () {});
+    else { var r = document.createRange(); r.selectNodeContents(document.getElementById('mail')); var s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand('copy'); ok(); }
+  };
+</script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-# Vídeos de demostración (pesan mucho; se pueden subir aparte)
+# Demo videos (they are heavy; they can be uploaded separately)
 videos/
 
 # Cachés de los scripts de descarga
@@ -16,8 +16,11 @@ Thumbs.db
 desktop.ini
 .DS_Store
 
-# Contactos privados (emails de terceros): nunca al repositorio público
+# Private contacts (third-party emails): never in the public repository
 docs/CONTACTOS_CREADORES.md
 
 # Caché local de wrangler (Cloudflare)
 .wrangler/
+
+# Generated art prompt page (tools/gen_art_prompts.js)
+art-prompts/

@@ -1,22 +1,22 @@
-/* ============ events.js — eventos a mitad de partida y duendes del tesoro ============
+/* ============ events.js — mid-run events and treasure goblins ============
  *
- * Cada 4-5 minutos (nunca con un jefe vivo ni en la grieta) pasa uno de estos:
+ * Every 4-5 minutes (never while a boss is alive or in the rift) one of these happens:
  *
- *   horde   Horda de un tipo: 30 s en los que todos los que salen son de un
- *           mismo tipo (si tu tipo les gana, es tu momento)
- *   gold    Hora dorada: 30 s de enemigos dorados que dan el doble de
- *           experiencia y a veces sueltan monedas
- *   lost    Pokémon perdido: lo tocas, te sigue y lo llevas hasta la marca.
- *           Los enemigos le hacen daño; si cae (o tardas más de 2 min), se va.
- *           Premio: cura la mitad de la vida, monedas, un ticket y, 1 de cada
- *           5 veces, se une a tu colección.
+ *   horde   Single-type horde: 30 s during which every spawn is of the
+ *           same type (if your type beats it, this is your moment)
+ *   gold    Golden hour: 30 s of golden enemies that give double
+ *           experience and sometimes drop coins
+ *   lost    Lost Pokémon: touch it, it follows you, and you escort it to the marker.
+ *           Enemies damage it; if it faints (or you take more than 2 min), it leaves.
+ *           Reward: heals half your HP, coins, a ticket and, 1 time in
+ *           5, it joins your collection.
  *
- * Duendes del tesoro (1-2 por partida, ver Enemy behavior 'thief'): un
- * Meowth cargado de monedas (o, 1 de cada 4, un Gholdengo con un ticket ×10)
- * que huye y se escapa a los 15 s si no lo atrapas.
+ * Treasure goblins (1-2 per run, see Enemy behavior 'thief'): a
+ * Meowth loaded with coins (or, 1 time in 4, a Gholdengo with a ×10 ticket)
+ * that flees and escapes after 15 s if you don't catch it.
  *
- * Cooperativo: decide el anfitrión y avisa con 'ev' (ver coop.js). Todos ven lo
- * mismo y el premio es para todos.
+ * Co-op: the host decides and announces it with 'ev' (see coop.js). Everyone sees the
+ * same thing and the reward is for everyone.
  */
 G.Events = (() => {
   const EVERY = [240, 300], DUR = 30, LOST_TIME = 120;
@@ -32,7 +32,7 @@ G.Events = (() => {
     thiefT = G.U.rand(THIEF_FIRST[0], THIEF_FIRST[1]); thieves = 0;
   }
 
-  // ---------------- ciclo ----------------
+  // ---------------- cycle ----------------
 
   function update(dt, players, time) {
     if (cur) {
@@ -82,9 +82,9 @@ G.Events = (() => {
 
   function announce() {
     if (!cur) return;
-    if (cur.id === 'horde') say('¡Horda de tipo ' + G.U.TYPE_NAME[cur.type] + '!', 3, G.U.TYPE_COLOR[cur.type]);
-    else if (cur.id === 'gold') say('¡Hora dorada! Doble de experiencia', 3, '#ffd23f');
-    else if (lost) say('¡Un ' + lost.name + ' se ha perdido! Búscalo y llévalo a la marca', 3.4, '#7dffb0');
+    if (cur.id === 'horde') say(`A ${G.U.TYPE_NAME[cur.type]}-type horde!`, 3, G.U.TYPE_COLOR[cur.type]);
+    else if (cur.id === 'gold') say('Golden hour! Double experience', 3, '#ffd23f');
+    else if (lost) say(`A ${lost.name} is lost! Find it and take it to the marker`, 3.4, '#7dffb0');
     G.Audio.sfx(cur.id === 'gold' ? 'shiny' : 'surge');
   }
 
@@ -96,10 +96,10 @@ G.Events = (() => {
     if (G.Coop.isHost) G.Coop.broadcast(['ev', 'e']);
   }
 
-  /** Lo que sale durante una horda (lo usa G.Enemies.bagAt). */
+  /** What spawns during a horde (used by G.Enemies.bagAt). */
   function bag() { return cur && cur.id === 'horde' && cur.defs.length ? cur.defs : null; }
 
-  // ---------------- duende del tesoro ----------------
+  // ---------------- treasure goblin ----------------
 
   function spawnThief(players, time) {
     const gold = Math.random() < 0.25;
@@ -118,14 +118,14 @@ G.Events = (() => {
       e.life = THIEF_LIFE;
       G.EnemyMgr.add(e);
       G.FX.ring(x, y, 4, 40, '#ffd23f', 0.5, 3);
-      G.Spawner.say(gold ? '¡Un ' + mon.name + ' con un ticket ×10! ¡Atrápalo antes de que huya!'
-                         : '¡Un ' + mon.name + ' cargado de monedas! ¡Atrápalo antes de que huya!', 3.2);
+      G.Spawner.say(gold ? `A ${mon.name} with a ×10 ticket! Catch it before it runs away!`
+                         : `A ${mon.name} loaded with coins! Catch it before it runs away!`, 3.2);
       G.Audio.sfx('shiny');
       return;
     }
   }
 
-  // ---------------- Pokémon perdido ----------------
+  // ---------------- lost Pokémon ----------------
 
   function spawnLost(players) {
     const alive = players.filter(p => !p.dead);
@@ -163,7 +163,7 @@ G.Events = (() => {
 
     if (L.state === 'wait') {
       const p = players.find(o => !o.dead && G.U.dist2(o.x, o.y, L.x, L.y) < (o.r + L.r + 18) ** 2);
-      if (p) { L.state = 'follow'; L.follow = p; say('¡' + L.name + ' te sigue! Llévalo a la marca verde', 3, '#7dffb0'); G.Audio.sfx('confirm'); }
+      if (p) { L.state = 'follow'; L.follow = p; say(`${L.name} is following you! Take it to the green marker`, 3, '#7dffb0'); G.Audio.sfx('confirm'); }
       L.moving = false;
     } else {
       const p = L.follow && !L.follow.dead ? L.follow : players.find(o => !o.dead) || L.follow;
@@ -180,7 +180,7 @@ G.Events = (() => {
     }
     L.anim.loop(L.moving ? 'Walk' : 'Idle');
 
-    // Los enemigos que lo tocan le hacen daño.
+    // Enemies that touch it damage it.
     if ((L.hitCd -= dt) <= 0) {
       const hits = G.EnemyMgr.queryCircle(L.x, L.y, L.r).filter(e => !e.dead && e.behavior !== 'thief');
       if (hits.length) {
@@ -188,11 +188,11 @@ G.Events = (() => {
         L.hp -= Math.min(30, hits.reduce((a, e) => a + 4 + e.dmg * 0.12, 0));
         L.flash = 0.1;
         G.FX.burst(L.x, L.y - 10, '#ff5f6d', 4, 60);
-        if (L.hp <= 0) return gone('¡' + L.name + ' se ha asustado y ha huido…!');
+        if (L.hp <= 0) return gone(`${L.name} got scared and ran away…!`);
       }
     }
     if (L.flash > 0) L.flash -= dt;
-    if (L.t > LOST_TIME) return gone(L.name + ' se ha cansado de esperar y se ha ido…');
+    if (L.t > LOST_TIME) return gone(`${L.name} got tired of waiting and left…`);
 
     if (G.Coop.isHost && (L.netT -= dt) <= 0) {
       L.netT = 0.1;
@@ -211,7 +211,7 @@ G.Events = (() => {
     end();
   }
 
-  /** En cada ordenador: cura, y si toca, el Pokémon se une a tu colección. */
+  /** On each computer: heals, and if the roll hits, the Pokémon joins your collection. */
   function reward(dex, grant) {
     const pl = G.Game.player;
     if (pl && !pl.dead) { pl.heal(pl.maxHp * 0.5); G.FX.ring(pl.x, pl.y, 6, 70, '#5fe08a', 0.5, 3); }
@@ -219,7 +219,7 @@ G.Events = (() => {
     G.FX.burst(lost ? lost.tx : pl.x, lost ? lost.ty - 10 : pl.y, '#7dffb0', 24, 180);
     G.Audio.sfx('legend');
     if (grant && G.onRescue) G.onRescue(dex, name);
-    else say('¡Has llevado a ' + name + ' a casa! Te lo agradece', 3.2, '#7dffb0');
+    else say(`You brought ${name} home! It thanks you`, 3.2, '#7dffb0');
   }
 
   function gone(msg) {
@@ -229,7 +229,7 @@ G.Events = (() => {
     end();
   }
 
-  // ---------------- red ----------------
+  // ---------------- network ----------------
 
   function onNet(ev) {
     switch (ev[1]) {
@@ -247,15 +247,15 @@ G.Events = (() => {
     }
   }
 
-  // ---------------- dibujo ----------------
+  // ---------------- drawing ----------------
 
-  /** El Pokémon perdido y la marca, para ordenarlos por Y con el resto. */
+  /** The lost Pokémon and the marker, so they are Y-sorted with everything else. */
   function drawables() {
     if (!lost) return [];
     const L = lost;
     const now = performance.now() / 1000;
     const goal = {
-      y: L.ty - 4000,          // en el suelo, debajo de todo
+      y: L.ty - 4000,          // on the ground, beneath everything
       draw(ctx) {
         const k = 0.5 + Math.sin(now * 4) * 0.5;
         ctx.save();
@@ -281,7 +281,7 @@ G.Events = (() => {
         L.anim.draw(ctx, L.x, L.y, { flash: L.flash > 0 });
         const h = G.Sprites.bodyHeight(L.dex, 1);
         if (L.state === 'wait') {
-          // "!" que bota encima: está esperando a que lo toques.
+          // Bouncing "!" above it: it's waiting for you to touch it.
           const by = L.y - h - 14 - Math.abs(Math.sin(now * 5)) * 6;
           ctx.save();
           ctx.font = '700 16px Pixelify, monospace'; ctx.textAlign = 'center';
@@ -297,12 +297,12 @@ G.Events = (() => {
     return [goal, mon];
   }
 
-  /** Flecha en el borde hacia el Pokémon perdido (o hacia la marca, si ya te sigue). */
+  /** Edge arrow pointing to the lost Pokémon (or to the marker, if it already follows you). */
   function drawHud(ctx, w, h, pl, F) {
     const cam = G.Camera;
     if (lost) {
       const L = lost, to = L.state === 'wait' ? [L.x, L.y - 10] : [L.tx, L.ty];
-      edgeArrow(ctx, w, h, cam, to[0], to[1], '#7dffb0', (L.state === 'wait' ? L.name : 'Marca') + ' · ' +
+      edgeArrow(ctx, w, h, cam, to[0], to[1], '#7dffb0', (L.state === 'wait' ? L.name : 'Marker') + ' · ' +
                 Math.round(G.U.dist(pl.x, pl.y, to[0], to[1]) / 32) + ' m', F);
     }
     for (const e of G.EnemyMgr.all()) {
@@ -310,7 +310,7 @@ G.Events = (() => {
     }
     if (cur && cur.id !== 'lost') {
       const left = Math.max(0, Math.ceil(cur.dur - cur.t));
-      const txt = (cur.id === 'gold' ? 'HORA DORADA' : 'HORDA ' + G.U.TYPE_NAME[cur.type].toUpperCase()) + ' · ' + left + ' s';
+      const txt = (cur.id === 'gold' ? 'GOLDEN HOUR' : G.U.TYPE_NAME[cur.type].toUpperCase() + ' HORDE') + ' · ' + left + ' s';
       ctx.save();
       ctx.font = F(800, 12); ctx.textAlign = 'center';
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.8)';
@@ -350,7 +350,7 @@ G.Events = (() => {
     reset, update, bag, onNet, drawables, drawHud,
     get golden() { return !!cur && cur.id === 'gold'; },
     get current() { return cur ? cur.id : null; },
-    /** Para pruebas. */
+    /** For testing. */
     debugStart(id) { start(id, G.Game.st.time, G.Game.everyone()); },
     debugThief() { spawnThief(G.Game.everyone(), G.Game.st.time); },
     _dbg() { return lost && { x: lost.x, y: lost.y, tx: lost.tx, ty: lost.ty, state: lost.state, hp: lost.hp }; }

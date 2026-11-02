@@ -1,34 +1,34 @@
-/* ============ weather.js — climas (evento raro) ============
- * De vez en cuando (desde el minuto 2, ~1 de cada 6 minutos) llega un clima
- * que dura alrededor de un minuto. Cambia el daño según el tipo del ataque,
- * para ti y para los enemigos:
+/* ============ weather.js — weather (rare event) ============
+ * Now and then (from minute 2, ~1 in every 6 minutes) a weather arrives
+ * that lasts about a minute. It changes damage based on the attack's type,
+ * for you and for the enemies:
  *
- *   sol      Fuego ×1,5 · Agua ×0,5
- *   lluvia   Agua ×1,5 · Eléctrico ×1,2 · Fuego ×0,5
- *   arena    Roca, Tierra y Acero ×1,3; los demás pierden un poco de vida
- *   nieve    Hielo ×1,5; los demás pierden un poco de vida y van algo más lentos
- *   niebla   Fantasma, Hada y Psíquico ×1,3
+ *   sun      Fire ×1.5 · Water ×0.5
+ *   rain     Water ×1.5 · Electric ×1.2 · Fire ×0.5
+ *   sand     Rock, Ground and Steel ×1.3; the rest lose a little HP
+ *   snow     Ice ×1.5; the rest lose a little HP and move a bit slower
+ *   fog      Ghost, Fairy and Psychic ×1.3
  *
- * Cada bioma tiene sus climas más probables (el volcán, sol y arena...).
- * Lo visual es suave a propósito: un tinte leve y pocas partículas.
+ * Each biome has its most likely weathers (the volcano, sun and sand...).
+ * The visuals are deliberately subtle: a light tint and few particles.
  *
- * Cooperativo: lo decide el anfitrión y lo manda con 'wx'.
+ * Co-op: the host decides and sends it with 'wx'.
  */
 G.Weather = (() => {
   const KINDS = {
-    sun:  { name: 'Sol abrasador', icon: 'wsun', color: '#ffcb3d', tint: [255, 190, 90, 0.07],
-            mult: { fire: 1.5, water: 0.5 }, hint: 'el Fuego se potencia y el Agua se debilita' },
-    rain: { name: 'Lluvia', icon: 'wrain', color: '#7fb8ff', tint: [50, 90, 170, 0.09],
-            mult: { water: 1.5, electric: 1.2, fire: 0.5 }, hint: 'el Agua se potencia y el Fuego se debilita' },
-    sand: { name: 'Tormenta de arena', icon: 'wsand', color: '#e0bf73', tint: [200, 160, 90, 0.09],
+    sun:  { name: 'Harsh sunlight', icon: 'wsun', color: '#ffcb3d', tint: [255, 190, 90, 0.07],
+            mult: { fire: 1.5, water: 0.5 }, hint: 'Fire is boosted and Water is weakened' },
+    rain: { name: 'Rain', icon: 'wrain', color: '#7fb8ff', tint: [50, 90, 170, 0.09],
+            mult: { water: 1.5, electric: 1.2, fire: 0.5 }, hint: 'Water is boosted and Fire is weakened' },
+    sand: { name: 'Sandstorm', icon: 'wsand', color: '#e0bf73', tint: [200, 160, 90, 0.09],
             mult: { rock: 1.3, ground: 1.3, steel: 1.3 }, safe: ['rock', 'ground', 'steel'],
-            hint: 'Roca, Tierra y Acero se potencian; el resto sufre' },
-    snow: { name: 'Nevada', icon: 'wsnow', color: '#d8f1ff', tint: [210, 230, 255, 0.08],
-            mult: { ice: 1.5 }, safe: ['ice'], slow: true, hint: 'el Hielo se potencia; el resto sufre y va más lento' },
-    fog:  { name: 'Niebla', icon: 'wfog', color: '#c9cfdc', tint: [190, 195, 210, 0.12],
-            mult: { ghost: 1.3, fairy: 1.3, psychic: 1.3 }, hint: 'Fantasma, Hada y Psíquico se potencian' }
+            hint: 'Rock, Ground and Steel are boosted; the rest suffer' },
+    snow: { name: 'Snowfall', icon: 'wsnow', color: '#d8f1ff', tint: [210, 230, 255, 0.08],
+            mult: { ice: 1.5 }, safe: ['ice'], slow: true, hint: 'Ice is boosted; the rest suffer and slow down' },
+    fog:  { name: 'Fog', icon: 'wfog', color: '#c9cfdc', tint: [190, 195, 210, 0.12],
+            mult: { ghost: 1.3, fairy: 1.3, psychic: 1.3 }, hint: 'Ghost, Fairy and Psychic are boosted' }
   };
-  // Probabilidad de cada clima según el bioma (bosque, cueva, volcán).
+  // Probability of each weather by biome (forest, cave, volcano).
   const BIOME_W = [
     { rain: 3, fog: 2, sun: 1.5, snow: 0.5, sand: 0.5 },
     { fog: 3, snow: 2.5, rain: 1, sand: 1 },
@@ -45,25 +45,25 @@ G.Weather = (() => {
 
   function def() { return cur ? KINDS[cur.kind] : null; }
 
-  /** Multiplicador de daño de un ataque de este tipo con el clima actual. */
+  /** Damage multiplier for an attack of this type under the current weather. */
   function mult(type) {
     const d = def();
     return d && d.mult[type] ? 1 + (d.mult[type] - 1) * level() : 1;
   }
 
-  /** Intensidad 0..1 (entra y sale en 3 s). */
+  /** Intensity 0..1 (fades in and out over 3 s). */
   function level() {
     if (!cur) return 0;
     return Math.min(1, cur.t / 3, (cur.dur - cur.t) / 3);
   }
 
-  /** ¿Le afecta el daño de arena/nieve a un Pokémon con estos tipos? */
+  /** Does sand/snow damage affect a Pokémon with these types? */
   function hurts(types) {
     const d = def();
     return !!(d && d.safe && !types.some(t => d.safe.includes(t)));
   }
 
-  /** Factor de velocidad (nieve) para un Pokémon con estos tipos. */
+  /** Speed factor (snow) for a Pokémon with these types. */
   function speedFor(types) {
     const d = def();
     return d && d.slow && !types.includes('ice') ? 1 - 0.1 * level() : 1;
@@ -78,7 +78,7 @@ G.Weather = (() => {
 
   function stop() {
     if (!cur) return;
-    // Deja que se desvanezca.
+    // Let it fade out.
     cur.dur = Math.min(cur.dur, cur.t + 3);
   }
 
@@ -104,7 +104,7 @@ G.Weather = (() => {
         }
       }
     }
-    // Arena y nieve: te van quitando un poco de vida (nunca te dejan KO).
+    // Sand and snow: they gradually drain a little HP (never knocking you out).
     chipT -= dt;
     if (chipT <= 0) {
       chipT = 2;
@@ -127,12 +127,12 @@ G.Weather = (() => {
     }
   }
 
-  /** Cooperativo: el anfitrión manda el clima. */
+  /** Co-op: the host sends the weather. */
   function onEvent(ev) { if (ev[1]) start(ev[1], ev[2]); else stop(); }
 
-  // ---------------- dibujo (en pantalla) ----------------
+  // ---------------- drawing (on screen) ----------------
 
-  /** Partículas suaves y un tinte leve. Se llama después de dibujar el mundo. */
+  /** Soft particles and a light tint. Called after the world is drawn. */
   function draw(ctx, w, h, dt) {
     const d = def();
     const k = level();
@@ -144,7 +144,7 @@ G.Weather = (() => {
     const want = { rain: 70, snow: 45, sand: 40, sun: 14, fog: 0 }[cur.kind] * k * (w / 1280);
     while (parts.length < want) parts.push(spawn(w, h, true));
     if (parts.length > want + 4) parts.length = Math.ceil(want);
-    const s = Math.max(2, Math.round(w / 640));          // un "píxel" del juego
+    const s = Math.max(2, Math.round(w / 640));          // one game "pixel"
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i];
       p.x += p.vx * dt; p.y += p.vy * dt; p.t += dt;
@@ -164,7 +164,7 @@ G.Weather = (() => {
     if (kind === 'rain') return { x: Math.random() * (w + 200), y, vx: -120, vy: 720, a: 0.5, c: '#cfe2ff', t: 0, life: 9 };
     if (kind === 'snow') return { x: Math.random() * w, y, vx: G.U.rand(-20, 20), vy: G.U.rand(40, 80), a: 0.7, c: '#ffffff', t: 0, life: 20 };
     if (kind === 'sand') return { x: anywhere ? Math.random() * w : w + 20, y: Math.random() * h, vx: G.U.rand(-520, -380), vy: G.U.rand(20, 60), a: 0.4, c: '#e8cf8f', t: 0, life: 9 };
-    // sol: motas de luz que suben despacio
+    // sun: specks of light slowly rising
     return { x: Math.random() * w, y: anywhere ? Math.random() * h : h + 5, vx: G.U.rand(-8, 8), vy: -G.U.rand(15, 30), a: 0.45, c: '#fff1b0', t: 0, life: 12 };
   }
 
@@ -172,9 +172,9 @@ G.Weather = (() => {
     KINDS, reset, update, draw, mult, speedFor, hurts, onEvent,
     get current() { return cur && level() > 0 ? Object.assign({ left: Math.max(0, cur.dur - cur.t) }, cur, KINDS[cur.kind]) : null; },
     get vignette() { return cur && cur.kind === 'fog' ? level() : 0; },
-    /** Pone un clima ya (la arena de la grieta; no se manda: cada uno lo pone). */
+    /** Sets a weather immediately (the rift arena; not sent: each player sets it). */
     force(kind, dur) { start(kind, dur); },
-    /** Quita el clima de golpe (al salir de la arena). */
+    /** Clears the weather instantly (when leaving the arena). */
     clear() { cur = null; parts.length = 0; },
     debugStart(kind = 'rain', dur = 60) { start(kind, dur); if (G.Coop.isHost) G.Coop.broadcast(['wx', kind, dur]); }
   };

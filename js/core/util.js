@@ -1,17 +1,28 @@
-/* ============ util.js — helpers compartidos ============ */
+/* ============ util.js — shared helpers ============ */
 window.G = window.G || {};
 
-/** Altura a la que vuelan proyectiles y efectos sobre el plano del suelo. */
+/** Height at which projectiles and effects fly above the ground plane. */
 G.LIFT = 18;
+
+/**
+ * Canvas fonts. The pixel font is kept for big titles and numbers; small text (labels,
+ * names, notices) uses a plain system sans because pixel glyphs below ~18 px are hard to read.
+ * G.FONT.of(size) picks the right family for a given size.
+ */
+G.FONT = {
+  pixel: 'Pixelify,"Segoe UI",system-ui,sans-serif',
+  sans: 'system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif',
+  of(size) { return size >= 18 ? this.pixel : this.sans; }
+};
 
 G.U = {
   clamp(v, a, b) { return v < a ? a : v > b ? b : v; },
   /*
-   * Lo que llega de OTROS jugadores (ranking, perfiles, reportes) se limpia
-   * con esto al leerlo, antes de usarlo en ningún sitio (18-10-2026: alguien
-   * metió código en el "nivel" de su fila del ranking y se ejecutaba en el
-   * navegador de quien lo abría). Un número es siempre un número y un texto,
-   * siempre texto (y se escapa al pintarlo).
+   * Anything coming from OTHER players (ranking, profiles, reports) is cleaned
+   * with these when read, before using it anywhere (18-10-2026: someone
+   * put code in the "level" of their ranking row and it ran in the
+   * browser of whoever opened it). A number is always a number and a text
+   * is always text (and it's escaped when rendered).
    */
   int(v, max = 1e12) { return Number.isFinite(+v) && +v > 0 ? Math.min(max, Math.floor(+v)) : 0; },
   str(v, max = 64) { return typeof v === 'string' ? v.slice(0, max) : ''; },
@@ -21,7 +32,7 @@ G.U = {
   randInt(a, b) { return Math.floor(a + Math.random() * (b - a + 1)); },
   pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; },
 
-  /** Elige n elementos distintos al azar. */
+  /** Picks n distinct elements at random. */
   pickN(arr, n) {
     const c = arr.slice();
     const out = [];
@@ -32,29 +43,29 @@ G.U = {
   dist(ax, ay, bx, by) { return Math.hypot(bx - ax, by - ay); },
   dist2(ax, ay, bx, by) { const dx = bx - ax, dy = by - ay; return dx * dx + dy * dy; },
 
-  /** Normaliza un vector; devuelve [0,0] si es nulo. */
+  /** Normalizes a vector; returns [0,0] if it's zero. */
   norm(x, y) { const m = Math.hypot(x, y); return m > 1e-6 ? [x / m, y / m] : [0, 0]; },
 
-  /** Interpolación independiente del framerate. */
+  /** Framerate-independent interpolation. */
   damp(a, b, rate, dt) { return b + (a - b) * Math.exp(-rate * dt); },
 
-  /** Hash determinista 2D -> [0,1). Para generar el mapa siempre igual. */
+  /** Deterministic 2D hash -> [0,1). So the map is always generated the same. */
   hash(x, y, seed = 0) {
-    // Todo en enteros de 32 bits con Math.imul: es la función más llamada
-    // al hornear el mapa, y así V8 no sale nunca de la ruta rápida.
+    // All in 32-bit integers with Math.imul: it's the most-called function
+    // when baking the map, and this way V8 never leaves the fast path.
     let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(seed | 0, 2246822519);
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     h ^= h >>> 16;
     return (h >>> 0) / 4294967296;
   },
 
-  /** "3:07" a partir de segundos. */
+  /** "3:07" from seconds. */
   mmss(s) {
     const m = Math.floor(s / 60);
     return m + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   },
 
-  /** Colores de tipo Pokémon (para proyectiles, tags y efectos). */
+  /** Pokémon type colors (for projectiles, tags and effects). */
   TYPE_COLOR: {
     normal: '#b0a99f', fire: '#ff7b3d', water: '#4b9bff', grass: '#5fcb6a',
     electric: '#ffd33d', ice: '#7fe0e0', fighting: '#e0533d', poison: '#b45ec4',
@@ -64,10 +75,10 @@ G.U = {
   },
 
   TYPE_NAME: {
-    normal: 'Normal', fire: 'Fuego', water: 'Agua', grass: 'Planta',
-    electric: 'Eléctrico', ice: 'Hielo', fighting: 'Lucha', poison: 'Veneno',
-    ground: 'Tierra', flying: 'Volador', psychic: 'Psíquico', bug: 'Bicho',
-    rock: 'Roca', ghost: 'Fantasma', dragon: 'Dragón', dark: 'Siniestro',
-    steel: 'Acero', fairy: 'Hada'
+    normal: 'Normal', fire: 'Fire', water: 'Water', grass: 'Grass',
+    electric: 'Electric', ice: 'Ice', fighting: 'Fighting', poison: 'Poison',
+    ground: 'Ground', flying: 'Flying', psychic: 'Psychic', bug: 'Bug',
+    rock: 'Rock', ghost: 'Ghost', dragon: 'Dragon', dark: 'Dark',
+    steel: 'Steel', fairy: 'Fairy'
   }
 };

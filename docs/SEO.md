@@ -1,90 +1,97 @@
-# SEO y dominio pokesurvivor.com
+# SEO and the pokesurvivor.com domain
 
-Todo lo técnico ya está preparado en el código. Falta lo que sólo puedes hacer tú
-(comprar el dominio, configurar el DNS y dar de alta la web en Google).
+Everything technical is already prepared in the code. What remains is what only you
+can do (buy the domain, configure DNS, and submit the site to Google).
 
-## Qué hay preparado
+## What is already prepared
 
-| Archivo | Para qué |
-|---|---|
-| `index.html` | Título y descripción pensados para búsquedas ("juego Pokémon gratis online", "estilo Survivor.io"), dirección canónica, tarjetas para redes (Open Graph / Twitter), datos estructurados `VideoGame` (gratis, 1-4 jugadores, navegador/Android/iOS) y un texto real mientras carga (con `<h1>`). |
-| `guia/` | Guía con cómo se juega, características, consejos y **preguntas frecuentes** (con datos `FAQPage`, que Google puede enseñar desplegables en los resultados). |
-| `pokedex/` | Los 966 Pokémon jugables con sus tipos y sprites: atrae búsquedas tipo "juego con Pikachu gratis". |
-| `404.html` | Página de "no existe" con enlaces al juego (GitHub Pages la usa sola). |
-| `robots.txt` | Permite rastrear todo menos `tools/` y `docs/`, e indica el sitemap. |
-| `sitemap.xml` | Las páginas que hay que indexar. |
-| `assets/og-image.jpg` | La imagen que sale al compartir el enlace (1200×630). |
-| `manifest.webmanifest`, iconos | App instalable, icono en el navegador y en el móvil. |
+| File                          | What it is for                                                                                                                                                                                                                                                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index.html`                  | Title and description written for search ("free Pokémon game online", "Survivor.io style"), canonical URL, social cards (Open Graph / Twitter), `VideoGame` structured data (free, 1–4 players, browser/Android/iOS), and real text while it loads (with an `<h1>`). |
+| `guide/`                      | A guide with how to play, features, tips, and an **FAQ** (with `FAQPage` data, which Google can show as expandable results).                                                                                                                                         |
+| `pokedex/`                    | All 967 playable Pokémon with their types and sprites: it attracts searches like "free game with Pikachu".                                                                                                                                                           |
+| `404.html`                    | A "does not exist" page with links to the game (GitHub Pages uses it on its own).                                                                                                                                                                                    |
+| `robots.txt`                  | Allows crawling everything except `tools/` and `docs/`, and points at the sitemap.                                                                                                                                                                                   |
+| `sitemap.xml`                 | The pages that should be indexed.                                                                                                                                                                                                                                    |
+| `assets/og-image.jpg`         | The image shown when the link is shared (1200×630).                                                                                                                                                                                                                  |
+| `manifest.webmanifest`, icons | Installable app, icon in the browser and on the phone.                                                                                                                                                                                                               |
 
-Las páginas se regeneran con `python tools/make_seo_pages.py` (por ejemplo, si
-cambian los Pokémon o las características).
+Pages are regenerated with `python tools/make_seo_pages.py` (for example, if
+the Pokémon or the features change).
 
-> **Importante:** las direcciones canónicas ya apuntan a `https://pokesurvivor.com/`.
-> No publiques estos cambios hasta que el dominio funcione, o Google intentará
-> indexar un dominio que todavía no existe.
+> **Important:** the canonical URLs already point at `https://pokesurvivor.com/`.
+> Do not publish these changes until the domain works, or Google will try to
+> index a domain that does not exist yet.
 
-## 1. Dominio
+## 1. Domain
 
-Los pasos para poner en marcha pokesurvivor.com (DNS en Cloudflare, GitHub Pages,
-Firebase y el paso final) están en [DOMINIO.md](DOMINIO.md).
+The steps to bring pokesurvivor.com online (DNS on Cloudflare, GitHub Pages,
+Firebase, and the final step) are in [DOMINIO.md](DOMINIO.md).
 
-## 2. Google Search Console (lo más importante)
+## 2. Google Search Console (the most important part)
 
-1. Entra en <https://search.google.com/search-console> con tu cuenta de Google.
-2. **Añadir propiedad → Dominio** → `pokesurvivor.com`.
-3. Google te da un registro **TXT**: añádelo en el DNS (nombre `@`) y pulsa Verificar
-   (puede tardar unos minutos).
-4. **Sitemaps** → enviar `sitemap.xml`.
-5. **Inspección de URL** → `https://pokesurvivor.com/` → **Solicitar indexación**.
-   Repite con `/guia/` y `/pokedex/`.
+1. Go to <https://search.google.com/search-console> with your Google account.
+2. **Add property → Domain** → `pokesurvivor.com`.
+3. Google gives you a **TXT** record: add it in DNS (name `@`) and click Verify
+   (it can take a few minutes).
+4. **Sitemaps** → submit `sitemap.xml`.
+5. **URL inspection** → `https://pokesurvivor.com/` → **Request indexing**.
+   Repeat for `/guide/` and `/pokedex/`.
 
-Bing (y con él DuckDuckGo y Ecosia): <https://www.bing.com/webmasters> → "Importar
-desde Google Search Console".
+Bing (and with it DuckDuckGo and Ecosia): <https://www.bing.com/webmasters> → "Import
+from Google Search Console".
 
-## 3. Lo que más posiciona (fuera de la web)
+## 3. What ranks the most (outside the site)
 
-Google sube las webs que otras webs enlazan y que la gente busca por su nombre:
+Google ranks sites that other sites link to and that people search for by name:
 
-- **Tráiler en YouTube** con el enlace en la primera línea de la descripción y el
-  título "PokéSurvivor – Juego Pokémon gratis en el navegador".
-- **itch.io**: crea una página del juego (gratis, en la categoría HTML5) con enlace.
+- A **YouTube trailer** with the link on the first line of the description and the
+  title "PokéSurvivor – Free Pokémon game in the browser".
+- **itch.io**: create a game page (free, in the HTML5 category) with a link.
 - **Reddit**: r/PokemonROMhacks, r/incremental_games, r/WebGames, r/survivorslikes
-  (lee sus normas; a muchos les gustan los fan games gratuitos sin anuncios).
-- **Discord**: servidores de fan games de Pokémon y de "survivors-like".
-- **TikTok / Shorts** con clips de 15 s (shinies, legendarios, cooperativo).
-- Pide a quien lo juegue que lo enlace o lo comparta: cada enlace cuenta.
+  (read their rules; many of them like free fan games with no ads).
+- **Discord**: Pokémon fan-game servers and "survivors-like" servers.
+- **TikTok / Shorts** with 15 s clips (shinies, legendaries, co-op).
+- Ask people who play it to link or share it: every link counts.
 
-## 4. Con el tiempo
+## 4. Over time
 
-- Revisa en Search Console las **búsquedas** que te traen visitas y añade a la guía
-  respuestas a esas dudas.
-- Cada novedad grande: una entrada nueva (por ejemplo `novedades/`) y al sitemap.
-- Las páginas cargan rápido (Lighthouse: guía y Pokédex 100/100/100/100).
+- In Search Console, check the **queries** that bring visits and add answers
+  to those questions in the guide.
+- Every big update: a new entry (for example `news/`) and add it to the sitemap.
+- The pages load quickly (Lighthouse: guide and Pokédex 100/100/100/100).
 
-## Aviso
+## Notice
 
-"Pokémon" es una marca registrada. El nombre PokéSurvivor y el dominio pueden
-atraer avisos de The Pokémon Company; el aviso legal y el carácter gratuito y
-sin ánimo de lucro ayudan, pero no eliminan ese riesgo.
+"Pokémon" is a registered trademark. The name PokéSurvivor and the domain can
+draw notices from The Pokémon Company; the legal notice and the free,
+non-profit nature help, but they do not remove that risk.
 
-## Cómo se trabaja ahora (importante)
+## How work is done now (important)
 
-- **Se edita `dev.html`** (y los `js/`), no `index.html`. `dev.html` carga cada script
-  por separado para programar; `index.html` es la versión para publicar, con todo en
-  un solo `js/app.min.js` (la portada carga mucho más rápido).
-- Antes de probar la versión final o de publicar:
+- **Edit `dev.html`** (and the `js/` files), not `index.html`. `dev.html` loads each script
+  separately for development; `index.html` is the version to publish, with everything in
+  a single `js/app.min.js` (the front page loads much faster).
+- Before trying the final version or publishing:
 
 ```
 node tools/build.js            # dev.html -> index.html + js/app.min.js
-node tools/export_data.js      # datos del juego para las páginas
-python tools/make_seo_pages.py # páginas en español e inglés, en/index.html, sitemap
+node tools/export_data.js      # game data for the pages
+python tools/make_seo_pages.py # pages, redirects from the old URLs, 404, robots, sitemap
 ```
 
-## Idiomas
+## Languages and URLs
 
-- El juego sale en **inglés o español** según el idioma del navegador y se cambia en
-  Ajustes → Gráficos → Idioma. `/en/` abre el juego en inglés.
-- Textos en inglés: `js/data/lang-en.js` (clave = el texto en español). Si añades un
-  texto nuevo al juego, añade también su traducción ahí.
-- Páginas: guía, Pokédex, legendarios, shinies, tipos, movimientos, objetos, logros y
-  novedades, cada una en los dos idiomas y enlazadas entre sí (hreflang).
+- The site is in **English**. The game itself is also available in French, Italian, Brazilian
+  Portuguese and Simplified/Traditional Chinese (see [LOCALIZATION.md](LOCALIZATION.md)); the
+  language follows the browser and is changed in Settings → Graphics → Language.
+- Game strings are written in English in the code; the other languages are dictionaries keyed
+  by that English text (`js/data/lang-*.js`). If you add a new string to the game, add its
+  translation to `js/data/lang-updates.js`.
+- Pages: `guide/`, `pokedex/`, `legendaries/`, `shinies/`, `types/`, `moves/`, `items/`,
+  `achievements/`, `news/`, `support/` and `contact/`.
+- The site used to be in Spanish (`guia/`, `legendarios/`, `tipos/`, `movimientos/`,
+  `objetos/`, `logros/`, `novedades/`, `apoyar/`, `contacto/`) with the English version under
+  `/en/`. Those URLs now hold small redirect pages (`noindex`, with a canonical link and a
+  refresh to the new URL), generated by `tools/make_seo_pages.py`. Keep them: old links and
+  search results keep working.

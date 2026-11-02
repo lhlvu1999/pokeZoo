@@ -1,28 +1,28 @@
-/* ============ gamepad.js — jugar con mando (Xbox, PlayStation, Switch...) ============
- * Gamepad API con la distribución "standard" (la de casi todos los mandos).
- * Se activa o quita en Ajustes > Controles ('gamepad'; vibración: 'padRumble').
+/* ============ gamepad.js — playing with a gamepad (Xbox, PlayStation, Switch...) ============
+ * Gamepad API with the "standard" mapping (the one almost every gamepad uses).
+ * Turned on or off in Settings > Controls ('gamepad'; vibration: 'padRumble').
  *
- *   En la partida:  stick izquierdo o cruceta   moverse
- *                   LB / RB (o LT / RT)         ataque anterior / siguiente
- *                   Start                       pausa
- *                   A                           saltar la animación de Arceus
- *                   stick derecho               apuntar (con "Apuntar a mano" en Accesibilidad)
- *   En menús, cartas y pausa:
- *                   stick o cruceta             mover la selección (recuadro dorado);
- *                                               en una barra (volumen), izquierda / derecha la mueven
- *                   A                           pulsar
- *                   B                           atrás / cerrar (como Esc)
- *                   Y                           cambiar las cartas (como R)
- *                   stick derecho               desplazar las listas
+ *   In a run:       left stick or D-pad         move
+ *                   LB / RB (or LT / RT)        previous / next attack
+ *                   Start                       pause
+ *                   A                           skip the Arceus animation
+ *                   right stick                 aim (with "Manual aim" in Accessibility)
+ *   In menus, cards and pause:
+ *                   stick or D-pad              move the selection (gold box);
+ *                                               on a slider (volume), left / right move it
+ *                   A                           press
+ *                   B                           back / close (like Esc)
+ *                   Y                           change the cards (like R)
+ *                   right stick                 scroll lists
  *
- * Los botones se traducen a las teclas que ya entiende el juego
- * (G.Input.virtual): así no hay que tocar cada pantalla. En los menús se
- * puede pulsar todo lo que se pulsa con el ratón (lo que tiene cursor de mano).
+ * Buttons are translated into keys the game already understands
+ * (G.Input.virtual): that way no screen needs changes. In menus you can
+ * press anything you can click with the mouse (anything with a hand cursor).
  */
 G.Pad = (() => {
   const DEAD = 0.25;
   const BT = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
-  // [data-pad]: se puede pulsar aunque no tenga cursor de mano (los Pokémon que aún no tienes).
+  // [data-pad]: pressable even without a hand cursor (the Pokémon you don't have yet).
   const NATIVE = 'button, a[href], input, select, textarea, label[for], [data-pad]';
   let prev = [], vec = [0, 0], aimVec = [0, 0], aimAt = 0, name = '';
   let focus = null, focusScope = null, showing = false;
@@ -37,15 +37,15 @@ G.Pad = (() => {
 
   addEventListener('gamepadconnected', e => {
     name = e.gamepad.id || '';
-    if (enabled() && G.UI && G.UI.toast) G.UI.toast('Mando conectado', 2200);
+    if (enabled() && G.UI && G.UI.toast) G.UI.toast('Controller connected', 2200);
   });
   addEventListener('gamepaddisconnected', () => { if (!pad()) { name = ''; hideFocus(); } });
-  // Si vuelves al ratón o a la pantalla táctil, se quita el recuadro.
+  // If you go back to the mouse or touchscreen, the box is removed.
   for (const ev of ['mousemove', 'pointerdown']) addEventListener(ev, e => { if (e.isTrusted && (e.movementX || e.movementY || ev === 'pointerdown')) hideFocus(); });
 
-  // ---------------- qué pantalla manda ----------------
+  // ---------------- which screen is in charge ----------------
 
-  /** La pantalla que se ve por encima: la de mayor z-index (Ajustes va por delante de la pausa) y, si empatan, la última. */
+  /** The screen shown on top: the one with the highest z-index (Settings is in front of pause) and, on a tie, the last one. */
   function topScreen() {
     let top = null, tz = -Infinity;
     for (const s of document.querySelectorAll('.scr:not(.hidden)')) {
@@ -54,25 +54,25 @@ G.Pad = (() => {
     }
     return top;
   }
-  /** En un menú, cartas, pausa o ventana: el mando mueve la selección en vez de al Pokémon. */
+  /** In a menu, cards, pause or dialog: the gamepad moves the selection instead of the Pokémon. */
   function uiMode() {
     return G.Game.state !== 'playing' || !!topScreen();
   }
 
-  // ---------------- selección en los menús ----------------
+  // ---------------- menu selection ----------------
 
   function scopes() {
     const top = topScreen(), out = [];
     const tap = document.getElementById('tap-start');
     if (tap && !tap.classList.contains('hidden')) return [tap];
     if (top) out.push(top);
-    // La barra de arriba (Guardar, Ajustes...) cuenta si no hay una ventana encima.
+    // The top bar (Save, Settings...) counts if there's no dialog over it.
     const bar = document.getElementById('topbar');
     if (bar && !bar.classList.contains('hidden') && (!top || !top.classList.contains('dim'))) out.push(bar);
     return out;
   }
 
-  /** Lo que se puede pulsar ahora: botones, enlaces y lo que tiene cursor de mano. */
+  /** What can be pressed right now: buttons, links and anything with a hand cursor. */
   function candidates() {
     const out = [];
     const W = innerWidth, H = innerHeight;
@@ -84,12 +84,12 @@ G.Pad = (() => {
         if (el.disabled) continue;
         let ok = el.matches(NATIVE);
         if (!ok) {
-          // El cursor se hereda: sólo cuenta el de más arriba con mano.
+          // The cursor is inherited: only the topmost element with a hand cursor counts.
           const cs = getComputedStyle(el);
           ok = cs.cursor === 'pointer' && (!el.parentElement || getComputedStyle(el.parentElement).cursor !== 'pointer');
         }
         if (!ok || out.some(o => o.contains(el))) continue;
-        // Que se vea de verdad (no tapado por otra cosa).
+        // It must actually be visible (not covered by something else).
         const cx = Math.min(W - 1, Math.max(0, r.left + r.width / 2)), cy = Math.min(H - 1, Math.max(0, r.top + r.height / 2));
         const hit = document.elementFromPoint(cx, cy);
         if (hit && !el.contains(hit) && !hit.contains(el)) continue;
@@ -108,15 +108,15 @@ G.Pad = (() => {
     if (!el) return;
     el.classList.add('pad-focus');
     showing = true;
-    try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* nada */ }
+    try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* nothing */ }
   }
   function hideFocus() {
     if (focus) focus.classList.remove('pad-focus');
     focus = null; showing = false;
   }
 
-  /** La primera selección de una pantalla: el botón principal, si lo hay (nunca "Volver" o "Cerrar" si hay otra cosa). */
-  const isBack = el => /(-close|-back)$/.test(el.id) || el.hasAttribute('data-back') || /^(Cerrar|Volver|Close|Back)$/i.test(el.textContent.trim());
+  /** The first selection on a screen: the main button, if there is one (never "Back" or "Close" if there's anything else). */
+  const isBack = el => /(-close|-back)$/.test(el.id) || el.hasAttribute('data-back') || /^(Close|Back)$/i.test(el.textContent.trim());
   function firstOf(list) {
     const rest = list.filter(el => !isBack(el));
     const pool = rest.length ? rest : list;
@@ -139,9 +139,9 @@ G.Pad = (() => {
       if (el === focus) continue;
       const [x, y] = center(el);
       const ax = x - fx, ay = y - fy;
-      const main = ax * dx + ay * dy;              // avance en la dirección pedida
+      const main = ax * dx + ay * dy;              // progress in the requested direction
       if (main <= 4) continue;
-      const side = Math.abs(ax * dy - ay * dx);    // desvío hacia los lados
+      const side = Math.abs(ax * dy - ay * dx);    // sideways deviation
       const s = main + side * 2.5;
       if (s < bs) { bs = s; best = el; }
     }
@@ -151,8 +151,8 @@ G.Pad = (() => {
   function press() {
     if (!valid()) { const list = candidates(); setFocus(firstOf(list)); return; }
     const el = focus;
-    if (el.matches('input[type=range]')) return;          // se mueve con izquierda / derecha
-    if (el.matches('select')) {                           // un desplegable no se abre: pasa a la siguiente opción
+    if (el.matches('input[type=range]')) return;          // moved with left / right
+    if (el.matches('select')) {                           // a dropdown isn't opened: it moves to the next option
       el.selectedIndex = (el.selectedIndex + 1) % Math.max(1, el.options.length);
       el.dispatchEvent(new Event('change', { bubbles: true }));
       return;
@@ -160,8 +160,8 @@ G.Pad = (() => {
     if (el.matches('input, select, textarea')) { el.focus(); return; }
     const scr = topScreen(), [ox, oy] = center(el);
     el.click();
-    // Si al pulsar se redibuja la misma pantalla (un Sí/No de Ajustes), sigue en
-    // lo que haya en el mismo sitio; si cambia de pantalla, empieza en la nueva.
+    // If pressing redraws the same screen (a Yes/No in Settings), stay on
+    // whatever is in the same spot; if the screen changes, start on the new one.
     setTimeout(() => {
       if (!showing || valid()) return;
       const list = candidates();
@@ -173,7 +173,7 @@ G.Pad = (() => {
     }, 120);
   }
 
-  /** Barras (volumen): izquierda / derecha cambian el valor. → true si lo ha hecho. */
+  /** Sliders (volume): left / right change the value. → true if it did. */
   function slide(dir) {
     if (!valid() || !focus.matches('input[type=range]') || (dir !== 'l' && dir !== 'r')) return false;
     const r = focus, min = +r.min || 0, max = r.max === '' ? 100 : +r.max;
@@ -186,7 +186,7 @@ G.Pad = (() => {
     return true;
   }
 
-  /** B: el botón de cerrar o volver de la ventana, si lo tiene; si no, Esc. */
+  /** B: the dialog's close or back button, if it has one; otherwise Esc. */
   function back() {
     const top = topScreen();
     if (top) {
@@ -211,9 +211,9 @@ G.Pad = (() => {
     }
   }
 
-  // ---------------- cada fotograma ----------------
+  // ---------------- every frame ----------------
 
-  /** Lo llama el bucle del juego antes de mirar las teclas. */
+  /** Called by the game loop before checking the keys. */
   function poll(dt) {
     const p = enabled() ? pad() : null;
     if (!p) { vec = [0, 0]; aimVec = [0, 0]; prev = []; return; }
@@ -234,7 +234,7 @@ G.Pad = (() => {
 
     if (uiMode()) {
       vec = [0, 0];
-      // Mover la selección: al empujar, y repitiendo si se mantiene.
+      // Move the selection: on push, and repeating while held.
       const dir = Math.hypot(x, y) < 0.5 ? null : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'r' : 'l') : (y > 0 ? 'd' : 'u');
       if (dir !== navDir) { navDir = dir; navT = 0.38; if (dir) step(dir); }
       else if (dir && (navT -= dt) <= 0) { navT = 0.14; step(dir); }
@@ -258,7 +258,7 @@ G.Pad = (() => {
   }
   function step(dir) { if (!slide(dir)) move(...{ r: [1, 0], l: [-1, 0], d: [0, 1], u: [0, -1] }[dir]); }
 
-  /** Vibración (0..1, en ms), si el mando y el ajuste lo permiten. */
+  /** Vibration (0..1, in ms), if the gamepad and the setting allow it. */
   function rumble(k, ms = 120) {
     if (!enabled() || G.Settings.get('padRumble') === false) return;
     const p = pad();
@@ -270,12 +270,12 @@ G.Pad = (() => {
 
   return {
     poll, rumble,
-    /** Vector de movimiento del stick (sólo en la partida). */
+    /** Stick movement vector (only during a run). */
     vector() { return vec; },
-    /** Stick derecho, si se está empujando: [x, y] o null; y cuándo se usó por última vez. */
+    /** Right stick, if being pushed: [x, y] or null; and when it was last used. */
     aim() { return aimVec[0] || aimVec[1] ? aimVec : null; },
     get aimAt() { return aimAt; },
-    /** Nombre del mando conectado ('' si no hay). */
-    get name() { return pad() ? name || 'Mando' : ''; }
+    /** Name of the connected gamepad ('' if none). */
+    get name() { return pad() ? name || 'Controller' : ''; }
   };
 })();

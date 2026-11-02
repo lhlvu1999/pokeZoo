@@ -1,39 +1,39 @@
 rules_version = '2';
 
-// Reglas de seguridad de PokéSurvivor.
-//   saves/{uid}            partida: sólo su dueño
-//   names/{apodo}          reserva de apodos únicos (en minúsculas)
-//   profiles/{uid}         apodo público de cada jugador
-//   friendships/{a_b}      solicitudes y amistades entre dos jugadores
-//   runs/{uid}             cuándo empezó tu última partida (anti-trampas del ranking)
-//   lb/{tabla}/e/{id}      ranking de tiempo aguantado
-//   reports/{tabla__id__uid}  reportes de marcas sospechosas (sólo los lee el admin)
-//   lbs/{tabla}            resumen con el top 50 de cada tabla
-//   pres/{uid}             en línea (aproximado) · inv/{para_de} invitaciones
-// Todo lo demás está cerrado.
+// PokéSurvivor security rules.
+//   saves/{uid}            save game: owner only
+//   names/{nickname}       unique nickname reservations (lowercase)
+//   profiles/{uid}         each player's public nickname
+//   friendships/{a_b}      friend requests and friendships between two players
+//   runs/{uid}             when your last game started (leaderboard anti-cheat)
+//   lb/{board}/e/{id}      survival-time leaderboard
+//   reports/{board__id__uid}  reports of suspicious records (only the admin reads them)
+//   lbs/{board}            summary with each board's top 50
+//   pres/{uid}             online (approximate) · inv/{to_from} invites
+// Everything else is closed.
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
     function me() { return request.auth.uid; }
-    // Moderación (pantalla oculta del juego, js/ui/mod-ui.js): sólo esta cuenta.
+    // Moderation (hidden in-game screen, js/ui/mod-ui.js): this account only.
     function admin() { return signedIn() && me() in ['rshaa5gKD3fXw6lE4PPXITbowaG2']; }
-    // Tope de escrituras (20-10-2026): un documento no se puede volver a escribir
-    // hasta pasados `secs` segundos desde `last` (su hora guardada). El juego
-    // escribe mucho menos que eso; esto sólo frena un bucle (un juego trucado o
-    // un fallo), y lo rechazado no se cobra como escritura.
+    // Write cap (20-10-2026): a document can't be written again until
+    // `secs` seconds have passed since `last` (its stored timestamp). The game
+    // writes far less often than that; this only stops a loop (a hacked game or
+    // a bug), and rejected writes aren't billed.
     function every(last, secs) { return !(last is timestamp) || request.time > last + duration.value(secs, 's'); }
 
-    // ---------- partida guardada ----------
-    // Sólo su dueño la lee y la escribe. Ya no se marca a nadie solo (14-10-2026:
-    // los márgenes contra partidas imposibles dejaban fuera del ranking a gente
-    // legal). Lo único que deja a alguien sin ranking es que el admin lo banee
-    // (ban = true; el campo viejo "sus" ya no cuenta para nada). El jugador no
-    // puede quitarse el baneo: si está, sus guardados tienen que llevarlo.
+    // ---------- save game ----------
+    // Only its owner reads and writes it. Nobody is flagged automatically anymore (14-10-2026:
+    // the margins against impossible games were excluding legitimate players from
+    // the leaderboard). The only thing that removes someone from the leaderboard is an admin ban
+    // (ban = true; the old "sus" field no longer counts for anything). The player can't
+    // remove their own ban: if it's set, their saves must keep it.
     match /saves/{uid} {
       allow read: if signedIn() && me() == uid;
       allow read: if admin();
-      // (Baneado no: sin documento, validEntry da por hecho que no hay baneo.)
+      // (Not banned: with no document, validEntry assumes there's no ban.)
       allow delete: if signedIn() && me() == uid && resource.data.get('ban', false) == false;
 
       allow create: if signedIn() && me() == uid && validSaveDoc() && saneSave(request.resource.data.save)
@@ -41,7 +41,7 @@ service cloud.firestore {
       allow update: if signedIn() && me() == uid && validSaveDoc() && saneSave(request.resource.data.save)
         && request.resource.data.get('ban', false) == resource.data.get('ban', false)
         && every(resource.data.updatedAt, 20);
-      // El admin sólo puede banear o desbanear (y quitar la marca vieja).
+      // The admin can only ban or unban (and remove the old flag).
       allow update: if admin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ban', 'sus'])
         && request.resource.data.get('ban', false) is bool;
@@ -55,14 +55,14 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
     function tk(s, k) { return s.get('tickets', {}).get(k, 0); }
-    // Sólo que los números tengan sentido (el juego ya los limpia al cargar).
+    // Just that the numbers make sense (the game already sanitizes them on load).
     function saneSave(s) {
       return s.get('coins', 0) is number && s.get('coins', 0) >= 0
         && tk(s, 't1') is number && tk(s, 't1') >= 0
         && tk(s, 't10') is number && tk(s, 't10') >= 0;
     }
 
-    // ---------- apodos ----------
+    // ---------- nicknames ----------
 
     match /names/{lower} {
       allow read: if signedIn();
@@ -74,8 +74,8 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == me();
     }
 
-    // Perfil público: apodo, 3 favoritos, título, mejores marcas y medallas.
-    // Récords del perfil: sólo números (lo que pinta el perfil; nada de texto).
+    // Public profile: nickname, 3 favorites, title, best records and badges.
+    // Profile records: numbers only (what the profile renders; no text).
     function validBest(b) {
       return b is map && b.keys().hasOnly(['solo', 'group', 'level', 'bosses', 'legends', 'kills', 'medals'])
         && b.get('solo', 0) is int && b.get('group', 0) is int && b.get('level', 0) is int && b.get('bosses', 0) is int
@@ -99,8 +99,8 @@ service cloud.firestore {
       allow delete: if signedIn() && me() == uid;
     }
 
-    // ---------- amigos ----------
-    // Un documento por pareja, con id "uidMenor_uidMayor".
+    // ---------- friends ----------
+    // One document per pair, with id "lowerUid_higherUid".
 
     match /friendships/{pid} {
       allow read: if signedIn() && (resource == null || me() in resource.data.users);
@@ -116,7 +116,7 @@ service cloud.firestore {
         && pid == request.resource.data.users[0] + '_' + request.resource.data.users[1]
         && request.resource.data.names is map
         && request.resource.data.at == request.time;
-      // Sólo quien la recibe puede aceptarla.
+      // Only the recipient can accept it.
       allow update: if signedIn()
         && resource.data.to == me()
         && resource.data.status == 'pending'
@@ -127,19 +127,19 @@ service cloud.firestore {
 
     // ---------- ranking ----------
 
-    // Hora de inicio de partida: se quitó el 20-10-2026 (era 1/3 de las escrituras
-    // y validEntry la leía en cada marca). Sólo se puede borrar lo que quede.
+    // Game start time: removed on 20-10-2026 (it was 1/3 of all writes
+    // and validEntry read it for every record). Only leftovers can be deleted.
     match /runs/{uid} {
       allow read, delete: if signedIn() && me() == uid;
       allow create, update: if false;
     }
 
-    // Una entrada sólo se puede mejorar, nunca empeorar. Anti-trampas:
-    //   - no más de 45 min (desde el 18-10-2026 la Sentencia de Arceus deja KO
-    //     de un toque hacia el minuto 40; antes era 1 h y se llegaba huyendo)
-    //   - nivel y derrotados con margen de sobra (un grupo de 4 muy bueno)
-    //   - la cuenta no puede estar baneada por el admin (saves/{uid}.ban; si aún
-    //     no ha guardado nunca en la nube, no tiene documento y no está baneada)
+    // An entry can only improve, never get worse. Anti-cheat:
+    //   - no more than 45 min (since 18-10-2026 Arceus's Judgment KOs in one hit
+    //     around minute 40; before it was 1 h and could be reached by running away)
+    //   - level and defeat count with ample margin (a very good group of 4)
+    //   - the account can't be banned by the admin (saves/{uid}.ban; if it has
+    //     never saved to the cloud, it has no document and isn't banned)
     function validEntry(board, id) {
       let d = request.resource.data;
       let sv = /databases/$(database)/documents/saves/$(me());
@@ -165,12 +165,12 @@ service cloud.firestore {
       allow delete: if signedIn() && (me() in resource.data.uids || admin());
     }
 
-    // Resumen con el top 50 de cada tabla (lo que se lee al mirar el ranking).
+    // Summary with each board's top 50 (what's read when viewing the leaderboard).
     //   top: { id: { t, uids, names, dex, shiny, lv, kills } }
-    //   me:  la fila que añades o mejoras (debe coincidir con tu marca validada,
-    //        escrita en la misma transacción)
-    //   ev:  la fila que sale del top (sólo si tiene menos tiempo que la tuya)
-    // Al borrar la cuenta: me = '' y ev = una fila tuya que se quita.
+    //   me:  the row you add or improve (must match your validated record,
+    //        written in the same transaction)
+    //   ev:  the row that drops out of the top (only if its time is lower than yours)
+    // On account deletion: me = '' and ev = one of your rows being removed.
     function validTop(board) {
       let d = request.resource.data;
       let old = resource == null ? {} : resource.data.top;
@@ -180,17 +180,17 @@ service cloud.firestore {
         && d.me is string && d.ev is string
         && (d.me == '' ? (removeMine(d, old, changed) || adminRemove(d, old)) : addMine(board, d, old, changed));
     }
-    // Moderación: el admin sólo puede QUITAR filas del top.
+    // Moderation: the admin can only REMOVE rows from the top.
     function adminRemove(d, old) {
       return admin() && old.keys().hasAll(d.top.keys()) && d.top.diff(old).changedKeys().size() == 0;
     }
     function addMine(board, d, old, changed) {
       let e = getAfter(/databases/$(database)/documents/lb/$(board)/e/$(d.me)).data;
       let row = d.top[d.me];
-      // La fila del resumen es una COPIA exacta de la marca ya validada (validEntry):
-      // también nivel, derrotados y shiny (18-10-2026: sin esto se podía meter
-      // texto con código en el "nivel" y se ejecutaba en quien abría el ranking).
-      // shiny es opcional: las versiones del juego de antes del 18-10 no lo ponían.
+      // The summary row is an exact COPY of the already-validated record (validEntry):
+      // including level, defeat count and shiny (18-10-2026: without this, text with code
+      // could be injected into "level" and ran for anyone who opened the leaderboard).
+      // shiny is optional: game versions before 18-10 didn't set it.
       return me() in e.uids
         && changed.hasOnly([d.me, d.ev])
         && row.keys().hasOnly(['t', 'uids', 'names', 'dex', 'shiny', 'lv', 'kills'])
@@ -208,16 +208,16 @@ service cloud.firestore {
       allow create, update: if signedIn() && validTop(board);
     }
 
-    // Presencia aproximada: "en línea" si at es de hace menos de unos minutos.
+    // Approximate presence: "online" if at is less than a few minutes old.
     match /pres/{uid} {
       allow read: if signedIn();
-      // Quitado el 20-10-2026 (era 1/4 de las escrituras): nadie puede escribirlo,
-      // así tampoco gastan las versiones viejas del juego. Sólo se puede borrar.
+      // Removed on 20-10-2026 (it was 1/4 of all writes): nobody can write it,
+      // so old game versions don't incur costs either. It can only be deleted.
       allow create, update: if false;
       allow delete: if signedIn() && me() == uid;
     }
 
-    // Invitaciones a una sala: id "para_de". Sólo entre amigos confirmados.
+    // Room invites: id "to_from". Only between confirmed friends.
     match /inv/{id} {
       allow read: if signedIn() && (resource == null || me() == resource.data.to || me() == resource.data.from);
       allow create, update: if signedIn()
@@ -231,9 +231,9 @@ service cloud.firestore {
       allow delete: if signedIn() && (me() == resource.data.to || me() == resource.data.from);
     }
 
-    // ---------- reportes ----------
-    // Un reporte por jugador y marca (id "tabla__marca__tuUid"). Los lee y
-    // borra el admin desde la pantalla oculta de moderación.
+    // ---------- reports ----------
+    // One report per player and record (id "board__record__yourUid"). The admin reads and
+    // deletes them from the hidden moderation screen.
     match /reports/{rid} {
       allow read, delete: if admin();
       allow create: if signedIn()
@@ -247,7 +247,7 @@ service cloud.firestore {
         && rid == request.resource.data.board + '__' + request.resource.data.e + '__' + me();
     }
 
-    // Para borrar todas tus marcas al borrar la cuenta (consulta de grupo).
+    // To delete all your records on account deletion (collection group query).
     match /{path=**}/e/{id} {
       allow read: if signedIn();
     }

@@ -1,0 +1,428 @@
+/* ============ habitats.js — Pokemon Park: habitat health, species fit, buildings, upkeep ============
+ * Section 3.1-3.2 of the design doc. Every park has a main habitat (its biome) with four
+ * readable values:
+ *   capacity  how many "size units" of residents it holds (Machop takes 2)
+ *   comfort   biome + species fit + pond cleanliness + skills + weather - crowding
+ *   food      berries in stock per resident (the larder is shared by all parks)
+ *   safety    fence condition + skills - crowding
+ * Everything here is a pure function of the park state (plus `advance`, which applies
+ * one tick to ONE park). `health()` also returns the REASONS behind each value so the UI can
+ * explain bonuses and penalties instead of showing opaque numbers.
+ * Low health only reduces bonuses (happiness, income); it never harms a Pokémon. The same goes
+ * for unpaid upkeep and for species that do not fit the biome: a penalty, never a ban on caring.
+ *
+ * A park is { id, biome, name, unlocked, seed, habitats, buildings, upkeep }; see park.js.
+ */
+G.Park = G.Park || {};
+G.Park.Habitats = (() => {
+  const S = () => G.Park.Species;
+  const B = () => G.Park.Biomes;
+  const D = () => G.Park.Decor; // the edit mode (decor.js): what placed objects add; absent in old test rigs
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  /** What the expansion steps a park has bought add together (size-config.js): space, land, duty, guests, decor, upkeep. */
+  const grown = pk => G.Park.SizeConfig.at(pk.biome, pk.size);
+
+  /** Biome-sized limits of a park's main habitat (see biomes.js); the duty slots already include the park's size (the space is added in health). */
+  const defOf = pk => {
+    const h = B().get(pk.biome).habitat,
+      g = grown(pk);
+    return g.duty ? Object.assign({}, h, { dutySlots: h.dutySlots + g.duty }) : h;
+  };
+  const biomeOf = pk => B().get(pk.biome);
+
+  /**
+   * Buildings (design doc 3.3, the small MVP subset). Each takes one land slot and works like a
+   * permanent park skill: `fx` uses the same keys as the park skills (species-park.js). `art` is the id of its
+   * pictures in assets/park/buildings (<art>.png built, <art>-construction.png for its plot while it is not built).
+   */
+  const BUILDINGS = {
+    welcome: {
+      art: 'welcome-center',
+      name: 'Welcome Center',
+      cost: 80,
+      upkeep: 1,
+      fx: { coins: 2 },
+      text: 'Greets visitors: +2 coins per day (costs 1 coin a day to run).'
+    },
+    berry_garden: {
+      art: 'berry-garden',
+      name: 'Berry Garden',
+      cost: 60,
+      upkeep: 0,
+      fx: { berries: 1 },
+      text: 'A tended plot: +1 berry per day.'
+    },
+    care_center: {
+      art: 'care-center',
+      name: 'Care Center',
+      cost: 120,
+      upkeep: 1,
+      fx: { rest: 0.5 },
+      text: 'Every resident recovers +0.5 stamina per day (costs 1 coin a day to run).'
+    }
+  };
+
+  /** Fresh state of the main habitat: starts damaged and a bit dirty (design doc 10.2). */
+  const initState = () => ({ clean: 35, fence: 0 });
+
+  const sizeOf = r => (S().get(r.dex) || { size: 1 }).size;
+  /** Residents living in a park. */
+  const residentsOf = (p, pk) => p.residents.filter(r => r.park === pk.id);
+
+  // ---------------- land: habitat and building slots ----------------
+
+  /** Extra habitat zones built on the land (the main habitat is not one of them). */
+  const zonesOf = pk => Object.keys(pk.habitats).filter(k => k !== pk.biome);
+  /** Land slots: the main habitat takes 1, then every extra zone and every building 1. A bigger park has more of them. */
+  const land = pk => ({
+    used: 1 + zonesOf(pk).length + pk.buildings.length,
+    total: biomeOf(pk).land + grown(pk).land
+  });
+  /** Habitat types that count as "home" in this park: the biome itself and its extra zones. */
+  const homeTypes = pk => [pk.biome, ...zonesOf(pk)];
+
+  // ---------------- species fit ----------------
+
+  const FIT_WEIGHT = { home: 1, fine: 0.4, away: -0.6 };
+
+  /**
+   * How well a species suits a park: 'home' (a preferred habitat is here), 'fine' (one of its
+   * types likes this biome) or 'away' (neither: a comfort penalty, explained, and it counts as a
+   * guest). → { level, text }
+   */
+  function fitOf(pk, dex) {
+    const sp = S().get(dex),
+      bio = biomeOf(pk);
+    const name = S().name(dex);
+    const homes = homeTypes(pk);
+    if (sp.habitats.some(h => homes.includes(h))) return { level: 'home', text: `${name} feels at home here.` };
+    const liked = S()
+      .types(dex)
+      .find(t => bio.likes.includes(t));
+    if (liked)
+      return {
+        level: 'fine',
+        text: `${name} is at ease: ${bio.name} suits ${liked}-types.`
+      };
+    const prefers = sp.habitats.map(h => (B().get(h) ? B().get(h).name : h)).join(' / ');
+    return {
+      level: 'away',
+      text: `${name} prefers the ${prefers}; ${bio.name} is out of place for it (comfort penalty).`
+    };
+  }
+
+  /** Guests of a park: residents that are out of place, and how many the biome tolerates moving in. */
+  function guests(p, pk, ignoreId = 0) {
+    const n = residentsOf(p, pk).filter(r => r.id !== ignoreId && fitOf(pk, r.dex).level === 'away').length;
+    return { n, max: biomeOf(pk).guests + grown(pk).guests };
+  }
+
+  // ---------------- effects ----------------
+
+  /** Residents on duty in a park (never more than its duty slots). */
+  function onDuty(p, pk) {
+    return residentsOf(p, pk)
+      .filter(r => r.job === pk.biome)
+      .slice(0, defOf(pk).dutySlots);
+  }
+
+  /** Sum of the fx of every on-duty resident's park skill and every building, plus who contributes what. */
+  function effects(p, pk) {
+    const fx = {
+      clean: 0,
+      berries: 0,
+      comfort: 0,
+      safety: 0,
+      capacity: 0,
+      coins: 0,
+      rest: 0,
+      discount: 0
+    };
+    const who = [];
+    for (const r of onDuty(p, pk)) {
+      const sk = S().skill(r.dex);
+      if (!sk) continue;
+      for (const k in sk.fx) fx[k] += sk.fx[k];
+      who.push({
+        name: r.nick || S().name(r.dex),
+        skill: sk.name,
+        text: sk.text,
+        fx: sk.fx
+      });
+    }
+    for (const id of pk.buildings) {
+      const b = BUILDINGS[id];
+      for (const k in b.fx) fx[k] += b.fx[k];
+      who.push({ name: b.name, skill: 'Building', text: b.text, fx: b.fx });
+    }
+    return { fx, who };
+  }
+
+  // ---------------- upkeep ----------------
+
+  /** Daily running cost of a park: the biome's base, a little more for every expansion step, its buildings and its decoration. */
+  function upkeepOf(pk) {
+    const base = biomeOf(pk).upkeep,
+      size = grown(pk).upkeep;
+    const dec = D() ? D().upkeepOf(pk) : { coins: 0, berries: 0 }; // lamps, heaters, feeders... (decor-config.js)
+    return {
+      coins: Math.round((base.coins + size.coins + pk.buildings.reduce((t, id) => t + BUILDINGS[id].upkeep, 0) + dec.coins) * 100) / 100,
+      berries: Math.round((base.berries + size.berries + dec.berries) * 100) / 100
+    };
+  }
+
+  /** Upkeep status for the UI: 'ok' (paid), 'short' (could not be paid lately) or 'free'. */
+  function upkeepState(pk) {
+    const cost = upkeepOf(pk),
+      short = pk.upkeep.short;
+    return {
+      cost,
+      short,
+      label: short > 0 ? 'Overdue' : cost.coins || cost.berries ? 'Paid' : 'Free'
+    };
+  }
+
+  // ---------------- health ----------------
+
+  const labelOf = v => (v < 35 ? 'Poor' : v < 55 ? 'Fair' : v < 75 ? 'Good' : 'Thriving');
+
+  /**
+   * The four values of a park's habitat plus the reasons behind them.
+   * → { capacity:{used,max,over}, comfort, food, safety, overall, label, reasons:{comfort,food,safety},
+   *     fx, who, fit:{home,fine,away,list}, weather, land, upkeep }
+   */
+  function health(p, pk) {
+    const def = defOf(pk),
+      st = pk.habitats[pk.biome],
+      rs = residentsOf(p, pk),
+      n = rs.length;
+    const { fx, who } = effects(p, pk);
+    const zoneCap = zonesOf(pk).reduce((t, z) => t + B().get(z).habitat.zone.capacity, 0);
+    const used = rs.reduce((t, r) => t + sizeOf(r), 0);
+    const dec = D() ? D().contribution(p, pk) : { comfort: 0, care: 0, safety: 0, space: 0, lines: { comfort: [], care: [], safety: [], space: [] } };
+    const size = grown(pk);
+    const max = def.capacity + size.space + (st.fence ? def.fenceCapacity : 0) + zoneCap + fx.capacity + dec.space;
+    const over = Math.max(0, used - max);
+    const fits = rs.map(r => Object.assign({ r }, fitOf(pk, r.dex)));
+    const fit = { home: 0, fine: 0, away: 0, list: fits };
+    for (const f of fits) fit[f.level]++;
+    const weight = n ? fits.reduce((t, f) => t + FIT_WEIGHT[f.level], 0) / n : 1;
+    const weather = B().weatherNow(pk.biome, pk.seed);
+    const short = pk.upkeep.short;
+    const reasons = { comfort: [], food: [], safety: [], space: [] };
+    const why = (stat, v, text) => {
+      if (v) reasons[stat].push({ v, text });
+    };
+
+    // Comfort
+    const fitPts = n ? Math.round(20 * (0.55 + 0.45 * weight)) : 20;
+    const cleanPts = Math.round(0.25 * st.clean);
+    const dueGlum = -Math.min(15, 3 * short);
+    why('comfort', def.comfort, def.comfortText);
+    why('comfort', fitPts, `Species fit (${fit.home} at home, ${fit.fine} at ease, ${fit.away} out of place)`);
+    why('comfort', cleanPts, `Pond cleanliness ${Math.round(st.clean)}%`);
+    why('comfort', fx.comfort, 'Park skills');
+    for (const l of dec.lines.comfort) why('comfort', l.v, 'Decoration: ' + l.text);
+    why('comfort', weather.comfort, `Weather: ${weather.name}`);
+    why('comfort', dueGlum, 'Upkeep overdue: the park looks neglected');
+    why('comfort', -12 * over, `Crowding (${over} over capacity)`);
+    const comfort = Math.round(clamp(def.comfort + fitPts + cleanPts + fx.comfort + dec.comfort + weather.comfort + dueGlum - 12 * over, 0, 100));
+
+    // Food: 4 berries per resident is a full larder. The larder is shared by every park.
+    const total = Math.max(1, p.residents.length);
+    const larder = clamp(Math.round((p.berries / total) * 25), 0, 100);
+    why('food', larder, `${Math.floor(p.berries)} berries for ${p.residents.length} residents in all parks`);
+    for (const l of dec.lines.care) why('food', l.v, 'Decoration: ' + l.text);
+    const food = Math.round(clamp(larder + dec.care, 0, 100));
+
+    // Safety
+    const fencePts = st.fence ? def.fenceSafety : 0;
+    why('safety', def.safety, def.safetyText);
+    why('safety', fencePts, 'Fence repaired');
+    if (!st.fence)
+      reasons.safety.push({
+        v: 0,
+        text: `Fence damaged (repair for +${def.fenceSafety})`
+      });
+    why('safety', fx.safety, 'Park skills');
+    for (const l of dec.lines.safety) why('safety', l.v, 'Decoration: ' + l.text);
+    why('safety', -12 * over, `Crowding (${over} over capacity)`);
+    const safety = Math.round(clamp(def.safety + fencePts + fx.safety + dec.safety - 12 * over, 0, 100));
+
+    // Space: what the capacity is made of (the "Why these values?" list of the park popup)
+    why('space', def.capacity, `The ${def.name} itself`);
+    why('space', size.space, `Park size ${size.step}/${size.max}: ${size.step} expansion${size.step === 1 ? '' : 's'} bought`);
+    why('space', st.fence ? def.fenceCapacity : 0, 'Fence repaired');
+    if (!st.fence) reasons.space.push({ v: 0, text: `Fence damaged (repair for +${def.fenceCapacity})` });
+    why('space', zoneCap, 'Extra habitat zones');
+    why('space', fx.capacity, 'Park skills');
+    why('space', dec.space, 'Decoration: shelters, nests, generators');
+
+    const overall = Math.round((comfort + food + safety) / 3);
+    return {
+      capacity: { used, max, over },
+      comfort,
+      food,
+      safety,
+      overall,
+      label: labelOf(overall),
+      reasons,
+      decor: dec, // what the placed objects add (decor.js), with a line per top contributor
+      fx,
+      who,
+      fit,
+      weather,
+      land: land(pk),
+      upkeep: upkeepState(pk)
+    };
+  }
+
+  /**
+   * Applies one tick to a park: pond cleanliness drifts down (workers push it up), berries grow
+   * and are eaten, visitors leave coins, and the daily upkeep is paid from the shared balances.
+   *
+   * `offline` marks the catch-up after being away. There an unpayable upkeep never counts against
+   * the player: the park simply pauses for that day (no income, no penalty). Online, unpaid upkeep
+   * halves the visitors' tips and lowers comfort a little (see health) until it is paid again.
+   * Returns what changed for the UI: { berries, coins, upkeep:{coins,berries}, paid, paused }.
+   */
+  function advance(p, pk, o = {}) {
+    const st = pk.habitats[pk.biome],
+      def = defOf(pk),
+      n = residentsOf(p, pk).length;
+    const h = o.h || health(p, pk);
+    const E = G.Park.Economy;
+    const cost = upkeepOf(pk);
+    const berries = def.forage + h.fx.berries - def.eats * n;
+    const tips = E.incomePerTick(h.overall, h.fx.coins, n);
+    // Can the day's income and berries cover the running costs?
+    const canPay = p.coins + tips >= cost.coins && p.berries + Math.max(berries, -p.berries) >= cost.berries;
+    if (!canPay && o.offline)
+      return {
+        berries: 0,
+        coins: 0,
+        upkeep: { coins: 0, berries: 0 },
+        paid: false,
+        paused: true
+      };
+
+    st.clean = clamp(st.clean - 3 - 0.2 * n + h.fx.clean, 0, 100);
+    E.add(p, 'berries', Math.max(berries, -p.berries));
+    const coins = canPay ? tips : Math.floor(tips / 2);
+    E.add(p, 'coins', coins);
+    if (canPay) {
+      E.add(p, 'coins', -cost.coins);
+      E.add(p, 'berries', -cost.berries);
+      pk.upkeep.short = 0;
+    } else pk.upkeep.short = Math.min(10, pk.upkeep.short + 1);
+    if (h.overall >= 75 && n > 0) E.add(p, 'rep', E.REP.thriving);
+    return {
+      berries,
+      coins,
+      upkeep: canPay ? cost : { coins: 0, berries: 0 },
+      paid: canPay,
+      paused: false
+    };
+  }
+
+  // ---------------- actions ----------------
+
+  /** Puts a resident on duty in its own park (or off duty). → { ok, why? } */
+  function setDuty(p, resId, on) {
+    const r = p.residents.find(x => x.id === resId);
+    if (!r) return { ok: false, why: 'No such resident.' };
+    if (!on) {
+      r.job = null;
+      return { ok: true };
+    }
+    const pk = p.parks.find(x => x.id === r.park);
+    if (!pk) return { ok: false, why: 'This Pokémon has no park.' };
+    if (!S().skill(r.dex)) return { ok: false, why: 'This Pokémon has no park skill yet.' };
+    if (r.job === pk.biome) return { ok: true };
+    if (onDuty(p, pk).length >= defOf(pk).dutySlots) return { ok: false, why: 'All duty slots are taken.' };
+    r.job = pk.biome;
+    return { ok: true };
+  }
+
+  /** Repairs the fence (once), paying with coins; "Heavy Lifting" workers lower the price. */
+  function repair(p, pk) {
+    const st = pk.habitats[pk.biome];
+    if (st.fence) return { ok: false, why: 'The fence is already repaired.' };
+    const cost = G.Park.Economy.repairCost(effects(p, pk).fx.discount);
+    if (!G.Park.Economy.can(p, cost)) return { ok: false, why: `You need ${cost} coins.` };
+    G.Park.Economy.add(p, 'coins', -cost);
+    st.fence = 1;
+    return { ok: true, cost };
+  }
+
+  /** Can this building be built here? → { ok, why?, cost } (the UI shows `why` next to the disabled button) */
+  function canBuild(p, pk, id) {
+    const b = BUILDINGS[id];
+    if (!b) return { ok: false, why: 'Unknown building.' };
+    if (pk.buildings.includes(id)) return { ok: false, why: `The ${b.name} is already built here.` };
+    const l = land(pk);
+    if (l.used >= l.total) return { ok: false, why: `${pk.name} has no free land (${l.used}/${l.total} slots used).` };
+    if (!G.Park.Economy.can(p, b.cost)) return { ok: false, why: `You need ${b.cost} coins.` };
+    return { ok: true, cost: b.cost };
+  }
+
+  /** Builds a building on a free land slot (one of each kind per park). → { ok, why?, cost } */
+  function build(p, pk, id) {
+    const c = canBuild(p, pk, id);
+    if (!c.ok) return c;
+    G.Park.Economy.add(p, 'coins', -c.cost);
+    pk.buildings.push(id);
+    return c;
+  }
+
+  /** Can this habitat type be added as an extra zone? The biome decides which types it allows. */
+  function canAddZone(p, pk, type) {
+    const bio = biomeOf(pk),
+      zb = B().get(type);
+    if (!zb || !bio.zones.includes(type)) return { ok: false, why: `The ${bio.name} cannot host a ${zb ? zb.name : 'that'} zone.` };
+    if (pk.habitats[type]) return { ok: false, why: `${pk.name} already has a ${zb.name} zone.` };
+    const l = land(pk);
+    if (l.used >= l.total) return { ok: false, why: `${pk.name} has no free land (${l.used}/${l.total} slots used).` };
+    const cost = zb.habitat.zone.cost;
+    if (!G.Park.Economy.can(p, cost)) return { ok: false, why: `You need ${cost} coins.` };
+    return { ok: true, cost };
+  }
+
+  /** Adds an extra habitat zone (a Forest grove in a Meadow park...) on a free land slot. */
+  function addZone(p, pk, type) {
+    const c = canAddZone(p, pk, type);
+    if (!c.ok) return c;
+    G.Park.Economy.add(p, 'coins', -c.cost);
+    pk.habitats[type] = { zone: 1 };
+    return c;
+  }
+
+  return {
+    BUILDINGS,
+    initState,
+    defOf,
+    biomeOf,
+    residentsOf,
+    zonesOf,
+    grown,
+    land,
+    homeTypes,
+    fitOf,
+    guests,
+    onDuty,
+    effects,
+    upkeepOf,
+    upkeepState,
+    health,
+    advance,
+    setDuty,
+    repair,
+    canBuild,
+    build,
+    canAddZone,
+    addZone,
+    sizeOf,
+    labelOf
+  };
+})();

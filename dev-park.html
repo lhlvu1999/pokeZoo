@@ -1,0 +1,205 @@
+<!doctype html>
+<!-- dev-park.html: source page of Pokémon Park: Sanctuary Builder. Edit this file; tools/build_park.js generates park.html.
+     Opens by double-click like dev.html (no server needed). Same repository, same save, same shared core. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Same security policy as dev.html: only the game's, Firebase's and Google's scripts run. -->
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' file: https://www.gstatic.com https://apis.google.com https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'self'">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a1430">
+<meta name="color-scheme" content="dark">
+<title>Pokémon Park: Sanctuary Builder (prototype)</title>
+<meta name="description" content="Build a Pokémon sanctuary, lead expeditions and welcome new residents. Prototype of a fan game.">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="48x48" href="assets/icons/icon-48.png">
+<link rel="preload" href="assets/fonts/PixelifyPS-400.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="assets/fonts/PixelifyPS-700.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/park.css">
+<link rel="stylesheet" href="css/explore.css">
+</head>
+<body>
+
+<!-- ====== The park: the scene fills the screen above a slim bar (the launcher of the popups) ====== -->
+<div id="park-app" class="hidden">
+  <h1 class="pk-sr">Pokémon Park</h1>
+  <div id="park-stage">
+    <canvas id="park-cv" aria-label="Your park. Residents can also be picked from the Residents button."></canvas>
+    <div id="park-hint"></div>
+    <!-- Pan and zoom of the scene (js/park/view.js): drag, wheel, pinch or keys also work; these are the visible controls -->
+    <div id="park-zoom" class="pk-zoom" role="group" aria-label="Map view">
+      <button type="button" class="btn small" data-act="view-in" aria-label="Zoom in (+)">+</button>
+      <button type="button" class="btn small" data-act="view-out" aria-label="Zoom out (-)">&minus;</button>
+      <button type="button" class="btn small" data-act="view-fit" aria-label="Fit the whole park (0)">Fit</button>
+    </div>
+    <!-- Edit mode (js/ui/park-edit-ui.js): the selected object's panel and a line that says what the ghost can do -->
+    <div id="park-edit-panel" class="hidden" role="group" aria-label="Selected object"></div>
+    <div id="park-edit-status" class="pk-edit-status hidden" role="status" aria-live="polite"></div>
+  </div>
+  <!-- The bar: launchers, alerts and key stats (filled by js/ui/park-ui.js). The parks live in the Park popup. -->
+  <nav id="park-bar" aria-label="Park menu">
+    <div id="park-bar-tabs" class="pk-bar-tabs"></div>
+    <div class="pk-bar-info">
+      <div id="park-bar-alerts" class="pk-bar-alerts"></div>
+      <div id="park-bar-stats" class="pk-bar-stats"></div>
+    </div>
+  </nav>
+  <!-- The edit toolbar takes the bar's place while the park is edited (filled by js/ui/park-edit-ui.js) -->
+  <div id="park-edit-bar" role="toolbar" aria-label="Edit mode"></div>
+  <!-- The expansion preview bar (Confirm / Cancel) takes the bar's place while the new land is shown (js/ui/park-ui.js) -->
+  <div id="park-preview-bar" role="toolbar" aria-label="Expansion preview"></div>
+</div>
+
+<!-- Popups (js/ui/park-ui.js): one dialog per open popup, stacked; the backdrop covers the scene and the bar -->
+<div id="park-popups"></div>
+
+<!-- ====== Sign in (the same accounts and save as PokéSurvivor) ====== -->
+<section id="scr-park-login" class="scr dim hidden">
+  <div class="box" style="width:min(420px,100%)">
+    <div class="logo">
+      <div class="t1">Pokémon Park</div>
+      <div class="t2">Sanctuary Builder</div>
+    </div>
+    <p class="sub center">Care for the park, lead expeditions, welcome new residents. Same account as PokéSurvivor.</p>
+    <div class="tabs">
+      <div class="tab on" data-ptab="login">Sign in</div>
+      <div class="tab" data-ptab="register">Create account</div>
+    </div>
+    <form id="park-login-form" autocomplete="off">
+      <label for="park-user">Name</label>
+      <input id="park-user" class="field" maxlength="16" spellcheck="false">
+      <label for="park-pass">Password</label>
+      <input id="park-pass" class="field" type="password" maxlength="64">
+      <p id="park-login-err" class="err"></p>
+      <div class="row"><button id="park-auth" class="btn gold grow" type="submit">Sign in</button></div>
+    </form>
+    <div class="row" style="margin-top:10px"><button id="park-google" class="btn google grow hidden" type="button">Sign in with Google</button></div>
+    <div class="row" style="margin-top:10px"><button id="park-guest" class="btn ghost grow" type="button">Play as guest (not saved)</button></div>
+    <p class="note center" id="park-login-mode"></p>
+    <p class="note center"><a href="dev.html">PokéSurvivor</a> · Fan-made prototype. Pokémon is a trademark of its owners.</p>
+  </div>
+</section>
+
+<!-- ====== Choose your starter partner ====== -->
+<section id="scr-park-starter" class="scr dim hidden">
+  <div class="box" style="width:min(640px,100%)">
+    <h2 class="center">Choose your partner</h2>
+    <p class="sub center">You inherit a small, worn-down Meadow sanctuary. Your partner starts by working in the park and later leads your expeditions.</p>
+    <div id="park-starters" class="pk-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"></div>
+  </div>
+</section>
+
+<noscript>
+  <div class="boot noscript"><div class="boot-in"><h1>Pokémon Park</h1><p>This game needs JavaScript to run. Please enable it.</p></div></div>
+</noscript>
+
+<!-- The list of the hand-made art (assets/park/, made by tools/make_park_manifest.js): a plain script, so it also loads when
+     this page is opened by double-click (file://), where a fetch of manifest.json is refused. It must come before the scripts. -->
+<script src="assets/park/manifest.js"></script>
+<!-- scripts:begin -->
+<script defer src="js/core/util.js"></script>
+<!-- settings first: touch.js and the effects read them -->
+<script defer src="js/core/settings.js"></script>
+<script defer src="js/data/pokedex.js"></script>
+<!-- evolution data (generated) and its helpers: G.Evolution.canEvolve etc. -->
+<script defer src="js/data/evolutions.js"></script>
+<script defer src="js/data/evolution-rules.js"></script>
+<script defer src="js/data/sprites-meta.js"></script>
+<!-- shared platform: save/accounts, sprites, camera, tiles, interface kit -->
+<script defer src="js/core/firebase-config.js"></script>
+<script defer src="js/core/audio.js"></script>
+<script defer src="js/core/db.js"></script>
+<script defer src="js/core/sprites.js"></script>
+<script defer src="js/core/camera.js"></script>
+<!-- controls of the real-time expedition: keyboard, touch joystick, gamepad (settings before touch) -->
+<script defer src="js/core/input.js"></script>
+<script defer src="js/core/touch.js"></script>
+<script defer src="js/core/gamepad.js"></script>
+<script defer src="js/data/types.js"></script>
+<script defer src="js/data/starters.js"></script>
+<script defer src="js/world/tiles.js"></script>
+<script defer src="js/world/world.js"></script>
+<!-- effects of the walk (vfx before fx) -->
+<script defer src="js/entities/vfx.js"></script>
+<script defer src="js/entities/fx.js"></script>
+<script defer src="js/ui/icons.js"></script>
+<script defer src="js/ui/ui.js"></script>
+<!-- Pokémon Park -->
+<script defer src="js/park/evolution-config.js"></script>
+<script defer src="js/park/species-park.js"></script>
+<!-- the real-time expedition module (js/explore/, standalone; the park hosts it through js/park/explore-host.js) -->
+<script defer src="js/explore/config.js"></script>
+<script defer src="js/explore/rng.js"></script>
+<script defer src="js/explore/mapgen.js"></script>
+<script defer src="js/explore/status.js"></script>
+<script defer src="js/explore/traversal.js"></script>
+<script defer src="js/explore/supplies.js"></script>
+<script defer src="js/explore/hazards.js"></script>
+<script defer src="js/explore/camps.js"></script>
+<script defer src="js/explore/abilities.js"></script>
+<script defer src="js/explore/team.js"></script>
+<script defer src="js/explore/wild.js"></script>
+<script defer src="js/explore/objectives.js"></script>
+<script defer src="js/explore/session.js"></script>
+<script defer src="js/explore/hud.js"></script>
+<script defer src="js/explore/render.js"></script>
+<script defer src="js/park/biomes.js"></script>
+<!-- park size: the expansion steps of every biome, in tables (read by the map, the habitats and the rules) -->
+<script defer src="js/park/size-config.js"></script>
+<script defer src="js/park/economy.js"></script>
+<script defer src="js/park/balls.js"></script>
+<!-- the Bag: its tables and rules (supplies and materials stock, medicine, conversion), read by park.js and expedition.js -->
+<script defer src="js/park/bag-config.js"></script>
+<script defer src="js/park/bag.js"></script>
+<script defer src="js/park/catch-config.js"></script>
+<!-- the wild Pokémon of each biome: the generated pools and tables, then the per-trip selection (read by the expedition, the catch scene and the Pokédex) -->
+<script defer src="js/park/wild-config.js"></script>
+<script defer src="js/park/wild.js"></script>
+<!-- the edit mode: its numbers, the art loader and the sprites, then the rules (they read the habitats and the map) -->
+<script defer src="js/park/decor-config.js"></script>
+<!-- the reduction of the art (shared with tools/prepare_park_art.js), then the loader that uses it -->
+<script defer src="js/park/art-reduce.js"></script>
+<script defer src="js/park/art.js"></script>
+<!-- names -> hand-made art for the screens (icons, items, emblems), with the code-drawn icons as fallback -->
+<script defer src="js/park/art-ui.js"></script>
+<!-- code-drawn buildings and construction sites: what a plot shows when the hand-made art is missing -->
+<script defer src="js/park/building-art.js"></script>
+<script defer src="js/park/habitats.js"></script>
+<script defer src="js/park/map.js"></script>
+<!-- the camera of the scene: pan and zoom steps, pointer to world and tile -->
+<script defer src="js/park/view.js"></script>
+<script defer src="js/park/decor-art.js"></script>
+<script defer src="js/park/decor.js"></script>
+<script defer src="js/park/park.js"></script>
+<!-- the Storage: a box for Pokémon that live in no park (release into the wild happens only there) -->
+<script defer src="js/park/storage.js"></script>
+<script defer src="js/park/evolution.js"></script>
+<!-- the Pokédex: its tables, its rules, then its screens (js/ui/park-dex-ui.js) -->
+<script defer src="js/park/dex-config.js"></script>
+<script defer src="js/park/dex.js"></script>
+<script defer src="js/park/residents.js"></script>
+<script defer src="js/park/catch.js"></script>
+<script defer src="js/park/catch-help.js"></script>
+<script defer src="js/park/expedition.js"></script>
+<script defer src="js/park/explore-host.js"></script>
+<script defer src="js/park/updater.js"></script>
+<script defer src="js/ui/park-evo-ui.js"></script>
+<script defer src="js/ui/park-dex-ui.js"></script>
+<script defer src="js/ui/park-store-ui.js"></script>
+<script defer src="js/ui/park-bag-ui.js"></script>
+<script defer src="js/ui/park-edit-ui.js"></script>
+<!-- dev:begin -->
+<!-- DEV MODE: active only when this page is opened with ?dev in its address (each script does nothing without it).
+     A SANDBOX save of its own, a DEV popup and a side drawer to test everything quickly. Development page only:
+     tools/build_park.js removes this whole block, so none of it reaches park.html (a test checks it). Design doc: "Dev mode". -->
+<script defer src="js/park/dev-data.js"></script>
+<script defer src="js/park/dev.js"></script>
+<script defer src="js/park/dev-lab.js"></script>
+<script defer src="js/ui/park-dev-ui.js"></script>
+<!-- dev:end -->
+<script defer src="js/ui/park-ui.js"></script>
+<!-- scripts:end -->
+</body>
+</html>

@@ -1,18 +1,18 @@
-/* ============ sprites-meta.js — GENERADO, no editar a mano ============
- * Lo produce tools/fetch_sprites.py a partir de los AnimData.xml de
- * SpriteCollab. Va en un .js y no en un .json porque fetch() está
- * bloqueado en file:// y el juego se abre con doble clic.
+/* ============ sprites-meta.js — GENERATED, do not edit by hand ============
+ * Produced by tools/fetch_sprites.py from SpriteCollab's AnimData.xml
+ * files. It is a .js and not a .json because fetch() is
+ * blocked on file:// and the game is opened with a double click.
  *
- * Por Pokémon:    s ShadowSize · a animaciones · sh=1 si hay shiny
- *                 sa geometría shiny que difiera de la normal (raro)
- *                 sm animaciones que le faltan al shiny
- *                 hv=1 si flota en su sprite (tools/hover_flags.py):
- *                 pasa por encima de rocas y agua
- * Por animación:  w,h fotograma · n fotogramas · r filas
- *                 d duración de cada fotograma (1/60 s)
- *                 ax,ay ancla al suelo dentro del fotograma
- * Filas: 0 Down · 1 DownRight · 2 Right · 3 UpRight
- *        4 Up   · 5 UpLeft    · 6 Left  · 7 DownLeft
+ * Per Pokémon:    s ShadowSize · a animations · sh=1 if there is a shiny
+ *                 sa shiny geometry that differs from the normal one (rare)
+ *                 sm animations the shiny is missing
+ *                 hv=1 if it floats in its sprite (tools/hover_flags.py):
+ *                 passes over rocks and water
+ * Per animation:  w,h frame · n frames · r rows
+ *                 d duration of each frame (1/60 s)
+ *                 ax,ay ground anchor inside the frame
+ * Rows: 0 Down · 1 DownRight · 2 Right · 3 UpRight
+ *       4 Up   · 5 UpLeft    · 6 Left  · 7 DownLeft
  */
 G.SPRITE_META = {
   1: {"s":1,"a":{"Idle":{"w":32,"h":40,"n":3,"r":8,"d":[40,6,6],"ax":15.5,"ay":23.5},"Walk":{"w":40,"h":40,"n":6,"r":8,"d":[4,4,4,4,4,4],"ax":19.5,"ay":23.5},"Attack":{"w":64,"h":72,"n":11,"r":8,"d":[4,2,4,2,2,2,2,2,2,2,4],"ax":31.5,"ay":39.5},"Shoot":{"w":32,"h":32,"n":6,"r":8,"d":[12,4,4,4,2,2],"ax":15.5,"ay":19.5},"Charge":{"w":32,"h":40,"n":10,"r":8,"d":[2,2,2,2,2,2,2,2,2,2],"ax":16.5,"ay":23.5},"Hurt":{"w":40,"h":56,"n":2,"r":8,"d":[2,8],"ax":19.5,"ay":29.5},"Faint":{"w":32,"h":24,"n":4,"r":8,"d":[8,12,4,10],"ax":15.5,"ay":15.5}},"sh":1},
@@ -829,6 +829,7 @@ G.SPRITE_META = {
   834: {"s":2,"a":{"Idle":{"w":48,"h":48,"n":4,"r":8,"d":[50,8,20,8],"ax":23.5,"ay":27.5},"Walk":{"w":40,"h":40,"n":4,"r":8,"d":[10,10,10,10],"ax":19.5,"ay":23.5},"Attack":{"w":72,"h":80,"n":14,"r":8,"d":[2,2,6,1,1,2,2,2,2,2,2,2,2,2],"ax":35.5,"ay":41.5},"Shoot":{"w":56,"h":56,"n":17,"r":8,"d":[1,2,4,2,2,2,2,2,2,2,2,2,2,2,2,2,2],"ax":27.5,"ay":31.5},"Charge":{"w":48,"h":48,"n":10,"r":8,"d":[2,2,2,2,2,2,2,2,2,2],"ax":24.5,"ay":27.5},"Hurt":{"w":40,"h":56,"n":2,"r":8,"d":[2,8],"ax":19.5,"ay":29.5},"Faint":{"w":40,"h":56,"n":2,"r":8,"d":[2,8],"ax":19.5,"ay":29.5}},"sh":1},
   835: {"s":1,"a":{"Idle":{"w":24,"h":32,"n":2,"r":8,"d":[60,16],"ax":11.5,"ay":19.5},"Walk":{"w":32,"h":48,"n":7,"r":8,"d":[6,4,6,6,4,6,4],"ax":15.5,"ay":27.5},"Attack":{"w":64,"h":72,"n":15,"r":8,"d":[2,2,4,1,2,2,2,2,2,2,2,2,2,2,2],"ax":31.5,"ay":37.5},"Shoot":{"w":32,"h":32,"n":12,"r":8,"d":[2,2,8,1,2,2,2,2,2,2,2,2],"ax":15.5,"ay":18.5},"Charge":{"w":32,"h":32,"n":10,"r":8,"d":[2,2,2,2,2,2,2,2,2,2],"ax":16.5,"ay":19.5},"Hurt":{"w":48,"h":48,"n":2,"r":8,"d":[2,8],"ax":23.5,"ay":25.5},"Faint":{"w":32,"h":32,"n":4,"r":8,"d":[8,12,4,10],"ax":15.5,"ay":19.5}},"sh":1},
   836: {"s":1,"a":{"Idle":{"w":48,"h":40,"n":14,"r":8,"d":[60,10,2,2,2,2,2,2,2,2,2,2,2,10],"ax":23.5,"ay":23.5},"Walk":{"w":32,"h":40,"n":4,"r":8,"d":[8,10,8,10],"ax":15.5,"ay":23.5},"Attack":{"w":64,"h":72,"n":13,"r":8,"d":[2,2,6,2,2,2,2,2,2,2,2,2,2],"ax":31.5,"ay":36.5},"Shoot":{"w":40,"h":48,"n":11,"r":8,"d":[2,6,2,2,2,2,2,2,2,2,2],"ax":19.5,"ay":25.5},"Charge":{"w":32,"h":40,"n":10,"r":8,"d":[2,2,2,2,2,2,2,2,2,2],"ax":16.5,"ay":23.5},"Hurt":{"w":56,"h":64,"n":2,"r":8,"d":[2,8],"ax":27.5,"ay":31.5},"Faint":{"w":56,"h":64,"n":2,"r":8,"d":[2,8],"ax":27.5,"ay":31.5}},"sh":1},
+  837: {"s":1,"a":{"Idle":{"w":24,"h":32,"n":5,"r":8,"d":[42,6,2,6,6],"ax":11.5,"ay":19.5},"Walk":{"w":32,"h":40,"n":8,"r":8,"d":[6,6,10,4,4,4,6,8],"ax":15.5,"ay":23.5},"Attack":{"w":72,"h":72,"n":14,"r":8,"d":[2,2,6,1,1,2,2,2,2,2,2,2,2,2],"ax":34.5,"ay":39.5},"Shoot":{"w":24,"h":32,"n":10,"r":8,"d":[2,2,2,2,2,2,2,2,2,2],"ax":12.5,"ay":19.5},"Charge":{"w":24,"h":32,"n":10,"r":8,"d":[2,2,2,2,2,2,2,2,2,2],"ax":12.5,"ay":19.5},"Hurt":{"w":32,"h":40,"n":2,"r":8,"d":[2,8],"ax":15.5,"ay":21.5},"Faint":{"w":32,"h":40,"n":2,"r":8,"d":[2,8],"ax":15.5,"ay":21.5}}},
   840: {"s":0,"a":{"Idle":{"w":24,"h":32,"n":6,"r":8,"d":[16,6,6,6,6,6],"ax":11.5,"ay":19.5},"Walk":{"w":24,"h":24,"n":5,"r":8,"d":[6,6,6,6,6],"ax":11.5,"ay":15.5},"Attack":{"w":72,"h":72,"n":10,"r":8,"d":[2,6,1,2,2,2,2,2,2,2],"ax":35.5,"ay":38.5},"Shoot":{"w":32,"h":32,"n":11,"r":8,"d":[2,6,2,2,2,2,2,2,2,2,2],"ax":15.5,"ay":17.5},"Charge":{"w":24,"h":24,"n":10,"r":8,"d":[2,2,2,2,2,2,2,2,2,2],"ax":12.5,"ay":15.5},"Hurt":{"w":40,"h":48,"n":2,"r":8,"d":[2,8],"ax":19.5,"ay":25.5},"Faint":{"w":32,"h":24,"n":4,"r":8,"d":[8,12,4,10],"ax":15.5,"ay":15.5}},"sh":1},
   841: {"s":1,"a":{"Idle":{"w":40,"h":48,"n":4,"r":8,"d":[6,6,6,6],"ax":19.5,"ay":27.5},"Walk":{"w":40,"h":56,"n":8,"r":8,"d":[6,6,6,6,6,6,6,6],"ax":19.5,"ay":31.5},"Attack":{"w":72,"h":72,"n":11,"r":8,"d":[2,3,4,1,1,1,2,2,2,2,2],"ax":35.5,"ay":38.5},"Shoot":{"w":48,"h":56,"n":10,"r":8,"d":[2,2,2,2,2,2,2,2,2,2],"ax":24.5,"ay":31.5},"Charge":{"w":48,"h":56,"n":10,"r":8,"d":[2,2,2,2,2,2,2,2,2,2],"ax":24.5,"ay":31.5},"Hurt":{"w":48,"h":72,"n":2,"r":8,"d":[2,8],"ax":23.5,"ay":37.5},"Faint":{"w":48,"h":72,"n":2,"r":8,"d":[2,8],"ax":23.5,"ay":37.5}},"sh":1,"hv":1},
   842: {"s":1,"a":{"Idle":{"w":40,"h":40,"n":4,"r":8,"d":[40,20,20,20],"ax":19.5,"ay":23.5},"Walk":{"w":40,"h":32,"n":4,"r":8,"d":[8,10,8,10],"ax":19.5,"ay":19.5},"Attack":{"w":72,"h":80,"n":10,"r":8,"d":[2,4,1,1,2,2,2,2,2,2],"ax":35.5,"ay":42.5},"Shoot":{"w":40,"h":40,"n":12,"r":8,"d":[2,2,4,1,2,2,2,2,2,2,2,2],"ax":19.5,"ay":21.5},"Charge":{"w":40,"h":32,"n":10,"r":8,"d":[2,2,2,2,2,2,2,2,2,2],"ax":20.5,"ay":19.5},"Hurt":{"w":40,"h":48,"n":2,"r":8,"d":[2,8],"ax":19.5,"ay":25.5},"Faint":{"w":40,"h":48,"n":2,"r":8,"d":[2,8],"ax":19.5,"ay":25.5}},"sh":1},

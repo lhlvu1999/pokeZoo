@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Baja una sola vez los datos de PokeAPI y los deja en js/data/pokedex.js.
-A partir de ahi el juego no toca internet: todo es local.
+Downloads PokeAPI data once and writes it to js/data/pokedex.js.
+After that the game does not touch the internet: everything is local.
 
     python tools/fetch_pokedex.py
 
-Trae nombre en espanol, tipos, stats base y altura, y de ahi deriva los stats
-del juego y la rareza para el gacha.
+Brings the English name, types, base stats and height, and from that derives
+the game stats and the gacha rarity.
 """
 import io
 import json
@@ -22,7 +22,7 @@ OUT = os.path.join(ROOT, 'js', 'data', 'pokedex.js')
 
 STARTERS = {1, 4, 7, 152, 155, 158, 252, 255, 258, 387, 390, 393, 495, 498, 501,
             650, 653, 656, 722, 725, 728, 810, 813, 816, 906, 909, 912, 54, 79}
-# Último Pokémon de cada generación.
+# Last Pokémon of each generation.
 GEN_END = [151, 251, 386, 493, 649, 721, 809, 905, 1025]
 
 
@@ -34,7 +34,7 @@ def gen_of(dex):
 
 
 def dexes_with_sprites():
-    """Sólo los que tienen sprite de Mundo Misterioso (según SpriteCollab)."""
+    """Only those with a Mystery Dungeon sprite (according to SpriteCollab)."""
     url = 'https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/tracker.json'
     req = urllib.request.Request(url, headers={'User-Agent': 'pokesurvivor/1.0'})
     t = json.load(urllib.request.urlopen(req, timeout=120))
@@ -57,7 +57,7 @@ def get(url, retries=3):
 
 
 def rarity(bst, dex, is_legendary, is_mythical):
-    """5 estrellas = legendarios y pseudolegendarios; 1 = los mas comunes."""
+    """5 stars = legendaries and pseudo-legendaries; 1 = the most common."""
     if is_mythical or is_legendary:
         return 5
     if bst >= 580:
@@ -75,29 +75,29 @@ def one(dex):
     p = get(f'{API}/pokemon/{dex}')
     s = get(f'{API}/pokemon-species/{dex}')
     if not p or not s:
-        print(f'  ! {dex} no disponible')
+        print(f'  ! {dex} not available')
         return None
 
     base = {st['stat']['name']: st['base_stat'] for st in p['stats']}
     bst = sum(base.values())
 
-    name_es = p['name'].capitalize()
+    name_en = p['name'].capitalize()
     for n in s.get('names', []):
-        if n['language']['name'] == 'es':
-            name_es = n['name']
+        if n['language']['name'] == 'en':
+            name_en = n['name']
             break
 
-    # --- stats del juego a partir de los stats base ---
+    # --- game stats derived from base stats ---
     hp = round(70 + base['hp'] * 0.45)
     spd = round(78 + base['speed'] * 0.42)
     atk = round(0.70 + max(base['attack'], base['special-attack']) / 100 * 0.55, 2)
-    # Físico / especial por separado (atk es el mayor de los dos) y las defensas tal cual.
+    # Physical / special separately (atk is the higher of the two) and defenses as-is.
     pa = round(0.70 + base['attack'] / 100 * 0.55, 2)
     sa = round(0.70 + base['special-attack'] / 100 * 0.55, 2)
 
     return {
         'dex': dex,
-        'name': name_es,
+        'name': name_en,
         'slug': p['name'],
         'types': [t['type']['name'] for t in p['types']],
         'hp': hp,
@@ -115,7 +115,7 @@ def one(dex):
 
 def main():
     DEXES = dexes_with_sprites()
-    print(f'Bajando {len(DEXES)} Pokemon de PokeAPI...')
+    print(f'Downloading {len(DEXES)} Pokémon from PokeAPI...')
     rows = []
     with ThreadPoolExecutor(max_workers=10) as ex:
         for i, r in enumerate(ex.map(one, DEXES), 1):
@@ -127,14 +127,14 @@ def main():
     rows.sort(key=lambda r: r['dex'])
 
     lines = [
-        '/* ============ pokedex.js — GENERADO, no editar a mano ============',
-        ' * Lo produce tools/fetch_pokedex.py. Los datos se bajaron una vez de',
-        ' * PokeAPI y viven aqui: el juego no hace ninguna peticion a internet.',
+        '/* ============ pokedex.js — GENERATED, do not edit by hand ============',
+        ' * Produced by tools/fetch_pokedex.py. The data was downloaded once from',
+        ' * PokeAPI and lives here: the game makes no internet requests.',
         ' *',
-        ' * hp/spd/atk son stats de juego derivados de los stats base.',
-        ' * pa/sa: daño de sus ataques físicos/especiales (atk = el mayor) · df/sd: Defensa y Defensa Especial base.',
-        ' * rarity 1-5 para el gacha · gen = generación (banner) · starter = test',
-        ' * leg = legendario o singular (sólo salen en las grietas)',
+        ' * hp/spd/atk are game stats derived from the base stats.',
+        ' * pa/sa: damage of its physical/special attacks (atk = the higher one) · df/sd: base Defense and Special Defense.',
+        ' * rarity 1-5 for the gacha · gen = generation (banner) · starter = quiz',
+        ' * leg = legendary or mythical (only appear in rifts)',
         ' */',
         'G.DEX = [',
     ]

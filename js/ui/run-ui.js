@@ -1,14 +1,14 @@
-/* ============ run-ui.js — cartas de nivel, pausa y fin de run ============ */
+/* ============ run-ui.js — level-up cards, pause and end of run ============ */
 G.RunUI = (() => {
   const $ = G.UI.$;
   let offers = null, offerCb = null, coopMode = false;
 
   /*
-   * Al aparecer unas cartas (nivel, vínculo, objeto) no se pueden elegir
-   * durante GUARD s y se ven apagadas: en plena pelea se pulsa 1-4 (o se toca
-   * la pantalla) para cambiar de ataque y se elegía una carta sin querer.
-   * Cambiar las cartas o el 2.º paso del vínculo no lo vuelven a poner: ahí ya
-   * estás eligiendo a propósito.
+   * When cards appear (level, bond, item) they can't be picked
+   * for GUARD s and look dimmed: mid-fight you press 1-4 (or tap
+   * the screen) to switch attacks, and a card used to get picked by accident.
+   * Rerolling the cards or the bond's 2nd step doesn't reapply it: at that point
+   * you're choosing on purpose.
    */
   const GUARD = 0.6;
   let guardUntil = 0, guardT = 0;
@@ -20,7 +20,7 @@ G.RunUI = (() => {
   }
   const guarded = () => performance.now() < guardUntil;
 
-  /** @param coop  en grupo: tras elegir, se queda esperando a los demás */
+  /** @param coop  in a group: after choosing, waits for the others */
   function showLevelUp(level, list, cb, coop = false) {
     offerCb = cb; coopMode = coop;
     $('lvl-num').textContent = level;
@@ -34,12 +34,12 @@ G.RunUI = (() => {
   }
 
   /**
-   * Cambiar las cartas: 1 vez gratis por partida y 1 más por cada jefe
-   * derrotado (en grupo cuentan los jefes del equipo; cada uno tiene los suyos).
+   * Rerolling cards: 1 free per run and 1 more per boss
+   * defeated (in a group, the team's bosses count; each player has their own).
    */
   function rerollsLeft() {
     const p = G.Game.player;
-    // 1 gratis + los comprados en Mejoras (antes, 1 más por cada jefe).
+    // 1 free + those bought in Upgrades (previously, 1 more per boss).
     return p ? Math.max(0, 1 + (p.rerollBonus || 0) - (p.rerolls || 0)) : 0;
   }
 
@@ -62,7 +62,7 @@ G.RunUI = (() => {
       const el = document.createElement('div');
       el.className = 'card';
       const tag = c.type === 'new'
-        ? `<span class="tag-chip" style="background:${c.color}">Nuevo · ${c.tag}</span>`
+        ? `<span class="tag-chip" style="background:${c.color}">New · ${c.tag}</span>`
         : c.type === 'up' || c.type === 'evo'
           ? `<span class="tag-chip" style="background:${c.color}">${c.tag}</span>`
           : `<span class="tag-chip" style="background:${c.color === '#ffd23f' ? '#ffd23f' : '#9fb1c9'}">${c.tag}</span>`;
@@ -71,7 +71,7 @@ G.RunUI = (() => {
         `<div class="ico" style="background:${c.color}33">${G.Icons.html(c.icon, 32)}</div>
          <div class="txt"><div class="nm">${c.title} ${tag}</div><div class="ds">${c.desc}</div></div>
          <div class="key">${i + 1}</div>`;
-      el.dataset.sfx = 'none';             // el juego pone su propio sonido al elegir
+      el.dataset.sfx = 'none';             // the game plays its own sound on pick
       el.onclick = () => pick(i);
       box.appendChild(el);
     });
@@ -83,23 +83,23 @@ G.RunUI = (() => {
     offers = null; offerCb = null;
     $('lvl-reroll').classList.add('hidden');
     if (coopMode) {
-      // Se queda la carta elegida a la vista mientras eligen los demás.
+      // The chosen card stays visible while the others choose.
       $('cards').querySelectorAll('.card').forEach((el, j) => el.classList.toggle('picked', j === i));
       $('cards').classList.add('done');
     } else G.UI.hide('scr-levelup');
     cb(c);
   }
 
-  /** Cooperativo: quién falta por elegir. */
+  /** Co-op: who still has to choose. */
   function setWaiting(names) {
     const me = G.Social.me ? G.Social.me.name : '';
     const others = names.filter(n => n !== me);
     const list = a => new Intl.ListFormat(G.I18n.locale, { style: 'long', type: 'conjunction' }).format(a);
     $('lvl-wait').setAttribute('translate', 'no');
     $('lvl-wait').textContent = !names.length ? ''
-      : !others.length ? G.T('Elige tu carta')
-      : names.includes(me) ? G.I18n.f('Faltan por elegir: {x}', list([...others, G.T('tú')]))
-      : G.I18n.f('Esperando a {x}…', list(others));
+      : !others.length ? G.T('Choose your card')
+      : names.includes(me) ? G.I18n.f('Still choosing: {x}', list([...others, G.T('you')]))
+      : G.I18n.f('Waiting for {x}…', list(others));
   }
 
   function closeLevelUp() {
@@ -109,8 +109,8 @@ G.RunUI = (() => {
   }
 
   /**
-   * Mensaje de apoyo (Ko-fi) al acabar: tras un récord o cada 10 partidas,
-   * nunca en la primera y como mucho una vez al día. Se cierra con la X.
+   * Support message (Ko-fi) at the end: after a record or every 10 runs,
+   * never on the first one and at most once a day. Closed with the X.
    */
   function askSupport(r) {
     if (!G.Funding || !G.Funding.url) return false;
@@ -122,27 +122,27 @@ G.RunUI = (() => {
   }
 
   function showOver(r, onBack) {
-    $('over-title').textContent = r.dead ? 'Has caído…' : 'Run terminada';
+    $('over-title').textContent = r.dead ? 'You fell…' : 'Run over';
     $('over-stats').innerHTML = `
-      <div><span>Tiempo</span><b>${G.U.mmss(r.time)}</b></div>
-      <div><span>Nivel</span><b>${r.level}</b></div>
-      <div><span>Derrotados</span><b>${r.kills}</b></div>
-      <div><span>Jefes</span><b>${r.bosses}</b></div>
-      ${r.judge ? `<div style="grid-column:1/-1"><span>Ante Arceus</span><b class="gold">${G.U.mmss(r.judge.time)} · ${r.judge.bosses} ${r.judge.bosses === 1 ? 'legendario' : 'legendarios'}</b></div>` : ''}
-      <div style="grid-column:1/-1"><span>Pokémonedas ganadas</span>
+      <div><span>Time</span><b>${G.U.mmss(r.time)}</b></div>
+      <div><span>Level</span><b>${r.level}</b></div>
+      <div><span>Defeated</span><b>${r.kills}</b></div>
+      <div><span>Bosses</span><b>${r.bosses}</b></div>
+      ${r.judge ? `<div style="grid-column:1/-1"><span>Against Arceus</span><b class="gold">${G.U.mmss(r.judge.time)} · ${r.judge.bosses} ${r.judge.bosses === 1 ? 'legendary' : 'legendaries'}</b></div>` : ''}
+      <div style="grid-column:1/-1"><span>PokéCoins earned</span>
         <b class="gold"><span class="coin"></span> +${r.coins}</b>
         <div style="font-size:12px;color:var(--muted)">${r.breakdown}</div></div>
-      ${r.t1 || r.t10 ? `<div style="grid-column:1/-1"><span>Tickets del gacha</span><b>
+      ${r.t1 || r.t10 ? `<div style="grid-column:1/-1"><span>Gacha tickets</span><b>
         ${r.t1 ? G.Icons.html('ticket', 22) + ' +' + r.t1 + ' ' : ''}${r.t10 ? G.Icons.html('ticket10', 22) + ' +' + r.t10 + ' ×10' : ''}</b></div>` : ''}
-      <div style="grid-column:1/-1"><span>Movimientos</span><b style="font-size:15px">
-        ${r.moves.map(m => `${G.Icons.html('move:' + m.id, 16)} ${G.T(m.name, 'move')} Nv.${m.lvl}`).join(' · ') || '—'}</b></div>
-      ${r.caught && r.caught.length ? `<div style="grid-column:1/-1" class="caught"><span>${G.Icons.html('shiny', 12)} Shinies conseguidos</span>
+      <div style="grid-column:1/-1"><span>Moves</span><b style="font-size:15px">
+        ${r.moves.map(m => `${G.Icons.html('move:' + m.id, 16)} ${G.T(m.name, 'move')} Lv.${m.lvl}`).join(' · ') || '—'}</b></div>
+      ${r.caught && r.caught.length ? `<div style="grid-column:1/-1" class="caught"><span>${G.Icons.html('shiny', 12)} shinies caught</span>
         <div class="caught-row" id="over-caught"></div></div>` : ''}
-      ${r.record ? '<div style="grid-column:1/-1;text-align:center" class="gold">¡Nuevo récord de tiempo!</div>' : ''}
+      ${r.record ? '<div style="grid-column:1/-1;text-align:center" class="gold">New time record!</div>' : ''}
       ${askSupport(r) ? `<div class="support-ask" id="over-ask" style="grid-column:1/-1">
-        <button class="x" type="button" aria-label="Cerrar">×</button>
-        <p>¿Te está gustando PokéSurvivor? Lo hago yo solo y los servidores cuestan dinero. Si quieres, puedes ayudarme a mantenerlo en línea.</p>
-        <a class="btn small gold" href="${G.Funding.url}" target="_blank" rel="noopener">${G.Icons.html('heart', 14)} Apoyar en Ko-fi</a>
+        <button class="x" type="button" aria-label="Close">×</button>
+        <p>Enjoying PokéSurvivor? I make it on my own and the servers cost money. If you'd like, you can help keep it online.</p>
+        <a class="btn small gold" href="${G.Funding.url}" target="_blank" rel="noopener">${G.Icons.html('heart', 14)} Support on Ko-fi</a>
       </div>` : ''}`;
     const ask = $('over-ask');
     if (ask) ask.querySelector('.x').onclick = () => ask.remove();
@@ -152,18 +152,18 @@ G.RunUI = (() => {
       for (const c of r.caught) {
         const w = document.createElement('div');
         w.appendChild(G.UI.spriteCanvas(c.dex, 90, 72, { shiny: true, lively: true, scale: 2 }));
-        w.insertAdjacentHTML('beforeend', `<small>${G.DEX_BY[c.dex].name}${c.isNew ? ' · ¡nuevo!' : ''}</small>`);
+        w.insertAdjacentHTML('beforeend', `<small>${G.DEX_BY[c.dex].name}${c.isNew ? ' · new!' : ''}</small>`);
         row.appendChild(w);
       }
     }
     G.UI.show('scr-over');
   }
 
-  /** Has encontrado un objeto llevando ya otro: ¿con cuál te quedas? */
+  /** You found an item while already holding one: which do you keep? */
   function showItemChoice(cur, next, cb) {
     const box = $('item-cards');
     box.innerHTML = '';
-    [[cur, 'Quedarme con'], [next, 'Cambiar a']].forEach(([id, verb], i) => {
+    [[cur, 'Keep'], [next, 'Switch to']].forEach(([id, verb], i) => {
       const it = G.Items.BY[id];
       const el = document.createElement('div');
       el.className = 'card' + (i === 1 ? ' evo' : '');
@@ -177,13 +177,13 @@ G.RunUI = (() => {
     guard(box);
   }
 
-  // ---------------- vínculo: qué movimientos se fusionan ----------------
+  // ---------------- bond: which moves merge ----------------
 
   let bond = null;          // { opt, cb, first, list }
 
   /**
-   * @param opt  pl.bondOptions(): 'add' (uno suelto al grupo) o 'pair' (dos sueltos, en dos pasos)
-   * @param cb   recibe la lista de movimientos que se juntan
+   * @param opt  pl.bondOptions(): 'add' (one unbonded move into the group) or 'pair' (two unbonded moves, in two steps)
+   * @param cb   receives the list of moves being merged
    */
   function showBond(opt, cb) {
     bond = { opt, cb, first: null, list: [] };
@@ -197,22 +197,22 @@ G.RunUI = (() => {
     const { opt, first } = bond;
     const names = ms => ms.map(m => G.T(m.name, 'move')).join(' + ');
     const step2 = opt.mode === 'pair' && first;
-    $('bond-sub').textContent = opt.mode === 'add' ? 'Elige qué movimiento se une a ' + names(opt.group)
-      : step2 ? '¿Con cuál unes ' + G.T(first.name, 'move') + '?' : 'Elige el primer movimiento que vas a unir';
+    $('bond-sub').textContent = opt.mode === 'add' ? 'Choose which move joins ' + names(opt.group)
+      : step2 ? 'Which move do you bond ' + G.T(first.name, 'move') + ' with?' : 'Choose the first move to bond';
     $('bond-back').classList.toggle('hidden', !step2);
     bond.list = step2 ? opt.loose.filter(m => m !== first) : opt.loose;
     const box = $('bond-cards');
     box.innerHTML = '';
     bond.list.forEach((m, i) => {
       const col = G.U.TYPE_COLOR[m.type];
-      const desc = opt.mode === 'add' ? 'Se lanzará a la vez que ' + names(opt.group) + '.'
-        : step2 ? 'Se lanzará a la vez que ' + G.T(first.name, 'move') + '. Queda un hueco libre.'
+      const desc = opt.mode === 'add' ? 'It will fire at the same time as ' + names(opt.group) + '.'
+        : step2 ? 'It will fire at the same time as ' + G.T(first.name, 'move') + '. A slot is freed.'
         : m.desc || '';
       const el = document.createElement('div');
       el.className = 'card' + (opt.mode === 'add' || step2 ? ' bond' : '');
       el.innerHTML =
         `<div class="ico" style="background:${col}33">${G.Icons.html('move:' + m.id, 32)}</div>
-         <div class="txt"><div class="nm">${G.T(m.name, 'move')} <span class="tag-chip" style="background:${col}">Nv.${m.lvl}</span></div><div class="ds">${desc}</div></div>
+         <div class="txt"><div class="nm">${G.T(m.name, 'move')} <span class="tag-chip" style="background:${col}">Lv.${m.lvl}</span></div><div class="ds">${desc}</div></div>
          <div class="key">${i + 1}</div>`;
       el.dataset.sfx = 'none';
       el.onclick = () => pickBond(i);
@@ -243,9 +243,9 @@ G.RunUI = (() => {
   }
 
   /*
-   * Resumen de la partida en la pausa: tus ataques (categoría, daño hecho y
-   * daño por segundo), tus estadísticas con todo lo subido y el objeto y las
-   * cartas de mejora que llevas.
+   * Run summary in the pause menu: your attacks (category, damage dealt and
+   * damage per second), your stats with all upgrades applied, and the item and
+   * upgrade cards you have.
    */
   function pauseSummary() {
     const pl = G.Game.player;
@@ -255,42 +255,42 @@ G.RunUI = (() => {
     const pct = v => Math.round(v * 100) + ' %';
     const moves = pl.moves.map(m => {
       const secs = Math.max(5, t - (m.since || 0)), col = G.U.TYPE_COLOR[m.type];
-      const cat = m.cat ? `<span class="tag-chip" style="background:${col}">${G.Stats.NAME[m.cat]}</span>` : '<span class="sub">Mejora</span>';
-      return `<tr><td>${G.Icons.html('move:' + m.id, 18)} ${G.T(m.name, 'move')} <small>Nv.${m.lvl}</small></td><td>${cat}</td>
+      const cat = m.cat ? `<span class="tag-chip" style="background:${col}">${G.Stats.NAME[m.cat]}</span>` : '<span class="sub">Upgrade</span>';
+      return `<tr><td>${G.Icons.html('move:' + m.id, 18)} ${G.T(m.name, 'move')} <small>Lv.${m.lvl}</small></td><td>${cat}</td>
         <td class="num">${m.cat ? n(m.dealt || 0) : '—'}</td><td class="num">${m.cat ? n((m.dealt || 0) / secs) + '/s' : '—'}</td></tr>`;
     }).join('');
     const mon = pl.mon, fis = 1 - G.Stats.taken(mon, 'physical'), esp = 1 - G.Stats.taken(mon, 'special');
     const guard = v => (v >= 0 ? '−' : '+') + Math.round(Math.abs(v) * 100) + ' %';
     const st = [
-      ['Vida', n(pl.hp) + ' / ' + n(pl.maxHp)],
-      ['Ataque', k2(pl.atkFor({ cat: 'physical' }))],
-      ['At. Esp.', k2(pl.atkFor({ cat: 'special' }))],
-      ['Defensa', mon.df + ' <small>' + guard(fis) + ' físico</small>'],
-      ['Def. Esp.', mon.sd + ' <small>' + guard(esp) + ' especial</small>'],
-      ['Velocidad', n(pl.spd)],
-      ['Crítico', pct(pl.critChance || 0)],
-      ['Reducción de daño', pct(pl.reduction)],
-      ['Recarga', pl.cdMul < 0.995 ? '−' + pct(1 - pl.cdMul) : '0 %'],
-      ['Regeneración', pl.regen.toFixed(1).replace('.', ',') + ' /s']
+      ['HP', n(pl.hp) + ' / ' + n(pl.maxHp)],
+      ['Attack', k2(pl.atkFor({ cat: 'physical' }))],
+      ['Sp. Atk', k2(pl.atkFor({ cat: 'special' }))],
+      ['Defense', mon.df + ' <small>' + guard(fis) + ' physical</small>'],
+      ['Sp. Def', mon.sd + ' <small>' + guard(esp) + ' special</small>'],
+      ['Speed', n(pl.spd)],
+      ['Critical', pct(pl.critChance || 0)],
+      ['Damage reduction', pct(pl.reduction)],
+      ['Cooldown', pl.cdMul < 0.995 ? '−' + pct(1 - pl.cdMul) : '0 %'],
+      ['Regeneration', pl.regen.toFixed(1).replace('.', ',') + ' /s']
     ].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
     const it = pl.item && G.Items.BY[pl.item];
     const cards = Object.entries(pl.statsTaken || {}).map(([id, c]) => {
       const s = G.LevelUp.STATS.find(x => x.id === id);
       return s ? `<span class="chip">${G.Icons.html(s.icon, 12)} ${s.title} ×${c}</span>` : '';
     }).join('');
-    return `<h3>Tus ataques</h3>
-      <table class="sum-moves"><tr><th></th><th></th><th class="num">Daño</th><th class="num">Por segundo</th></tr>${moves}</table>
-      <h3>Tus estadísticas</h3><div class="sum-stats">${st}</div>
-      <h3>Objeto y cartas</h3>
-      <p class="sub">${it ? G.Icons.html(pl.item, 18) + ' <b>' + it.name + '</b>: ' + it.desc : 'Sin objeto.'}</p>
-      <div class="chips">${cards || '<span class="sub">Aún no has cogido cartas de mejora.</span>'}</div>`;
+    return `<h3>Your moves</h3>
+      <table class="sum-moves"><tr><th></th><th></th><th class="num">Damage</th><th class="num">Per second</th></tr>${moves}</table>
+      <h3>Your stats</h3><div class="sum-stats">${st}</div>
+      <h3>Item and cards</h3>
+      <p class="sub">${it ? G.Icons.html(pl.item, 18) + ' <b>' + it.name + '</b>: ' + it.desc : 'No item.'}</p>
+      <div class="chips">${cards || '<span class="sub">You haven’t picked any upgrade cards yet.</span>'}</div>`;
   }
 
   function showPause(coop = false) {
     $('pause-sum').innerHTML = pauseSummary();
     G.UI.soundControls($('pause-sound'));
     $('pause-coop').classList.toggle('hidden', !coop);
-    $('btn-quit').textContent = coop ? 'Salir de la partida' : 'Abandonar run';
+    $('btn-quit').textContent = coop ? 'Leave the game' : 'Quit run';
     G.UI.show('scr-pause');
   }
 

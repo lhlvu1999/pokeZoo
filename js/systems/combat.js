@@ -1,26 +1,26 @@
-/* ============ combat.js — ejecución de movimientos y colisiones ============
- * Sólo se ejecuta el movimiento ACTIVO del jugador. Cada `kind` tiene aquí su
- * implementación. Todos los ataques dañan también los objetos destructibles
- * del escenario (rocas, cofres, hierba alta).
+/* ============ combat.js — move execution and collisions ============
+ * Only the player's ACTIVE move is executed. Each `kind` has its
+ * implementation here. Every attack also damages the destructible objects
+ * on the map (rocks, chests, tall grass).
  *
- * Todo ocurre en el plano del suelo: (x, y) son pies / sombra.
+ * Everything happens on the ground plane: (x, y) are feet / shadow.
  *
- * Cooperativo: cada ordenador ejecuta los ataques de SU jugador. Los de los
- * compañeros llegan por la red y se repiten como "fantasma" (ghostCast): se
- * ven igual, pero no hacen daño aquí (ya lo hizo su dueño).
+ * Co-op: each computer runs the attacks of ITS OWN player. Those of
+ * teammates arrive over the network and are replayed as a "ghost" (ghostCast): they
+ * look the same, but deal no damage here (their owner already did).
  *
- * Lo que se queda en el mapa un rato (minas, meteoros que caen, torretas,
- * charcos del rastro) vive en `fields` y se actualiza/dibuja aquí.
+ * Whatever stays on the map for a while (mines, falling meteors, turrets,
+ * trail puddles) lives in `fields` and is updated/drawn here.
  */
 G.Combat = (() => {
   let ghost = false;
   let fields = [];
 
-  // ---------------- ejecutar el movimiento activo ----------------
+  // ---------------- run the active move ----------------
 
   function tick(dt, pl, now) {
     if (pl.dead) return;
-    // Vínculos: todos los movimientos del hueco activo, cada uno con su recarga.
+    // Links: every move in the active slot, each with its own cooldown.
     for (const m of pl.activeGroup()) tickMove(dt, pl, m, now);
   }
 
@@ -29,7 +29,7 @@ G.Combat = (() => {
 
     m.t -= dt;
     if (m.t > 0) return;
-    // Los ataques que necesitan blanco esperan a tenerlo (no gastes animación al aire).
+    // Attacks that need a target wait until they have one (don't waste the animation on thin air).
     if (needsTarget(m, pl) && !(pl.target && G.U.dist(pl.x, pl.y, pl.target.x, pl.target.y) <= reach(m))) {
       m.t = 0.05;
       return;
@@ -37,8 +37,8 @@ G.Combat = (() => {
     m.t = Math.max(0.05, m.cd * pl.cdMul);
     pl.cast(m);
     if (G.Coop.active) G.Coop.cast(pl, m);
-    // Vínculo: su icono destella en el HUD al lanzarse (uno que explota pegado al
-    // enemigo, como Ascuas tras Ataque Rápido, casi no se ve).
+    // Link: its icon flashes in the HUD when cast (one that explodes right on the
+    // enemy, like Ember after Quick Attack, is barely visible).
     m.castAt = performance.now();
 
     run(pl, m);
@@ -60,8 +60,8 @@ G.Combat = (() => {
       case 'dash':       dash(pl, m); break;
       case 'trail':      trailPatch(pl, m); break;
       case 'cone':       cone(pl, m); break;
-      case 'homing':     fireProjectiles(pl, m); break;      // persiguen: m.homing
-      case 'bounce':     fireProjectiles(pl, m); break;      // rebotan: m.bounce (ver rebound)
+      case 'homing':     fireProjectiles(pl, m); break;      // they home in: m.homing
+      case 'bounce':     fireProjectiles(pl, m); break;      // they bounce: m.bounce (see rebound)
       case 'charge':     chargeUp(pl, m); break;
       case 'spin':       spin(pl, m); break;
       case 'quake':      quake(pl, m); break;
@@ -73,8 +73,8 @@ G.Combat = (() => {
 
   const TARGETED = ['melee', 'beam', 'projectile', 'boomerang', 'chain', 'meteor', 'dash', 'cone',
                     'homing', 'bounce', 'charge', 'spin', 'quake', 'vortex', 'shove', 'stun'];
-  // Con "Apuntar a mano" éstos se lanzan hacia donde apuntas aunque no haya
-  // nadie (los decide el jugador); la cadena y los meteoros siguen esperando blanco.
+  // With "Manual aim" (manual aim) these fire toward where you aim even if there is
+  // no one there (the player decides); chain and meteors still wait for a target.
   const FREE_AIM = ['melee', 'beam', 'projectile', 'boomerang', 'dash', 'cone', 'homing', 'bounce', 'charge', 'spin', 'quake', 'shove'];
   function needsTarget(m, pl) { return TARGETED.includes(m.kind) && !(pl && pl.manualAim && FREE_AIM.includes(m.kind)); }
   function reach(m) {
@@ -96,7 +96,7 @@ G.Combat = (() => {
              bounce: m.bounce | 0, drain: m.drain || 0 };
   }
 
-  /** Tabla de tipos × clima para un ataque de tipo `type` contra `e`. */
+  /** Type × weather chart for an attack of type `type` against `e`. */
   function typeK(type, e) { return G.Types.mult(type, e.types) * G.Weather.mult(type); }
 
   function fireProjectiles(pl, m) {
@@ -161,7 +161,7 @@ G.Combat = (() => {
     const w = m.width;
     const ca = Math.cos(pl.aim), sa = Math.sin(pl.aim);
 
-    // El rayo se corta en la primera pared.
+    // The beam stops at the first wall.
     let len = m.radius;
     for (let d = 8; d < m.radius; d += 8) {
       if (G.World.isWall(pl.x + ca * d, pl.y + sa * d)) { len = d; break; }
@@ -193,7 +193,7 @@ G.Combat = (() => {
       for (let i = 0; i < 5; i++) {
         const a = Math.random() * 6.2832, r = m.radius * G.U.rand(0.45, 1);
         const x = pl.x + Math.cos(a) * r, y = pl.y + Math.sin(a) * r * 0.8 - G.LIFT * 0.5;
-        // Hierba Lazo tira hacia ti; veneno y sombras suben; el resto gira.
+        // Grass Knot pulls toward you; poison and shadows rise; the rest spin.
         const v = vis.inward ? [-Math.cos(a) * r * 2.2, -Math.sin(a) * r * 1.8]
                 : vis.rise ? [G.U.rand(-10, 10), -55]
                 : [-Math.sin(a) * 70, Math.cos(a) * 55];
@@ -222,13 +222,13 @@ G.Combat = (() => {
     }
   }
 
-  // ---------------- familias nuevas (2026-10-10) ----------------
+  // ---------------- new families (2026-10-10) ----------------
 
-  /** Bumerán: sale hacia el enemigo, se para y vuelve a ti golpeando a la ida y a la vuelta. */
+  /** Boomerang: flies toward the enemy, stops and comes back to you, hitting on the way out and on the way back. */
   function boomerang(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m);
     const n = Math.max(1, m.count | 0), spread = m.spread || 0.5;
-    const out = m.radius / m.speed;                       // segundos de ida
+    const out = m.radius / m.speed;                       // outbound seconds
     for (let i = 0; i < n; i++) {
       const a = pl.aim + (n === 1 ? 0 : (i / (n - 1) - 0.5) * spread * Math.min(n, 3));
       G.Projectiles.spawn(Object.assign({
@@ -239,7 +239,7 @@ G.Combat = (() => {
     }
   }
 
-  /** Cadena: golpea a un enemigo y salta a los siguientes más cercanos (cada salto, algo menos). */
+  /** Chain: hits an enemy and jumps to the next closest ones (each jump, a bit less). */
   function chain(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m);
     let cur = pl.target && !pl.target.dead && pl.target.hurt ? pl.target : G.Projectiles.nearest(G.EnemyMgr.all(), pl.x, pl.y, reach(m));
@@ -252,8 +252,8 @@ G.Combat = (() => {
       const tx = cur.x, ty = cur.y - cur.bodyH * 0.5;
       G.FX.beam(fx, fy, Math.atan2(ty - fy, tx - fx), Math.hypot(tx - fx, ty - fy), 10, col, vis);
       if (!ghost) {
-        // Infortunio: más daño a quien ya sufre un estado.
-        // (Una copia del anfitrión no lleva los estados: vienen en net.st.)
+        // Hex: more damage to targets already suffering a status.
+        // (A host's copy doesn't carry the statuses: they come in net.st.)
         const hex = m.hex && (cur.burn > 0 || cur.poison > 0 || cur.slow > 0 || (cur.net && cur.net.st & 11)) ? m.hex : 1;
         hit(pl, cur, m.dmg * pl.atkFor(m) * k * hex, col, tx - fx, ty - fy, 0, m);
       }
@@ -270,7 +270,7 @@ G.Combat = (() => {
     if (!ghost) G.Camera.kick(0.05);
   }
 
-  /** Minas: se quedan en el suelo y estallan cuando un enemigo las pisa. */
+  /** Mines: stay on the ground and explode when an enemy steps on them. */
   function mines(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m);
     const n = Math.max(1, m.count | 0);
@@ -279,12 +279,12 @@ G.Combat = (() => {
       fields.push({ kind: 'mine', owner: pl, ghost, m, col, vis, x: pl.x + Math.cos(a) * d, y: pl.y + Math.sin(a) * d * 0.8,
                     t: 0, arm: 0.35, life: m.dur || 7, r: m.radius, dmg: m.dmg * pl.atkFor(m) });
     }
-    // Como mucho unas pocas por jugador: las más viejas se van.
+    // At most a few per player: the oldest ones are removed.
     const mine = fields.filter(f => f.kind === 'mine' && f.owner === pl);
     for (const f of mine.slice(0, Math.max(0, mine.length - (4 + n * 2)))) f.gone = true;
   }
 
-  /** Meteoros: caen del cielo sobre enemigos cercanos (la sombra avisa dónde). */
+  /** Meteors: fall from the sky onto nearby enemies (the shadow warns where). */
   function meteors(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m);
     const n = Math.max(1, m.count | 0);
@@ -298,7 +298,7 @@ G.Combat = (() => {
     }
   }
 
-  /** Torreta: deja algo en el suelo que dispara solo un rato. */
+  /** Turret: leaves something on the ground that fires on its own for a while. */
   function turret(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m);
     const a = pl.aim + Math.PI + G.U.rand(-0.6, 0.6);
@@ -309,7 +309,7 @@ G.Combat = (() => {
     G.FX.ring(pl.x, pl.y, 4, 30, col, 0.3, 2);
   }
 
-  /** Embestida: cruzas como un rayo hacia el enemigo y golpeas a todo lo del camino. */
+  /** Dash: you streak toward the enemy like lightning and hit everything along the way. */
   function dash(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m);
     const ca = Math.cos(pl.aim), sa = Math.sin(pl.aim);
@@ -319,7 +319,7 @@ G.Combat = (() => {
       if (!G.World.isFree(sx + ca * d, sy + sa * d, pl.r * 0.8, true)) break;
       len = d;
     }
-    // Estela: varias copias del golpe a lo largo del recorrido.
+    // Wake: several copies of the hit along the path.
     for (let d = 0; d <= len; d += 22) G.FX.sp(vis.proj || 'streak', vis.pal, sx + ca * d, sy + sa * d - G.LIFT * 0.6, { life: 0.22, angle: pl.aim });
     G.FX.slash(sx + ca * len, sy + sa * len - G.LIFT * 0.5, pl.aim, 34, 2.2, col, vis);
     if (ghost) return;
@@ -337,10 +337,10 @@ G.Combat = (() => {
     G.Camera.kick(0.12);
   }
 
-  /** Rastro: vas dejando charcos que dañan a lo que pasa por encima. */
+  /** Trail: you leave puddles that damage whatever passes over them. */
   function trailPatch(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m);
-    // Parado no deja uno nuevo encima del anterior (sólo de vez en cuando).
+    // When standing still, it doesn't drop a new one on top of the previous one (only once in a while).
     const last = pl.lastPatch;
     if (last && G.U.dist2(last.x, last.y, pl.x, pl.y) < (m.radius * 0.9) ** 2 && last.t < 1) return;
     const f = { kind: 'patch', owner: pl, ghost, m, col, vis, x: pl.x, y: pl.y, t: 0, life: m.dur || 3, r: m.radius,
@@ -351,7 +351,7 @@ G.Combat = (() => {
     for (const o of mine.slice(0, Math.max(0, mine.length - 18))) o.gone = true;
   }
 
-  /** Abanico corto: muchos disparos rápidos que no llegan lejos (aliento, chorro...). */
+  /** Short fan: many fast shots that don't travel far (breath, jet...). */
   function cone(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m);
     const n = Math.max(2, m.count | 0), arc = m.arc || 0.9;
@@ -367,31 +367,31 @@ G.Combat = (() => {
     G.FX.spark(pl.x + Math.cos(pl.aim) * pl.r, pl.y - G.LIFT + Math.sin(pl.aim) * pl.r, col, Math.cos(pl.aim), Math.sin(pl.aim), 5);
   }
 
-  // ---------------- familias nuevas (2026-10-19) ----------------
+  // ---------------- new families (2026-10-19) ----------------
 
-  const QSTEP = 34;             // distancia entre ondas de un terremoto
+  const QSTEP = 34;             // distance between earthquake waves
 
-  /** El blanco de un ataque que va a un sitio (remolino, zona): el de siempre si llega; si no, el más cercano. */
+  /** Target of an attack aimed at a spot (whirlpool, zone): the usual one if in range; otherwise, the closest. */
   function spotFor(pl, m) {
     const t = pl.target;
     if (t && !t.dead && t.hurt && G.U.dist(pl.x, pl.y, t.x, t.y) <= reach(m)) return t;
     return G.Projectiles.nearest(G.EnemyMgr.all(), pl.x, pl.y, reach(m));
   }
 
-  /** Carga: brilla un momento y sale un rayo enorme (el de beam, con su grosor). */
+  /** Charge: glows for a moment, then fires a huge beam (the beam one, with its width). */
   function chargeUp(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m), at = m.charge || 0.75;
     fields.push({ kind: 'charge', owner: pl, ghost, m, col, vis, x: pl.x, y: pl.y, t: 0, at });
     G.FX.ring(pl.x, pl.y - G.LIFT * 0.5, pl.r * 3.2, pl.r * 0.8, col, at, 2);
   }
 
-  /** Giro: golpea todo alrededor `count` veces seguidas (lo hace updateFields). */
+  /** Spin: hits everything around `count` times in a row (done by updateFields). */
   function spin(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m);
     fields.push({ kind: 'spin', owner: pl, ghost, m, col, vis, x: pl.x, y: pl.y, t: 0, n: Math.max(1, m.count | 0), next: 0, a: pl.aim });
   }
 
-  /** Terremoto: una onda avanza en línea delante de ti, explosión tras explosión. */
+  /** Earthquake: a wave advances in a line in front of you, explosion after explosion. */
   function quake(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m);
     fields.push({ kind: 'quake', owner: pl, ghost, m, col, vis, x: pl.x, y: pl.y, t: 0, ca: Math.cos(pl.aim), sa: Math.sin(pl.aim),
@@ -399,19 +399,19 @@ G.Combat = (() => {
     if (!ghost) G.Camera.kick(0.1);
   }
 
-  /** Remolino: sale donde está el enemigo, los atrae al centro y les va dañando. */
+  /** Whirlpool: appears where the enemy is, pulls enemies to the center and keeps damaging them. */
   function vortex(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m), tg = spotFor(pl, m);
     const x = tg ? tg.x : pl.x + Math.cos(pl.aim) * 120, y = tg ? tg.y : pl.y + Math.sin(pl.aim) * 100;
     fields.push({ kind: 'vortex', owner: pl, ghost, m, col, vis, x, y, t: 0, life: m.dur || 2.6, r: m.radius,
                   tick: 0.15, dmg: m.dmg * pl.atkFor(m), pull: m.pull || 140 });
     G.FX.ring(x, y, m.radius, 6, col, 0.4, 3);
-    // Como mucho dos a la vez por jugador.
+    // At most two at a time per player.
     const mine = fields.filter(f => f.kind === 'vortex' && f.owner === pl && !f.gone);
     for (const f of mine.slice(0, Math.max(0, mine.length - 2))) f.gone = true;
   }
 
-  /** Empujón: onda alrededor que daña y aparta a los enemigos (no a los jefes). */
+  /** Push: a wave around you that damages and knocks back enemies (not bosses). */
   function shove(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m);
     G.FX.ring(pl.x, pl.y, pl.r, m.radius, col, 0.35, 4);
@@ -426,14 +426,14 @@ G.Combat = (() => {
     for (const p of G.World.propsInCircle(pl.x, pl.y, m.radius)) G.World.damageProp(p, m.dmg * pl.atkFor(m), col);
   }
 
-  /** Aturdir: una zona avisa en el suelo y al momento daña y deja quietos a los que pilla. */
+  /** Stun: a zone telegraphs on the ground, then damages and freezes whoever it catches. */
   function stunZone(pl, m) {
     const col = G.U.TYPE_COLOR[m.type], vis = G.VFX.forMove(m), tg = spotFor(pl, m);
     if (!tg) return;
     fields.push({ kind: 'stunzone', owner: pl, ghost, m, col, vis, x: tg.x, y: tg.y, t: 0, delay: 0.45, r: m.radius, dmg: m.dmg * pl.atkFor(m) });
   }
 
-  /** Rebote: el proyectil sale hacia el enemigo más cercano que aún no ha tocado. → true si rebota. */
+  /** Bounce: the projectile heads for the closest enemy it hasn't hit yet. → true if it bounces. */
   function rebound(p, from) {
     if (!(p.bounce > 0)) return false;
     let best = null, bd = 220 * 220;
@@ -446,17 +446,17 @@ G.Combat = (() => {
     p.bounce--;
     const sp = Math.hypot(p.vx, p.vy) || 300, [nx, ny] = G.U.norm(best.x - from.x, best.y - from.y);
     p.vx = nx * sp; p.vy = ny * sp; p.x = from.x; p.y = from.y;
-    p.t = Math.max(0, p.t - 0.5);                   // un poco más de vida para llegar
+    p.t = Math.max(0, p.t - 0.5);                   // a bit more lifetime to get there
     if (Math.random() < 0.6) G.FX.spark(from.x, from.y - G.LIFT, p.color, nx, ny, 3);
     return true;
   }
 
-  /** Cada fotograma de los campos nuevos (los llama updateFields). → true si hay que quitarlo. */
+  /** Per-frame update of the new fields (called by updateFields). → true if it must be removed. */
   function tickNewField(f, dt) {
     const pl = f.owner, m = f.m;
     if (f.kind === 'charge') {
       f.x = pl.x; f.y = pl.y;
-      // La energía se junta en ti mientras carga.
+      // Energy gathers on you while charging.
       if (Math.random() < dt * 30 && G.Camera.sees(f.x, f.y, 40)) {
         const a = Math.random() * 6.2832, r = G.U.rand(30, 60);
         G.FX.sp(f.vis.proj, f.vis.pal, f.x + Math.cos(a) * r, f.y + Math.sin(a) * r * 0.8 - G.LIFT,
@@ -498,9 +498,9 @@ G.Combat = (() => {
       return f.i >= f.n;
     }
     if (f.kind === 'vortex') {
-      // Atrae quien tiene los enemigos de verdad: el anfitrión, también con el
-      // remolino (fantasma) de un invitado. En el invitado son copias y no se tocan.
-      // Antes el fantasma no atraía y en grupo el remolino de un invitado no hacía nada.
+      // Pulling is done by whoever owns the real enemies: the host, also for a
+      // guest's (ghost) whirlpool. On the guest they are copies and are left alone.
+      // Previously the ghost didn't pull, so in a group a guest's whirlpool did nothing.
       for (const e of G.EnemyMgr.queryCircle(f.x, f.y, f.r * 1.4)) {
         if (e.dead || e.remote) continue;
         const dx = f.x - e.x, dy = f.y - e.y, d = Math.hypot(dx, dy);
@@ -535,7 +535,7 @@ G.Combat = (() => {
     return false;
   }
 
-  /** Daño de un campo (mina, meteoro, charco) a todo lo que hay en su círculo. */
+  /** Damage from a field (mine, meteor, puddle) to everything inside its circle. */
   function blast(f, r, k = 1) {
     if (f.ghost) return;
     const pl = f.owner, m = f.m;
@@ -595,7 +595,7 @@ G.Combat = (() => {
     }
   }
 
-  /** Lo de los campos que va en el suelo (debajo de los Pokémon). */
+  /** The parts of fields drawn on the ground (beneath the Pokémon). */
   function drawGroundFields(ctx) {
     const now = performance.now() / 1000;
     for (const f of fields) {
@@ -652,7 +652,7 @@ G.Combat = (() => {
     }
   }
 
-  /** Lo de los campos que va por encima (meteoros cayendo, torretas). */
+  /** The parts of fields drawn on top (falling meteors, turrets). */
   function drawAirFields(ctx) {
     const now = performance.now() / 1000;
     for (const f of fields) {
@@ -674,11 +674,11 @@ G.Combat = (() => {
   function orbit(pl, m, dt, now, isGhost = false) {
     const col = G.U.TYPE_COLOR[m.type];
     const want = Math.max(1, m.count | 0);
-    // Cada movimiento de órbita tiene sus orbes (puede haber dos en un vínculo).
+    // Each orbit move has its own orbs (a link can have two).
     const mine = p => p.orb && p.owner === pl && p.mid === m.id;
     const orbs = G.Projectiles.all().filter(mine);
-    // Si cambia el número de orbes (al mejorar el movimiento), se reparten
-    // todos por igual a partir de donde va el primero, sin saltos.
+    // If the number of orbs changes (when the move is upgraded), they are all
+    // spread evenly starting from where the first one is, without jumps.
     const relayout = orbs.length !== want;
     const base = orbs.length ? orbs[0].oa : now * m.speed;
     if (orbs.length > want) for (const p of orbs.slice(want)) G.Projectiles.remove(p);
@@ -702,12 +702,12 @@ G.Combat = (() => {
       if (relayout) p.oa = base + (i / live.length) * 6.2832;
     });
 
-    // Animación de concentración de vez en cuando, para que se note vivo.
+    // Focus animation every now and then, so it feels alive.
     pl.orbCastT = (pl.orbCastT || 0) - dt;
     if (pl.orbCastT <= 0) { pl.orbCastT = 1.6; pl.cast({ kind: 'orbit', cd: 1.6 }); }
   }
 
-  /** Repite el ataque de un compañero sólo para verlo (sin daño). */
+  /** Replays a teammate's attack for display only (no damage). */
   function ghostCast(pl, id, lvl, aim, evolved) {
     const def = G.Moves.BY_ID[id];
     if (!def || def.kind === 'orbit') return;
@@ -721,14 +721,14 @@ G.Combat = (() => {
     } finally { ghost = false; }
   }
 
-  /** Orbes de un compañero que tiene activo un movimiento de órbita (sólo visual). */
+  /** Orbs of a teammate whose active move is an orbit move (visual only). */
   function ghostOrbit(pl, dt, now) {
     const m = pl.activeMove();
     if (m && m.kind === 'orbit' && !pl.dead) orbit(pl, m, dt, now, true);
     else if (G.Projectiles.all().some(p => p.orb && p.owner === pl)) G.Projectiles.clearOrbs(pl);
   }
 
-  // Golpe crítico (Mejoras → Golpe Crítico): x1,5 de daño, número naranja y grande.
+  // Critical hit (Upgrades → Critical Hit): x1.5 damage, big orange number.
   const CRIT_MUL = 1.5;
   const isCrit = pl => !ghost && pl.critChance > 0 && Math.random() < pl.critChance;
 
@@ -739,15 +739,15 @@ G.Combat = (() => {
     e.hurt(dmg, col, dx, dy, knock, crit ? 'crit' : G.Types.label(G.Types.mult(m.type, e.types)));
     if (!ghost) pl.onDealt(dmg);
     pl.dmgDealt += dmg;
-    m.dealt = (m.dealt || 0) + dmg;               // por ataque, para el resumen de la pausa
+    m.dealt = (m.dealt || 0) + dmg;               // per attack, for the pause summary
     if (m.burn) e.applyBurn(m.burn);
     if (m.poison) e.applyPoison(m.poison);
     if (m.slow) e.applySlow(m.slow);
   }
 
-  // ---------------- colisiones ----------------
+  // ---------------- collisions ----------------
 
-  /** Distancia² del punto (cx, cy) al segmento (ax, ay)-(bx, by). */
+  /** Squared distance from point (cx, cy) to segment (ax, ay)-(bx, by). */
   function segDist2(ax, ay, bx, by, cx, cy) {
     const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
     let t = l2 ? ((cx - ax) * dx + (cy - ay) * dy) / l2 : 0;
@@ -762,7 +762,7 @@ G.Combat = (() => {
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const p = projectiles[i];
 
-      // --- disparos enemigos: paredes y objetos sólidos dan cobertura ---
+      // --- enemy shots: walls and solid objects provide cover ---
       if (!p.friendly) {
         if (G.World.projectileBlock(p.x, p.y, p.r)) {
           G.FX.burst(p.x, p.y - G.LIFT, p.color, 5, 70);
@@ -777,8 +777,8 @@ G.Combat = (() => {
         continue;
       }
 
-      // --- disparos de jugadores ---
-      // Orbes de un compañero: sólo se ven.
+      // --- player shots ---
+      // A teammate's orbs: visual only.
       if (p.orb && p.ghost) continue;
       if (!p.orb) {
         const block = G.World.projectileBlock(p.x, p.y, p.r);
@@ -789,7 +789,7 @@ G.Combat = (() => {
         }
       }
 
-      // Objetos del escenario (rocas, cofres, hierba).
+      // Map objects (rocks, chests, grass).
       let consumed = false;
       for (const prop of G.World.propsInCircle(p.x, p.y, p.r)) {
         if (p.orb) {
@@ -802,7 +802,7 @@ G.Combat = (() => {
         if (p.phits.has(prop.id)) continue;
         p.phits.add(prop.id);
         if (!p.ghost) G.World.damageProp(prop, p.dmg, p.color);
-        // La hierba no frena; lo sólido sí gasta perforación.
+        // Grass doesn't stop shots; solid objects do use up pierce.
         if (prop.solid) {
           if (p.pierce > 0) p.pierce--;
           else { consumed = true; break; }
@@ -814,10 +814,10 @@ G.Combat = (() => {
         continue;
       }
 
-      // Enemigos. Colisión BARRIDA: se comprueba todo el tramo recorrido en este
-      // fotograma, no sólo el punto final. Un Impactrueno avanza 8 unidades por
-      // fotograma: sin esto atravesaba a los enemigos pegados al jugador, que
-      // eran inmunes a todos los movimientos de proyectil.
+      // Enemies. SWEPT collision: the whole segment travelled in this
+      // frame is checked, not just the end point. An Thunder Shock moves 8 units per
+      // frame: without this it passed through enemies hugging the player, who
+      // were immune to every projectile move.
       const sx = p.orb || p.px == null ? p.x : p.px, sy = p.orb || p.py == null ? p.y : p.py;
       const half = Math.hypot(p.x - sx, p.y - sy) / 2;
       for (const e of G.EnemyMgr.queryCircle((sx + p.x) / 2, (sy + p.y) / 2, half + p.r)) {
@@ -826,14 +826,14 @@ G.Combat = (() => {
           const last = p.hitLog.get(e.id) || -99;
           if (now - last < p.rehit) continue;
           p.hitLog.set(e.id, now);
-          // Las órbitas duran toda la partida: se olvidan los golpes viejos.
+          // Orbits last the whole run: old hits are forgotten.
           if (p.hitLog.size > 300) for (const [k, t] of p.hitLog) if (now - t > p.rehit) p.hitLog.delete(k);
         } else {
           if (p.hits.has(e.id)) continue;
           p.hits.add(e.id);
         }
 
-        // Disparo fantasma de un compañero: choca y se ve, pero no daña.
+        // A teammate's ghost shot: it collides and is visible, but deals no damage.
         if (p.ghost) {
           G.FX.sp('impact', p.vis ? p.vis.pal : 'normal', e.x, e.y - e.bodyH * 0.5, { life: 0.12, scale: 1 });
           if (rebound(p, e)) break;
@@ -854,7 +854,7 @@ G.Combat = (() => {
         if (p.burn) e.applyBurn(p.burn);
         if (p.poison) e.applyPoison(p.poison);
         if (p.slow) e.applySlow(p.slow);
-        if (p.drain) pl.heal(p.drain);                    // Beso Drenaje
+        if (p.drain) pl.heal(p.drain);                    // Draining Kiss
 
         if (!p.orb && rebound(p, e)) break;
         if (!p.orb) {
@@ -868,7 +868,7 @@ G.Combat = (() => {
       }
     }
 
-    // --- contacto enemigo <-> jugador ---
+    // --- enemy <-> player contact ---
     if (pl.dead) return;
     for (const e of G.EnemyMgr.queryCircle(pl.x, pl.y, pl.r + 40)) {
       if (G.U.dist2(e.x, e.y, pl.x, pl.y) > (e.r + pl.r) * (e.r + pl.r)) continue;

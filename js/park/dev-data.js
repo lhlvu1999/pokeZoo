@@ -1,0 +1,327 @@
+/* ============ dev-data.js — Pokemon Park DEV MODE: every table, in one place ============
+ * DEVELOPMENT PAGE ONLY. dev-park.html loads the dev scripts between the `dev:begin` / `dev:end` markers, and
+ * tools/build_park.js strips that block, so none of this ever reaches park.html. Opened without `?dev` the file does
+ * nothing at all: a mis-bundle can never activate dev mode.
+ *
+ * Data only (the rules are in dev.js, the screens in js/ui/park-dev-ui.js): to add a scenario, a Pokémon preset or a
+ * test fallback for a closed biome, add a row here.
+ */
+(() => {
+  /** Dev mode is ON only for a page opened with `?dev` (or `&dev`) in its address. */
+  const search =
+    typeof location !== "undefined" &&
+    location &&
+    typeof location.search === "string"
+      ? location.search
+      : "";
+  if (!/[?&]dev(=|&|$)/.test(search)) return;
+  const GG = window.G;
+
+  const T = {
+    /** The only localStorage keys dev mode ever writes (a test asserts nothing else is touched). */
+    KEY_SANDBOX: "pk.dev.sandbox.v1", // { v, at, meta, save: { park } }
+    KEY_SCENARIOS: "pk.dev.scenarios.v1", // the owner's named scenarios { name: park }
+    KEY_UI: "pk.dev.ui.v1", // sessionStorage: which tab, pinned or not, overlays
+
+    /** The real save keys dev mode may READ (never write): db.js's local accounts and the cached cloud copy. */
+    REAL_PREFIXES: ["ps.save.", "ps.cloud."],
+    REAL_SESSION: "ps.session",
+
+    STARTER: { dex: 7, pers: "Calm" }, // the partner of a fresh sandbox (Squirtle, the test partner of the DOM tests)
+
+    /** The ball tiers, supplies, materials and resource fields the RESOURCES tab edits (ids are the save's own). */
+    RESOURCES: [
+      { id: "coins", label: "Coins" },
+      { id: "berries", label: "Berries" },
+      { id: "rp", label: "Research points" },
+      { id: "rep", label: "Reputation" },
+    ],
+    QUICK: [100, 1000, 10000], // the "+" buttons of every resource field
+
+    /** Test fallbacks for the two CLOSED biomes (Power Garden, Cold Reserve). Registered only when the sandbox opens them. */
+    CLOSED: {
+      ids: ["power", "cold"],
+      // The walk's own biome entry: a copy of the Meadow with its own name, landmark and wild list (explore/config.js BIOMES).
+      explore: {
+        power: {
+          from: "meadow",
+          name: "Power Garden (test)",
+          landmark: "Generator Hub",
+          wild: [
+            [25, "curious", 3],
+            [81, "calm", 3],
+            [100, "aggressive", 2],
+            [135, "timid", 1],
+            [179, "timid", 2],
+          ],
+          rare: [[239, "timid"]],
+        },
+        cold: {
+          from: "meadow",
+          name: "Cold Reserve (test)",
+          landmark: "Frozen Pillar",
+          wild: [
+            [86, "calm", 3],
+            [124, "curious", 2],
+            [220, "timid", 3],
+            [225, "curious", 2],
+            [215, "aggressive", 1],
+          ],
+          rare: [[144, "timid"]],
+        },
+      },
+      // The park's region of each closed biome (biomes.js sends both to the Meadow Trail: here they get their own wild list).
+      regions: {
+        power: { id: "dev_power_circuit", name: "Test region: Power Circuit" },
+        cold: { id: "dev_cold_trail", name: "Test region: Cold Trail" },
+      },
+      // The park-size rows of the closed biomes (size-config.js has none: they would be stuck at step 0): the Meadow's rows.
+      sizeRowsFrom: "meadow",
+    },
+
+    /** Species for the auto-built test team, per walk role (the first one that has the role wins when it is not in the list). */
+    TEAM_DEFAULT: {
+      Battler: 66,
+      Scout: 16,
+      Healer: 183,
+      Gatherer: 1,
+      Charmer: 52,
+    },
+    TEAM_BALANCED: ["Battler", "Scout", "Healer"],
+
+    /** Bulk Pokémon presets: dex lists (a missing species is skipped) or a generator name read by dev.js. */
+    MON_PRESETS: [
+      { id: "starter-trio", name: "Starter trio", dex: [1, 4, 7] },
+      { id: "one-of-each-type", name: "One of every type", gen: "types" },
+      { id: "roster-30", name: "A full roster of 30", gen: "spread", n: 30 },
+    ],
+    /** A representative species per type for "one of every type" (the first existing one of each list). */
+    TYPE_PICKS: {
+      normal: [19],
+      fire: [4],
+      water: [7],
+      grass: [1],
+      electric: [25],
+      ice: [124, 87],
+      fighting: [66],
+      poison: [23, 109],
+      ground: [27],
+      flying: [16],
+      psychic: [63],
+      bug: [10],
+      rock: [74],
+      ghost: [92],
+      dragon: [147],
+      dark: [198, 215],
+      steel: [81, 208],
+      fairy: [35],
+    },
+
+    /** Evolution items given by "5 of everything" and the achievement ids the tester can grant are read from G (live). */
+
+    /** The six trigger kinds of the evolution data (G.EVOLUTION_TRIGGER_OF values) in the order the tester lists them. */
+    TRIGGERS: [
+      "level",
+      "friendship",
+      "item",
+      "time_or_weather",
+      "habitat_milestone",
+      "expedition_achievement",
+    ],
+
+    /** Weather ids the weather override offers (park ids of every biome, plus the walk's own). */
+    WEATHER_EXTRA: [
+      { id: "rain", name: "Rain" },
+      { id: "storm", name: "Thunderstorm" },
+      { id: "clear", name: "Clear" },
+      { id: "fog", name: "Fog" },
+      { id: "heat", name: "Heatwave" },
+      { id: "chill", name: "Chilly wind" },
+    ],
+    /** The walk's weather ids for the expedition setup. */
+    WALK_WEATHER: ["", "clear", "rain", "storm", "fog", "heat", "chill"],
+    OUTCOMES: ["returned", "retreated", "exhausted"],
+    SPEEDS: [0.5, 1, 2, 4],
+    TELEPORTS: [
+      { id: "start", label: "Start gate" },
+      { id: "return", label: "Return gate" },
+      { id: "camp", label: "A camp" },
+      { id: "landmark", label: "Landmark" },
+      { id: "injured", label: "Injured Pokémon" },
+      { id: "site", label: "A resource site" },
+      { id: "obstacle", label: "A random obstacle" },
+      { id: "wild", label: "A wild Pokémon" },
+    ],
+    TEMPERS: ["timid", "curious", "calm", "aggressive", "territorial"],
+
+    /** Catch lab: how many throws "simulate" makes, and the default setup. */
+    SIM: { throws: 1000, seed: 12345 },
+    CATCH_DEFAULT: {
+      dex: 25,
+      lvl: 5,
+      temper: "curious",
+      hpPct: 100,
+      trust: 0,
+      ambushed: false,
+      calmed: false,
+      balls: { poke: 8, great: 4, ultra: 2, master: 1 },
+    },
+
+    /** Performance meter: how long the window is (ms) and how many decor objects "import" makes by default. */
+    PERF_WINDOW_MS: 5000,
+    DECOR_STRESS: 300,
+
+    /**
+     * SCENARIOS. One click sets up a whole situation. A row is data: dev.js applySpec() reads it.
+     *   rank        reputation rank 1..5 (sets the reputation to the rank's threshold)
+     *   res         { coins, berries, rp }          balls { poke, great, ultra, master }     supplies, mats { id: n }
+     *   items       'all:N' (N of every evolution item) or { itemId: n }
+     *   parks       [ { biome, size, fence, name, built: [buildings], decor } ]   the first one replaces the Meadow
+     *   roster      { n, spread: 'park'|'each' }     residents spread over the species list, across the parks
+     *   box         { fill: 'full'|n }               pending  n newcomers waiting for a home        boxBuys  n
+     *   custom      the name of a builder in dev.js (CUSTOM) that does the rest
+     */
+    SCENARIOS: [
+      {
+        id: "fresh",
+        name: "Fresh start",
+        text: "A brand new game: the Meadow, the partner and the 7 starting residents.",
+        spec: { fresh: true },
+      },
+      {
+        id: "mid",
+        name: "Mid game",
+        text: "Rank 3, two parks (Meadow, Forest), 12 residents, some items and balls.",
+        spec: {
+          fresh: true,
+          rank: 3,
+          res: { coins: 1200, berries: 120, rp: 60 },
+          balls: { poke: 20, great: 8, ultra: 2 },
+          supplies: { medicine: 4, bait: 4, tools: 3 },
+          mats: { herbs: 12, ore: 6, wood: 8 },
+          items: {
+            fire_stone: 1,
+            water_stone: 1,
+            thunder_stone: 2,
+            moon_stone: 1,
+            leaf_stone: 1,
+          },
+          parks: [
+            { biome: "meadow", size: 2, fence: 1 },
+            { biome: "forest", size: 1, fence: 1 },
+          ],
+          roster: { n: 12 },
+        },
+      },
+      {
+        id: "late",
+        name: "Late game",
+        text: "Rank 5, four parks at their largest size, 60 residents, a nearly full box, every ball.",
+        spec: {
+          fresh: true,
+          rank: 5,
+          res: { coins: 50000, berries: 900, rp: 800 },
+          balls: { poke: 99, great: 40, ultra: 20, master: 1 },
+          supplies: { medicine: 20, bait: 20, tools: 20 },
+          mats: { herbs: 60, ore: 60, wood: 60 },
+          items: "all:3",
+          boxBuys: 8,
+          parks: [
+            { biome: "meadow", size: 7, fence: 1 },
+            { biome: "forest", size: 7, fence: 1 },
+            { biome: "lake", size: 7, fence: 1 },
+            { biome: "cave", size: 7, fence: 1 },
+          ],
+          roster: { n: 60 },
+          box: { fill: -3 },
+        },
+      },
+      {
+        id: "evo-lab",
+        name: "Evolution lab",
+        text: "One resident ready to evolve for each of the six trigger kinds (level, friendship, item, time or weather, habitat, achievement).",
+        spec: {
+          fresh: true,
+          rank: 4,
+          res: { coins: 3000 },
+          custom: "evolutionLab",
+        },
+      },
+      {
+        id: "expedition",
+        name: "Expedition test",
+        text: "Every open biome has a park with a full team ready to depart (Meadow, Forest, Lake, Cave).",
+        spec: {
+          fresh: true,
+          rank: 5,
+          res: { coins: 5000, berries: 200 },
+          balls: { poke: 30, great: 10, ultra: 5, master: 1 },
+          supplies: { medicine: 6, bait: 6, tools: 6 },
+          parks: [
+            { biome: "meadow" },
+            { biome: "forest" },
+            { biome: "lake" },
+            { biome: "cave" },
+          ],
+          custom: "expeditionTeams",
+        },
+      },
+      {
+        id: "edit-stress",
+        name: "Edit mode stress",
+        text: "Rank 5, a Meadow at its largest size with 300 decoration objects (performance test).",
+        spec: {
+          fresh: true,
+          rank: 5,
+          res: { coins: 90000, berries: 500, rp: 300 },
+          parks: [{ biome: "meadow", size: 7, fence: 1, decor: 300 }],
+          roster: { n: 12 },
+        },
+      },
+      {
+        id: "box-empty-wait-full",
+        name: "Empty box and full waiting list",
+        text: "Storage is empty and 10 newcomers wait for a home (an expedition cannot start).",
+        spec: {
+          fresh: true,
+          rank: 2,
+          res: { coins: 500 },
+          box: { fill: 0 },
+          pending: 10,
+        },
+      },
+      {
+        id: "balls-low",
+        name: "Almost out of balls",
+        text: "One Poké Ball, no other tier, a little coin: test the catch scene with no balls.",
+        spec: {
+          fresh: true,
+          rank: 2,
+          res: { coins: 20, berries: 4 },
+          balls: { poke: 1, great: 0, ultra: 0, master: 0 },
+        },
+      },
+      {
+        id: "tampered",
+        name: "Tampered save",
+        text: "Deliberately broken values (negative coins, unknown species, a park of a closed biome, size 99, duplicate ids...). Loading it shows what sanitize repaired.",
+        spec: { fresh: true, custom: "tampered" },
+        raw: true,
+      },
+    ],
+
+    /** Old-version saves for "Run migration test": a builder name in dev.js (OLD) per id. */
+    FIXTURES: [
+      {
+        id: "v1",
+        name: 'Version 1 (a single Meadow, residents with job "meadow")',
+      },
+      {
+        id: "v5",
+        name: "Version 5 (before the Bag: balls per tier, no supplies)",
+      },
+      { id: "v9", name: "Version 9 (before park size: no size field)" },
+    ],
+  };
+  GG.ParkDevData = T;
+})();

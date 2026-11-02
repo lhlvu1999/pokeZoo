@@ -1,11 +1,11 @@
-/* ============ pokedex.js — GENERADO, no editar a mano ============
- * Lo produce tools/fetch_pokedex.py. Los datos se bajaron una vez de
- * PokeAPI y viven aqui: el juego no hace ninguna peticion a internet.
+/* ============ pokedex.js — GENERATED, do not edit by hand ============
+ * Produced by tools/fetch_pokedex.py. The data was downloaded once from
+ * PokeAPI and lives here: the game makes no internet requests.
  *
- * hp/spd/atk son stats de juego derivados de los stats base.
- * pa/sa: daño de sus ataques físicos/especiales (atk = el mayor) · df/sd: Defensa y Defensa Especial base.
- * rarity 1-5 para el gacha · gen = generación (banner) · starter = test
- * leg = legendario o singular (sólo salen en las grietas)
+ * hp/spd/atk are game stats derived from the base stats.
+ * pa/sa: damage of its physical/special attacks (atk = the higher one) · df/sd: base Defense and Special Defense.
+ * rarity 1-5 for the gacha · gen = generation (banner) · starter = quiz
+ * leg = legendary or mythical (only appear in rifts)
  */
 G.DEX = [
   {"dex":1,"name":"Bulbasaur","types":["grass","poison"],"hp":90,"spd":97,"atk":1.06,"pa":0.97,"sa":1.06,"df":49,"sd":65,"rarity":1,"bst":318,"starter":true,"gen":1},
@@ -757,7 +757,7 @@ G.DEX = [
   {"dex":769,"name":"Sandygast","types":["ghost","ground"],"hp":95,"spd":84,"atk":1.08,"pa":1.0,"sa":1.08,"df":80,"sd":45,"rarity":2,"bst":320,"starter":false,"gen":7},
   {"dex":770,"name":"Palossand","types":["ghost","ground"],"hp":108,"spd":93,"atk":1.25,"pa":1.11,"sa":1.25,"df":110,"sd":75,"rarity":3,"bst":480,"starter":false,"gen":7},
   {"dex":771,"name":"Pyukumuku","types":["water"],"hp":95,"spd":80,"atk":1.03,"pa":1.03,"sa":0.86,"df":130,"sd":130,"rarity":3,"bst":410,"starter":false,"gen":7},
-  {"dex":772,"name":"Código Cero","types":["normal"],"hp":113,"spd":103,"atk":1.22,"pa":1.22,"sa":1.22,"df":95,"sd":95,"rarity":5,"bst":534,"starter":false,"gen":7,"leg":true},
+  {"dex":772,"name":"Type: Null","types":["normal"],"hp":113,"spd":103,"atk":1.22,"pa":1.22,"sa":1.22,"df":95,"sd":95,"rarity":5,"bst":534,"starter":false,"gen":7,"leg":true},
   {"dex":773,"name":"Silvally","types":["normal"],"hp":113,"spd":118,"atk":1.22,"pa":1.22,"sa":1.22,"df":95,"sd":95,"rarity":5,"bst":570,"starter":false,"gen":7,"leg":true},
   {"dex":774,"name":"Minior","types":["rock","flying"],"hp":97,"spd":103,"atk":1.03,"pa":1.03,"sa":1.03,"df":100,"sd":100,"rarity":3,"bst":440,"starter":false,"gen":7},
   {"dex":775,"name":"Komala","types":["normal"],"hp":99,"spd":105,"atk":1.33,"pa":1.33,"sa":1.11,"df":65,"sd":95,"rarity":3,"bst":480,"starter":false,"gen":7},
@@ -822,6 +822,7 @@ G.DEX = [
   {"dex":834,"name":"Drednaw","types":["water","rock"],"hp":110,"spd":109,"atk":1.33,"pa":1.33,"sa":0.96,"df":90,"sd":68,"rarity":3,"bst":485,"starter":false,"gen":8},
   {"dex":835,"name":"Yamper","types":["electric"],"hp":97,"spd":89,"atk":0.95,"pa":0.95,"sa":0.92,"df":50,"sd":50,"rarity":1,"bst":270,"starter":false,"gen":8},
   {"dex":836,"name":"Boltund","types":["electric"],"hp":101,"spd":129,"atk":1.2,"pa":1.2,"sa":1.2,"df":60,"sd":60,"rarity":3,"bst":490,"starter":false,"gen":8},
+  {"dex":837,"name":"Rolycoly","types":["rock"],"hp":84,"spd":91,"atk":0.92,"pa":0.92,"sa":0.92,"df":50,"sd":50,"rarity":1,"bst":240,"starter":false,"gen":8},
   {"dex":840,"name":"Applin","types":["grass","dragon"],"hp":88,"spd":86,"atk":0.92,"pa":0.92,"sa":0.92,"df":80,"sd":40,"rarity":1,"bst":260,"starter":false,"gen":8},
   {"dex":841,"name":"Flapple","types":["grass","dragon"],"hp":102,"spd":107,"atk":1.31,"pa":1.31,"sa":1.22,"df":80,"sd":60,"rarity":3,"bst":485,"starter":false,"gen":8},
   {"dex":842,"name":"Appletun","types":["grass","dragon"],"hp":120,"spd":91,"atk":1.25,"pa":1.17,"sa":1.25,"df":80,"sd":80,"rarity":3,"bst":485,"starter":false,"gen":8},
@@ -946,25 +947,25 @@ G.DEX = [
   {"dex":981,"name":"Farigiraf","types":["normal","psychic"],"hp":124,"spd":103,"atk":1.31,"pa":1.2,"sa":1.31,"df":70,"sd":70,"rarity":4,"bst":520,"starter":false,"gen":9},
   {"dex":982,"name":"Dudunsparce","types":["normal"],"hp":126,"spd":101,"atk":1.25,"pa":1.25,"sa":1.17,"df":80,"sd":75,"rarity":4,"bst":520,"starter":false,"gen":9},
   {"dex":983,"name":"Kingambit","types":["dark","steel"],"hp":115,"spd":99,"atk":1.44,"pa":1.44,"sa":1.03,"df":120,"sd":85,"rarity":4,"bst":550,"starter":false,"gen":9},
-  {"dex":984,"name":"Colmilargo","types":["ground","fighting"],"hp":122,"spd":115,"atk":1.42,"pa":1.42,"sa":0.99,"df":131,"sd":53,"rarity":4,"bst":570,"starter":false,"gen":9},
-  {"dex":985,"name":"Colagrito","types":["fairy","psychic"],"hp":122,"spd":125,"atk":1.06,"pa":1.06,"sa":1.06,"df":99,"sd":115,"rarity":4,"bst":570,"starter":false,"gen":9},
-  {"dex":987,"name":"Melenaleteo","types":["ghost","fairy"],"hp":95,"spd":135,"atk":1.44,"pa":1.0,"sa":1.44,"df":55,"sd":135,"rarity":4,"bst":570,"starter":false,"gen":9},
-  {"dex":988,"name":"Reptalada","types":["bug","fighting"],"hp":108,"spd":112,"atk":1.44,"pa":1.44,"sa":1.17,"df":79,"sd":105,"rarity":4,"bst":570,"starter":false,"gen":9},
-  {"dex":989,"name":"Pelarena","types":["electric","ground"],"hp":108,"spd":120,"atk":1.37,"pa":1.15,"sa":1.37,"df":97,"sd":85,"rarity":4,"bst":570,"starter":false,"gen":9},
-  {"dex":991,"name":"Ferrosaco","types":["ice","water"],"hp":95,"spd":135,"atk":1.38,"pa":1.14,"sa":1.38,"df":114,"sd":60,"rarity":4,"bst":570,"starter":false,"gen":9},
-  {"dex":992,"name":"Ferropalmas","types":["fighting","electric"],"hp":139,"spd":99,"atk":1.47,"pa":1.47,"sa":0.97,"df":108,"sd":68,"rarity":4,"bst":570,"starter":false,"gen":9},
-  {"dex":994,"name":"Ferropolilla","types":["fire","poison"],"hp":106,"spd":124,"atk":1.47,"pa":1.08,"sa":1.47,"df":60,"sd":110,"rarity":4,"bst":570,"starter":false,"gen":9},
-  {"dex":995,"name":"Ferropúas","types":["rock","electric"],"hp":115,"spd":108,"atk":1.44,"pa":1.44,"sa":1.08,"df":110,"sd":84,"rarity":4,"bst":570,"starter":false,"gen":9},
+  {"dex":984,"name":"Great Tusk","types":["ground","fighting"],"hp":122,"spd":115,"atk":1.42,"pa":1.42,"sa":0.99,"df":131,"sd":53,"rarity":4,"bst":570,"starter":false,"gen":9},
+  {"dex":985,"name":"Scream Tail","types":["fairy","psychic"],"hp":122,"spd":125,"atk":1.06,"pa":1.06,"sa":1.06,"df":99,"sd":115,"rarity":4,"bst":570,"starter":false,"gen":9},
+  {"dex":987,"name":"Flutter Mane","types":["ghost","fairy"],"hp":95,"spd":135,"atk":1.44,"pa":1.0,"sa":1.44,"df":55,"sd":135,"rarity":4,"bst":570,"starter":false,"gen":9},
+  {"dex":988,"name":"Slither Wing","types":["bug","fighting"],"hp":108,"spd":112,"atk":1.44,"pa":1.44,"sa":1.17,"df":79,"sd":105,"rarity":4,"bst":570,"starter":false,"gen":9},
+  {"dex":989,"name":"Sandy Shocks","types":["electric","ground"],"hp":108,"spd":120,"atk":1.37,"pa":1.15,"sa":1.37,"df":97,"sd":85,"rarity":4,"bst":570,"starter":false,"gen":9},
+  {"dex":991,"name":"Iron Bundle","types":["ice","water"],"hp":95,"spd":135,"atk":1.38,"pa":1.14,"sa":1.38,"df":114,"sd":60,"rarity":4,"bst":570,"starter":false,"gen":9},
+  {"dex":992,"name":"Iron Hands","types":["fighting","electric"],"hp":139,"spd":99,"atk":1.47,"pa":1.47,"sa":0.97,"df":108,"sd":68,"rarity":4,"bst":570,"starter":false,"gen":9},
+  {"dex":994,"name":"Iron Moth","types":["fire","poison"],"hp":106,"spd":124,"atk":1.47,"pa":1.08,"sa":1.47,"df":60,"sd":110,"rarity":4,"bst":570,"starter":false,"gen":9},
+  {"dex":995,"name":"Iron Thorns","types":["rock","electric"],"hp":115,"spd":108,"atk":1.44,"pa":1.44,"sa":1.08,"df":110,"sd":84,"rarity":4,"bst":570,"starter":false,"gen":9},
   {"dex":996,"name":"Frigibax","types":["dragon","ice"],"hp":99,"spd":101,"atk":1.11,"pa":1.11,"sa":0.89,"df":45,"sd":45,"rarity":2,"bst":320,"starter":false,"gen":9},
   {"dex":997,"name":"Arctibax","types":["dragon","ice"],"hp":110,"spd":104,"atk":1.22,"pa":1.22,"sa":0.95,"df":66,"sd":65,"rarity":3,"bst":423,"starter":false,"gen":9},
   {"dex":998,"name":"Baxcalibur","types":["dragon","ice"],"hp":122,"spd":115,"atk":1.5,"pa":1.5,"sa":1.11,"df":92,"sd":86,"rarity":5,"bst":600,"starter":false,"gen":9},
   {"dex":1000,"name":"Gholdengo","types":["steel","ghost"],"hp":109,"spd":113,"atk":1.43,"pa":1.03,"sa":1.43,"df":95,"sd":91,"rarity":4,"bst":550,"starter":false,"gen":9},
   {"dex":1004,"name":"Chi-Yu","types":["dark","fire"],"hp":95,"spd":120,"atk":1.44,"pa":1.14,"sa":1.44,"df":80,"sd":120,"rarity":5,"bst":570,"starter":false,"gen":9,"leg":true},
-  {"dex":1005,"name":"Bramaluna","types":["dragon","dark"],"hp":117,"spd":128,"atk":1.46,"pa":1.46,"sa":1.0,"df":71,"sd":101,"rarity":5,"bst":590,"starter":false,"gen":9},
-  {"dex":1006,"name":"Ferropaladín","types":["fairy","fighting"],"hp":103,"spd":127,"atk":1.42,"pa":1.42,"sa":1.36,"df":90,"sd":60,"rarity":5,"bst":590,"starter":false,"gen":9},
+  {"dex":1005,"name":"Roaring Moon","types":["dragon","dark"],"hp":117,"spd":128,"atk":1.46,"pa":1.46,"sa":1.0,"df":71,"sd":101,"rarity":5,"bst":590,"starter":false,"gen":9},
+  {"dex":1006,"name":"Iron Valiant","types":["fairy","fighting"],"hp":103,"spd":127,"atk":1.42,"pa":1.42,"sa":1.36,"df":90,"sd":60,"rarity":5,"bst":590,"starter":false,"gen":9},
   {"dex":1007,"name":"Koraidon","types":["fighting","dragon"],"hp":115,"spd":135,"atk":1.44,"pa":1.44,"sa":1.17,"df":115,"sd":100,"rarity":5,"bst":670,"starter":false,"gen":9,"leg":true},
-  {"dex":1009,"name":"Ondulagua","types":["water","dragon"],"hp":115,"spd":124,"atk":1.39,"pa":1.16,"sa":1.39,"df":91,"sd":83,"rarity":5,"bst":590,"starter":false,"gen":9},
-  {"dex":1010,"name":"Ferroverdor","types":["grass","psychic"],"hp":110,"spd":122,"atk":1.42,"pa":1.42,"sa":1.08,"df":88,"sd":108,"rarity":5,"bst":590,"starter":false,"gen":9},
+  {"dex":1009,"name":"Walking Wake","types":["water","dragon"],"hp":115,"spd":124,"atk":1.39,"pa":1.16,"sa":1.39,"df":91,"sd":83,"rarity":5,"bst":590,"starter":false,"gen":9},
+  {"dex":1010,"name":"Iron Leaves","types":["grass","psychic"],"hp":110,"spd":122,"atk":1.42,"pa":1.42,"sa":1.08,"df":88,"sd":108,"rarity":5,"bst":590,"starter":false,"gen":9},
   {"dex":1011,"name":"Dipplin","types":["grass","dragon"],"hp":106,"spd":95,"atk":1.22,"pa":1.14,"sa":1.22,"df":110,"sd":80,"rarity":3,"bst":485,"starter":false,"gen":9},
   {"dex":1012,"name":"Poltchageist","types":["grass","ghost"],"hp":88,"spd":99,"atk":1.11,"pa":0.95,"sa":1.11,"df":45,"sd":54,"rarity":1,"bst":308,"starter":false,"gen":9},
   {"dex":1013,"name":"Sinistcha","types":["grass","ghost"],"hp":102,"spd":107,"atk":1.37,"pa":1.03,"sa":1.37,"df":106,"sd":80,"rarity":4,"bst":508,"starter":false,"gen":9},

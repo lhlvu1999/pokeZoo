@@ -1,64 +1,64 @@
-/* ============ coop.js — partida cooperativa (hasta 4 jugadores) ============
+/* ============ coop.js — co-op game (up to 4 players) ============
  *
- * Quién manda en qué:
- *   ANFITRIÓN   enemigos (aparición, IA, vida, muerte), objetos del suelo,
- *               experiencia y nivel del equipo, reloj, fin de la partida.
- *   CADA UNO    su propio Pokémon: posición, vida, ataques y lo que le golpea.
- *               Sus golpes a enemigos se mandan al anfitrión, que los aplica.
+ * Who owns what:
+ *   HOST        enemies (spawning, AI, health, death), ground items,
+ *               team experience and level, clock, end of the game.
+ *   EACH PLAYER their own Pokémon: position, health, attacks and whatever hits it.
+ *               Their hits on enemies are sent to the host, which applies them.
  *
- * Los invitados ven COPIAS de los enemigos del anfitrión (enemy.remote) y los
- * ataques de los compañeros como "fantasmas" que no hacen daño (ver combat.js).
+ * Guests see COPIES of the host's enemies (enemy.remote) and teammates'
+ * attacks as harmless "ghosts" (see combat.js).
  *
- * Quién está eligiendo (objeto o vínculo) y quién ha elegido carta de nivel va
- * además en CADA envío (no sólo en un aviso suelto): si un aviso se pierde
- * porque la conexión parpadea, el siguiente envío lo arregla y nadie se queda
- * esperando a otro para siempre (pasaba en 2026-10).
+ * Who is choosing (item or bond) and who has picked a level-up card is also
+ * sent in EVERY update (not just in a one-off notice): if a notice is lost
+ * because the connection flickers, the next update fixes it and nobody is left
+ * waiting for someone else forever (this happened in 2026-10).
  *
- * Mensajes (por net.js, unas 15 veces por segundo; 5 si va por el relé):
- *   invitado -> anfitrión  { k:'f', p:[estado], ev:[eventos] }
- *   anfitrión -> invitado  { k:'f', t, lv, xp, xn, ki, bo, co, p:{uid:[estado]},
- *                            e:[[id,x,y,vida,anim,dir,estados]], ev:[eventos],
- *                            ja:[x,y,anim,dir] (Arceus, sólo en la Sentencia) }
- *   anfitrión -> todos     { k:'start', seed, host, members:[{uid,name,dex,shiny}] }
+ * Messages (via net.js, about 15 times per second; 5 over the relay):
+ *   guest -> host     { k:'f', p:[state], ev:[events] }
+ *   host -> guest     { k:'f', t, lv, xp, xn, ki, bo, co, p:{uid:[state]},
+ *                       e:[[id,x,y,health,anim,dir,statuses]], ev:[events],
+ *                       ja:[x,y,anim,dir] (Arceus, only during the Judgment) }
+ *   host -> everyone  { k:'start', seed, host, members:[{uid,name,dex,shiny}] }
  */
 G.Coop = (() => {
   const ANIMS = ['Idle', 'Walk', 'Attack', 'Shoot', 'Charge', 'Hurt', 'Faint'];
   const COLORS = ['#ffcb3d', '#5fc8ff', '#7ee07a', '#ff8ad8'];
-  // Mensajes por segundo: 15 por la conexión directa y 3 por el relé de la
-  // Realtime Database (apagado: 1 $ el GB).
+  // Messages per second: 15 over the direct connection and 3 over the
+  // Realtime Database relay (disabled: $1 per GB).
   const RATE_FAST = 1 / 15, RATE_SLOW = 1 / 3;
   const rateFor = u => (G.Net.slow(u) ? RATE_SLOW : RATE_FAST);
-  const NEAR = 950;                     // radio de enemigos que se mandan a cada uno
+  const NEAR = 950;                     // radius of enemies sent to each player
 
   let active = false, host = false, me = null, hostUid = null;
-  let local = null;                     // tu Player
+  let local = null;                     // your Player
   const mates = new Map();              // uid -> { uid, name, color, pl, connected, q:[], flushT, xpMul }
-  let outEv = [];                       // invitado: eventos para el anfitrión
+  let outEv = [];                       // guest: events for the host
   let flushT = 0;
-  let hitFrom = null;                   // invitado cuyo golpe se está aplicando (no repetirle el número)
-  let api = {};                         // callbacks del juego (game.js)
-  let waiting = new Set();              // subida de nivel: quién falta por elegir
-  let holds = new Set();                // quién está eligiendo una fusión (la partida se para para todos)
-  // El anfitrión mueve a los enemigos: si cambia de pestaña (o se le congela),
-  // todo se para para todos. Antes los enemigos se quedaban quietos y los demás
-  // seguían jugando con una ventaja enorme.
+  let hitFrom = null;                   // guest whose hit is being applied (don't echo the damage number back to them)
+  let api = {};                         // game callbacks (game.js)
+  let waiting = new Set();              // level-up: who still has to choose
+  let holds = new Set();                // who is choosing a fusion (the game pauses for everyone)
+  // The host moves the enemies: if it switches tabs (or freezes), everything
+  // pauses for everyone. Previously the enemies stood still and the others
+  // kept playing with a huge advantage.
   let hostAway = false, stalled = false, lastHostAt = 0;
-  // Cartas de nivel: número de la ronda (anfitrión), la última que te ha llegado
-  // y la última que has elegido (invitado). Y el último "quién elige" aplicado.
+  // Level-up cards: round number (host), the latest one you've received
+  // and the latest one you've picked (guest). Plus the last "who's choosing" applied.
   let levelSeq = 0, levelNow = 1, seenSeq = 0, doneSeq = 0, lastHo = '';
   const STALL_MS = 2500;
   let members = [];
 
-  // ---------------- escalado de dificultad ----------------
+  // ---------------- difficulty scaling ----------------
 
   const scaleRate = n => 1 + 0.75 * Math.max(0, n - 1);
   const scaleHp = n => 1 + 0.3 * Math.max(0, n - 1);
 
-  // ---------------- arranque / fin ----------------
+  // ---------------- start / end ----------------
 
   /**
    * @param cfg   { seed, host, members }
-   * @param pl    tu Player (ya creado)
+   * @param pl    your Player (already created)
    * @param cb    { levelStart(lv), resume(), waiting(names), over(data), lost(msg), team(t), shiny(dex) }
    */
   function begin(cfg, pl, cb) {
@@ -77,7 +77,7 @@ G.Coop = (() => {
       if (m.uid === me) { pl.x = x; pl.y = y; pl.uid = me; pl.coopHost = host; pl.tagColor = COLORS[i]; return; }
       const mon = G.DEX_BY[m.dex] || G.DEX_BY[25];
       const p = new G.Player(mon, {}, !!m.shiny);
-      p.remote = true; p.uid = m.uid; p.tag = m.name; p.tagColor = COLORS[i]; p.revLabel = 'Quédate a su lado';
+      p.remote = true; p.uid = m.uid; p.tag = m.name; p.tagColor = COLORS[i]; p.revLabel = 'Stay by their side';
       p.x = x; p.y = y;
       p.net = { x, y, ang: Math.PI / 2, walk: 0, hp: p.maxHp, maxHp: p.maxHp, dead: 0, mv: G.baseStartOf(mon.dex), ml: 1, mag: 78, aim: Math.PI / 2, rev: 0 };
       G.Sprites.preload([mon.dex], 8000, p.shiny);
@@ -90,11 +90,11 @@ G.Coop = (() => {
     mates.clear(); outEv = []; waiting = new Set(); holds = new Set();
   }
 
-  /** Te vas de la partida (los demás siguen). */
+  /** You leave the game (the others keep playing). */
   function leave() {
     if (!active) return;
     if (host) {
-      // Si se va el anfitrión, la partida termina para todos.
+      // If the host leaves, the game ends for everyone.
       emit(['ov', Object.assign(api.summary ? api.summary() : {}, { why: 'host' })]);
       flushAll();
     } else {
@@ -104,7 +104,7 @@ G.Coop = (() => {
     end();
   }
 
-  // ---------------- lista de jugadores ----------------
+  // ---------------- player list ----------------
 
   function players() {
     const out = [local];
@@ -114,9 +114,9 @@ G.Coop = (() => {
   function puppets() { const out = []; for (const m of mates.values()) if (m.connected) out.push(m.pl); return out; }
 
   /**
-   * Multiplicador de la experiencia del equipo: la media de los bonus de
-   * cada uno, y repartida entre los que sois (en grupo cae mucho más, y si no
-   * se subiría de nivel el triple de rápido que en solitario).
+   * Team experience multiplier: the average of everyone's bonuses, split
+   * among the players (in a group it drops a lot more; otherwise you'd level
+   * up three times as fast as in solo).
    */
   function xpFactor() {
     let s = local.xpMul, n = 1;
@@ -124,12 +124,12 @@ G.Coop = (() => {
     return (s / n) / local.xpMul / (1 + 0.6 * (n - 1));
   }
 
-  // ---------------- estado de un jugador ----------------
+  // ---------------- player state ----------------
 
   const r1 = v => Math.round(v), r2 = v => Math.round(v * 100) / 100;
 
   function myState() {
-    // Con un vínculo se manda la órbita si la hay (es lo único que los demás no ven por los 'c').
+    // With a bond, the orbit is sent if there is one (it's the only thing the others can't see from the 'c' events).
     const g = local.activeGroup();
     const m = g.find(x => x.kind === 'orbit') || g[0];
     return [r1(local.x), r1(local.y), r2(local.moveAngle), local.walking ? 1 : 0, r1(local.hp), r1(local.maxHp),
@@ -137,10 +137,10 @@ G.Coop = (() => {
             r2(local.reviveT || 0), api.choosing && api.choosing() ? 1 : 0, doneSeq];
   }
 
-  /** Número que llega por la red: si no es un número de verdad vale `def`, y si se pasa se queda en el tope. */
+  /** Number received over the network: if it isn't a real number it becomes `def`, and if it's too large it's clamped to the cap. */
   const num = (v, def, lo, hi) => typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def;
 
-  // Lo que manda otro jugador no se cree a ciegas: un xpMul de 1e309 colgaba al anfitrión al subir de nivel.
+  // Don't blindly trust what another player sends: an xpMul of 1e309 froze the host on level-up.
   function readState(a) {
     if (!Array.isArray(a)) a = [];
     return { x: num(a[0], 0, -1e6, 1e6), y: num(a[1], 0, -1e6, 1e6), ang: num(a[2], 0, -10, 10), walk: a[3] ? 1 : 0,
@@ -150,15 +150,15 @@ G.Coop = (() => {
              rev: num(a[12], 0, 0, 60), ch: a[13] === undefined ? undefined : a[13] ? 1 : 0, ld: num(a[14], 0, 0, 1e9) };
   }
 
-  // ---------------- envío ----------------
+  // ---------------- sending ----------------
 
-  /** Anfitrión: evento para todos los invitados (menos `except`). */
+  /** Host: event for all guests (except `except`). */
   function emit(ev, except) {
     if (!host) return;
     for (const m of mates.values()) if (m.connected && m.uid !== except) m.q.push(ev);
   }
 
-  /** Anfitrión: evento sólo para los que están cerca (números de daño). */
+  /** Host: event only for nearby players (damage numbers). */
   function emitNear(ev, x, y, except) {
     for (const m of mates.values()) {
       if (!m.connected || m.uid === except) continue;
@@ -189,9 +189,9 @@ G.Coop = (() => {
     const ev = m.q; m.q = [];
     const f = { k: 'f', t: r2(st.time), lv: st.level, xp: r2(st.xp), xn: st.xpNext, ki: st.kills, bo: st.bosses, co: st.coins, tk: [st.t1, st.t10],
                 p, e: enemyList(m.pl), ev };
-    const ja = G.Judgment.netState();       // Arceus en la Sentencia
+    const ja = G.Judgment.netState();       // Arceus during the Judgment
     if (ja) f.ja = ja;
-    // Siempre: quién está eligiendo y, si hay cartas de nivel, cuáles (ver arriba).
+    // Always: who is choosing and, if there are level-up cards, which ones (see above).
     f.ho = holdNames();
     if (waiting.size) f.lu = [levelSeq, levelNow];
     return f;
@@ -205,7 +205,7 @@ G.Coop = (() => {
     outEv = [];
   }
 
-  /** Cada fotograma (también en la pantalla de subida de nivel). */
+  /** Every frame (also on the level-up screen). */
   function tick(dt) {
     if (!active) return;
     if (host) {
@@ -227,7 +227,7 @@ G.Coop = (() => {
     }
   }
 
-  // ---------------- recepción ----------------
+  // ---------------- receiving ----------------
 
   G.Net.on((from, msg) => {
     if (!msg) return;
@@ -239,7 +239,7 @@ G.Coop = (() => {
   G.Net.onPeer((u, mode) => {
     if (!active || (mode !== 'closed' && mode !== 'failed')) return;
     if (host) mateGone(u);
-    else if (u === hostUid) { const cb = api.lost; end(); if (cb) cb('Se ha perdido la conexión con el anfitrión.'); }
+    else if (u === hostUid) { const cb = api.lost; end(); if (cb) cb('Lost connection to the host.'); }
   });
 
   function mateGone(u) {
@@ -247,13 +247,13 @@ G.Coop = (() => {
     if (!m || !m.connected) return;
     m.connected = false;
     G.Projectiles.clearOrbs(m.pl);
-    G.Spawner.say(m.name + ' ha dejado la partida', 2.6);
+    G.Spawner.say(`${m.name} left the game`, 2.6);
     if (waiting.has(u)) picked(u);
     if (holds.has(u)) holdOff(u);
     if (api.mateLeft) api.mateLeft(m);
   }
 
-  // --- en el anfitrión ---
+  // --- on the host ---
 
   function onClientFrame(from, msg) {
     const m = mates.get(from);
@@ -295,21 +295,21 @@ G.Coop = (() => {
     }
   }
 
-  /** Anfitrión: lo que dice cada envío del invitado manda sobre avisos que se hayan perdido. */
+  /** Host: what each guest update says takes precedence over notices that may have been lost. */
   function reconcile(from, n) {
-    if (n.ch === undefined) return;                        // versión vieja del juego
+    if (n.ch === undefined) return;                        // old game version
     if (n.ch && !holds.has(from)) holdOn(from);
     else if (!n.ch && holds.has(from)) holdOff(from);
     if (waiting.has(from) && n.ld >= levelSeq) picked(from);
   }
 
-  // --- en el invitado ---
+  // --- on the guest ---
 
-  /** Invitado: se para (o sigue) según si el anfitrión está. */
+  /** Guest: pauses (or resumes) depending on whether the host is present. */
   function updateAway() { if (api.away) api.away(hostAway || stalled ? nameOf(hostUid) : null); }
 
-  // Anfitrión: al irse de la pestaña avisa a todos al momento (después ya no
-  // podrá mandar nada) y al volver, que sigue.
+  // Host: when leaving the tab it notifies everyone immediately (afterwards it
+  // won't be able to send anything), and on returning, that it's back.
   document.addEventListener('visibilitychange', () => {
     if (!active || !host) return;
     emit(['ha', document.hidden ? 1 : 0]);
@@ -321,14 +321,14 @@ G.Coop = (() => {
     if (stalled) { stalled = false; updateAway(); }
     for (const ev of msg.ev || []) applyHostEvent(ev);
     if (msg.ja) G.Judgment.netApply(msg.ja);
-    // Quién elige y las cartas de nivel, aunque se haya perdido algún aviso.
+    // Who's choosing and the level-up cards, even if some notice was lost.
     if (msg.ho) {
       const k = msg.ho.join('|');
       if (k !== lastHo) { lastHo = k; api.hold && api.hold(msg.ho); }
-      // Hay cartas abiertas que aún no has elegido y no las tienes delante (eran
-      // nuevas, o algo te las cerró al elegir muy deprisa): se abren otra vez.
-      // Antes sólo se miraba si eran nuevas y te podías quedar fuera de la ronda
-      // con los demás esperándote.
+      // There are open cards you haven't picked yet and they aren't on screen (they
+      // were new, or something closed them when picking very fast): reopen them.
+      // Previously it only checked whether they were new, and you could be left out
+      // of the round with the others waiting for you.
       const showing = api.inLevelUp && api.inLevelUp();
       if (msg.lu && msg.lu[0] > doneSeq && (msg.lu[0] > seenSeq || !showing)) { seenSeq = msg.lu[0]; api.levelStart(msg.lu[1]); }
       else if (!msg.lu && showing) api.resume();
@@ -398,20 +398,20 @@ G.Coop = (() => {
     }
   }
 
-  // ---------------- ganchos que llaman los módulos del juego ----------------
+  // ---------------- hooks called by the game modules ----------------
 
-  /** Tu ataque: los demás lo repiten como fantasma. */
+  /** Your attack: the others replay it as a ghost. */
   function cast(pl, m) {
     if (!active || pl !== local) return;
     if (host) emit(['c', me, m.id, m.lvl, r2(pl.aim), m.evolved ? 1 : 0]);
     else outEv.push(['c', m.id, m.lvl, r2(pl.aim), m.evolved ? 1 : 0]);
   }
 
-  // invitado
+  // guest
   function hit(e, d, color, dx, dy, knock) { outEv.push(['h', e.id, d, color, r1(dx), r1(dy), knock || 0]); }
   function status(e, kind, val) { outEv.push(['s', e.id, kind, val]); }
 
-  // anfitrión
+  // host
   function hurtShown(e, d, color) { emitNear(['hn', e.id, d, color], e.x, e.y, hitFrom); }
   function enemyAdded(e) {
     emit(['ne', e.id, e.dex, r1(e.x), r1(e.y), e.boss ? 1 : 0, e.shiny ? 1 : 0, Math.ceil(e.maxHp), r2(e.dmg), e.behavior]);
@@ -427,7 +427,7 @@ G.Coop = (() => {
     else outEv.push(['pb', p.tx, p.ty]);
   }
 
-  /** Anfitrión: alguien ha cogido un objeto. Devuelve true si es para ti. */
+  /** Host: someone picked up an item. Returns true if it's for you. */
   function collected(p, who) {
     emit(['pc', p.id]);
     if (p.kind === 'magnet') emit(['mag']);
@@ -440,7 +440,7 @@ G.Coop = (() => {
 
   function shinyCaught(e) { emit(['sh', e.dex]); }
 
-  // ---------------- subida de nivel compartida ----------------
+  // ---------------- shared level-up ----------------
 
   function levelStart(level) {
     waiting = new Set([me]);
@@ -452,7 +452,7 @@ G.Coop = (() => {
     sendWaiting();
   }
 
-  function nameOf(u) { return u === me ? (G.Social.me ? G.Social.me.name : 'Tú') : (mates.get(u) || {}).name || '?'; }
+  function nameOf(u) { return u === me ? (G.Social.me ? G.Social.me.name : 'You') : (mates.get(u) || {}).name || '?'; }
 
   function sendWaiting() {
     const names = [...waiting].map(nameOf);
@@ -460,7 +460,7 @@ G.Coop = (() => {
     api.waiting(names);
   }
 
-  /** Alguien ha elegido carta (anfitrión). */
+  /** Someone has picked a card (host). */
   function picked(u) {
     if (!waiting.delete(u)) return;
     if (waiting.size) { sendWaiting(); return; }
@@ -469,37 +469,37 @@ G.Coop = (() => {
     api.resume();
   }
 
-  // ---------------- fusiones: pausa para todos ----------------
-  // Mientras alguien elige qué movimientos fusiona (vínculo de un legendario),
-  // la partida se para para todos, como con las cartas de nivel.
+  // ---------------- fusions: pause for everyone ----------------
+  // While someone chooses which moves to fuse (legendary bond),
+  // the game pauses for everyone, as with level-up cards.
 
   function holdNames() { return [...holds].map(nameOf); }
 
-  /** Anfitrión: `u` empieza a elegir. */
+  /** Host: `u` starts choosing. */
   function holdOn(u) {
     holds.add(u);
     emit(['hp', holdNames()]); flushAll();
     api.hold && api.hold(holdNames());
   }
 
-  /** Anfitrión: `u` ha terminado (o se ha ido). */
+  /** Host: `u` has finished (or left). */
   function holdOff(u) {
     if (!holds.delete(u)) return;
     emit(['hp', holdNames()]); flushAll();
     api.hold && api.hold(holdNames());
   }
 
-  /** Tú empiezas / terminas de elegir fusión. */
+  /** You start / finish choosing a fusion. */
   function holdStart() { if (host) holdOn(me); else { outEv.push(['hs']); flushClient(true); } }
   function holdEnd() { if (host) holdOff(me); else { outEv.push(['he']); flushClient(true); } }
 
-  /** Has elegido tu carta. */
+  /** You've picked your card. */
   function localPicked() {
     if (host) picked(me);
     else { doneSeq = seenSeq; outEv.push(['lp']); flushClient(true); }
   }
 
-  /** Anfitrión: se acabó para todos. */
+  /** Host: it's over for everyone. */
   function over(data) {
     emit(['ov', data]);
     flushAll();
@@ -510,7 +510,7 @@ G.Coop = (() => {
     ANIMS, COLORS, begin, end, leave, tick, players, puppets, xpFactor, scaleRate, scaleHp,
     cast, hit, status, hurtShown, enemyAdded, enemyGone, enemyShot, pickupAdded, pickupGone, say,
     propBroken, collected, shinyCaught, levelStart, localPicked, over, holdStart, holdEnd,
-    /** Anfitrión: evento para todos. Invitado: evento para el anfitrión. */
+    /** Host: event for everyone. Guest: event for the host. */
     broadcast(ev) { emit(ev); },
     toHost(ev) { if (active && !host) { outEv.push(ev); flushClient(true); } },
     mate(u) { return mates.get(u); },

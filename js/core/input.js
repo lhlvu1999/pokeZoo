@@ -1,7 +1,7 @@
-/* ============ input.js — teclado y ratón (el táctil está en touch.js y el mando en gamepad.js) ============ */
+/* ============ input.js — keyboard and mouse (touch is in touch.js and gamepad in gamepad.js) ============ */
 G.Input = (() => {
   const down = new Set();
-  const pressed = new Set();   // se limpia cada frame
+  const pressed = new Set();   // cleared every frame
   let mx = 0, my = 0, mdown = false;
 
   const MOVE_KEYS = {
@@ -15,18 +15,18 @@ G.Input = (() => {
     const c = code(e);
     if (!down.has(c)) pressed.add(c);
     down.add(c);
-    // Evita que el navegador haga scroll con flechas/espacio durante el juego.
+    // Stops the browser from scrolling with arrows/space during the game.
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'space', 'tab'].includes(c)) e.preventDefault();
   });
   addEventListener('keyup', e => down.delete(code(e)));
   addEventListener('blur', () => { down.clear(); });
-  let movedAt = 0;               // última vez que se movió el ratón (apuntado a mano)
+  let movedAt = 0;               // last time the mouse moved (manual aiming)
   addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; movedAt = performance.now(); });
   addEventListener('mousedown', () => mdown = true);
   addEventListener('mouseup', () => mdown = false);
 
   return {
-    /** Vector de movimiento del jugador (teclado, joystick táctil o mando). */
+    /** Player movement vector (keyboard, touch joystick or gamepad). */
     axis() {
       const t = G.Touch && G.Touch.vector();
       if (t && (t[0] || t[1])) return t;
@@ -40,14 +40,14 @@ G.Input = (() => {
       return G.U.norm(x, y);
     },
     held(c) { return down.has(c); },
-    /** true sólo en el frame en que se pulsó. */
+    /** true only on the frame it was pressed. */
     tap(c) { return pressed.has(c); },
-    /** Una pulsación que no viene del teclado (el mando): cuenta como tecla en este fotograma. */
+    /** A press that doesn't come from the keyboard (the gamepad): counts as a key this frame. */
     virtual(c) { pressed.add(c); },
     mouse() { return { x: mx, y: my, down: mdown }; },
-    /** Cuándo se movió el ratón por última vez (performance.now). */
+    /** When the mouse last moved (performance.now). */
     get mouseMovedAt() { return movedAt; },
-    /** Dónde apunta el ratón en el mundo (el lienzo ocupa toda la ventana). */
+    /** Where the mouse points in the world (the canvas fills the whole window). */
     mouseWorld() { return { x: G.Camera.left() + mx / G.Camera.scale, y: G.Camera.top() + my / G.Camera.scale }; },
     endFrame() { pressed.clear(); }
   };

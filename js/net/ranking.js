@@ -1,62 +1,62 @@
-/* ============ ranking.js — clasificación de tiempo aguantado ============
- * Firestore (pensado para gastar lo mínimo del plan gratuito):
+/* ============ ranking.js — survival-time leaderboard ============
+ * Firestore (designed to use as little of the free tier as possible):
  *
- *   lbs/{tabla}        RESUMEN: el top 50 de la tabla en UN documento
+ *   lbs/{board}        SUMMARY: the board's top 50 in ONE document
  *                      { top: { id: { t, uids, names, dex, shiny, lv, kills } }, me, ev }
- *                      Ver una pestaña del ranking = 1 lectura (antes ~52).
- *   lb/{tabla}/e/{id}  la marca de cada jugador o equipo (la que sirve para
- *                      calcular tu puesto si no estás en el top 50)
+ *                      Viewing a leaderboard tab = 1 read (previously ~52).
+ *   lb/{board}/e/{id}  each player's or team's record (used to compute
+ *                      your rank if you're not in the top 50)
  *
- *   tabla = modo + periodo:
- *     s_d20261008   solitario, hoy            g_...   en grupo
- *     s_w2026-41    semana ISO                s_m202610  mes
- *     s_all2        histórico   (la tabla anual se quitó el 2026-10-10)
- *     s_all2_p25    histórico sólo con Pikachu (el filtro por Pokémon sólo
- *                   existe en el histórico: así cada partida escribe la mitad)
- *                   (all2 desde la Sentencia de Arceus: con el final en el
- *                    minuto 30, el histórico empezó de cero; las tablas viejas
- *                    s_all y s_all_pN se quedan en el servidor sin usarse)
- *                   (all3 y todas las demás con una "r" desde el 18-10-2026:
- *                    se acabó huir de Arceus corriendo y con veneno, y TODAS
- *                    las tablas empezaron de cero)
- *   id = tu uid (solitario) o los uid del equipo ordenados y unidos con "_".
+ *   board = mode + period:
+ *     s_d20261008   solo, today               g_...   group
+ *     s_w2026-41    ISO week                  s_m202610  month
+ *     s_all2        all-time    (the yearly board was removed on 2026-10-10)
+ *     s_all2_p25    all-time with Pikachu only (the per-Pokémon filter only
+ *                   exists for all-time: that way each game writes half as much)
+ *                   (all2 since Arceus's Judgment: with the ending at
+ *                    minute 30, all-time started from scratch; the old boards
+ *                    s_all and s_all_pN stay on the server unused)
+ *                   (all3 and all the others with an "r" since 18-10-2026:
+ *                    no more outrunning Arceus with poison, and ALL
+ *                    boards started from scratch)
+ *   id = your uid (solo) or the team's uids sorted and joined with "_".
  *
- * Ahorros:
- *   - Lo leído se guarda 2 h en el navegador (cambiar de pestaña y volver: 0).
- *   - Tus mejores marcas se recuerdan en el navegador: al acabar una partida
- *     no hay que leer nada para saber si has mejorado, y sólo se escribe
- *     donde mejoras.
- *   - El resumen sólo se toca si tu marca entra en el top 50.
- *   - En diario, semanal y mensual sólo se guardan las marcas del top 50: si
- *     no entras no se escribe nada y tu puesto sale como "fuera del top 50".
- *     Tu puesto exacto, aunque estés el 3.000, sólo en el histórico. Con mucha
- *     gente jugando, ahorra unas 6 de cada 10 escrituras del ranking.
+ * Savings:
+ *   - Reads are cached for 2 h in the browser (switching tabs and back: 0).
+ *   - Your best records are remembered in the browser: when a game ends
+ *     nothing needs to be read to know whether you improved, and writes only
+ *     happen where you improve.
+ *   - The summary is only touched if your record makes the top 50.
+ *   - Daily, weekly and monthly boards only store top-50 records: if you
+ *     don't make it nothing is written and your rank shows as "outside the top 50".
+ *     Your exact rank, even if you're #3,000, only on all-time. With lots of
+ *     people playing, this saves about 6 out of 10 leaderboard writes.
  *
- * Los periodos se cuentan en hora de España (Europe/Madrid).
+ * Periods are counted in Spain time (Europe/Madrid).
  */
 G.Ranking = (() => {
   const TZ = 'Europe/Madrid';
-  const PERIODS = [['d', 'Diario'], ['w', 'Semanal'], ['m', 'Mensual'], ['a', 'Histórico']];
-  // Periodos en los que sólo se guarda el top 50 (ver arriba).
-  // ('p' = histórico de un Pokémon: casi cada partida entraba en el de su
-  //  Pokémon y escribía; ahora también sólo el top 50.)
+  const PERIODS = [['d', 'Daily'], ['w', 'Weekly'], ['m', 'Monthly'], ['a', 'All-time']];
+  // Periods where only the top 50 is stored (see above).
+  // ('p' = per-Pokémon all-time: almost every game made it onto its
+  //  Pokémon's board and wrote; now it's also top 50 only.)
   const TOP_ONLY = new Set(['d', 'w', 'm', 'p']);
   const TOP = 50;
-  // Las runs de menos de 2 minutos no se suben (nunca entran en un top que
-  // importe y eran muchas lecturas y escrituras para nada: los que empiezan
-  // mueren a menudo en el primer minuto; era 1 min hasta el 14-10-2026).
+  // Runs shorter than 2 minutes aren't uploaded (they never make a top that
+  // matters and were lots of reads and writes for nothing: beginners often
+  // die in the first minute; it was 1 min until 14-10-2026).
   const MIN_T = 120;
-  // En el histórico de cada Pokémon, 5 min: con casi mil tablas, la mayoría no
-  // llega a 50 marcas y aceptaban cualquier partida (2 escrituras cada vez; el
-  // ranking era ~1/5 de las escrituras de Firestore el 20-10-2026).
+  // For each Pokémon's all-time board, 5 min: with almost a thousand boards, most
+  // don't reach 50 records and accepted any game (2 writes each time; the
+  // leaderboard was ~1/5 of Firestore writes on 20-10-2026).
   const MIN_T_MON = 300;
-  // Caché de lo leído: 2 h (era 30 min hasta el 20-10-2026). Tu marca nueva se
-  // ve al momento igual (al subirla se guarda en la caché lo que se escribió).
+  // Read cache: 2 h (it was 30 min until 20-10-2026). Your new record still
+  // shows immediately (on upload, what was written is stored in the cache).
   const TTL = 2 * 3600 * 1000;
 
   const fbx = () => G.DB.online ? G.DB.fb : null;
 
-  // ---------------- periodos ----------------
+  // ---------------- periods ----------------
 
   function madridDate(date) {
     const p = {};
@@ -64,7 +64,7 @@ G.Ranking = (() => {
     return { y: +p.year, m: +p.month, d: +p.day };
   }
 
-  /** Semana ISO (lunes a domingo) de una fecha y-m-d. */
+  /** ISO week (Monday to Sunday) of a y-m-d date. */
   function isoWeek(y, m, d) {
     const t = new Date(Date.UTC(y, m - 1, d));
     const day = t.getUTCDay() || 7;
@@ -73,7 +73,7 @@ G.Ranking = (() => {
     return { year: t.getUTCFullYear(), week: Math.ceil(((t - y0) / 86400000 + 1) / 7) };
   }
 
-  const ALL = 'all3';                     // histórico (ver arriba)
+  const ALL = 'all3';                     // all-time (see above)
   function periodIds(date = new Date()) {
     const { y, m, d } = madridDate(date);
     const w = isoWeek(y, m, d);
@@ -82,10 +82,10 @@ G.Ranking = (() => {
   }
 
   /*
-   * Nombres de las tablas: los de periodIds() con una "r" detrás (18-10-2026:
-   * todas desde cero tras el arreglo de la Sentencia; antes semana y mes
-   * llevaban una "j", del 14-10). periodIds() se queda igual porque también
-   * lo usan las misiones (progress.js). El histórico ya cambia de nombre (ALL).
+   * Board names: those from periodIds() with an "r" appended (18-10-2026:
+   * all reset after the Judgment fix; before that, week and month
+   * had a "j", from 14-10). periodIds() stays the same because missions
+   * also use it (progress.js). The all-time board is renamed separately (ALL).
    */
   const GEN = 'r';
   function boardIds(date) {
@@ -93,7 +93,7 @@ G.Ranking = (() => {
     return Object.assign({}, p, { d: p.d + GEN, w: p.w + GEN, m: p.m + GEN, y: p.y + GEN });
   }
 
-  /** El filtro por Pokémon sólo existe en el histórico. */
+  /** The per-Pokémon filter only exists for all-time. */
   function board(mode, period, dex) {
     return mode + '_' + boardIds()[period] + (dex && period === 'a' ? '_p' + dex : '');
   }
@@ -101,11 +101,11 @@ G.Ranking = (() => {
   const col = b => fbx().fs.collection('lb').doc(b).collection('e');
   const sumRef = b => fbx().fs.collection('lbs').doc(b);
 
-  // ---------------- caché en el navegador ----------------
+  // ---------------- browser cache ----------------
 
-  const mem = new Map();                 // clave -> { at, v }
-  // Tu puesto exacto (fuera del top 50) cuesta 1 lectura por cada 1.000 marcas
-  // que tienes por delante: se guarda 6 h, y se vuelve a mirar antes si mejoras.
+  const mem = new Map();                 // key -> { at, v }
+  // Your exact rank (outside the top 50) costs 1 read per 1,000 records
+  // ahead of you: it's cached for 6 h, and rechecked sooner if you improve.
   const RANK_TTL = 6 * 3600 * 1000;
   const ttlOf = k => (k.startsWith('r:') ? RANK_TTL : TTL);
   function cacheGet(k) {
@@ -116,9 +116,9 @@ G.Ranking = (() => {
   function cacheSet(k, v) {
     const c = { at: Date.now(), v };
     mem.set(k, c);
-    try { localStorage.setItem('ps.rk.c.' + k, JSON.stringify(c)); } catch (e) { /* lleno */ }
+    try { localStorage.setItem('ps.rk.c.' + k, JSON.stringify(c)); } catch (e) { /* full */ }
   }
-  /** Borra lo caducado (la caché del navegador no crece sin límite). */
+  /** Deletes expired entries (so the browser cache doesn't grow without limit). */
   function cachePrune() {
     try {
       for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -127,28 +127,28 @@ G.Ranking = (() => {
         const c = JSON.parse(localStorage.getItem(k) || 'null');
         if (!c || Date.now() - c.at > ttlOf(k.slice(8))) localStorage.removeItem(k);
       }
-    } catch (e) { /* nada */ }
+    } catch (e) { /* nothing */ }
   }
   cachePrune();
 
-  // Tus mejores marcas por tabla (para no leer antes de escribir).
-  // (best2 desde 2026-10-12: se quitaron del ranking las marcas rotas; así quien
-  //  tenía una vuelve a mirar su marca real y puede volver a entrar.)
+  // Your best records per board (so we don't read before writing).
+  // (best2 since 2026-10-12: broken records were removed from the leaderboard; this way
+  //  anyone who had one rechecks their real record and can get back on.)
   const bestKey = () => 'ps.rk.best2.' + (fbx() ? fbx().uid : '');
   function bests() { try { return JSON.parse(localStorage.getItem(bestKey()) || '{}'); } catch (e) { return {}; } }
   function saveBests(b) {
-    // Sólo se conservan las tablas de los periodos actuales y las históricas.
+    // Only boards for the current periods and the all-time ones are kept.
     const cur = Object.values(boardIds());
     for (const k of Object.keys(b)) if (!cur.some(p => k.split(':')[0].split('_')[1] === p)) delete b[k];
-    try { localStorage.setItem(bestKey(), JSON.stringify(b)); } catch (e) { /* lleno */ }
+    try { localStorage.setItem(bestKey(), JSON.stringify(b)); } catch (e) { /* full */ }
   }
 
-  // ---------------- umbral de cada tabla ----------------
+  // ---------------- per-board threshold ----------------
   /*
-   * La marca más baja del top 50 de cada tabla, cuando está llena. Sólo puede
-   * subir con el tiempo, así que un valor viejo sigue sirviendo: si tu marca
-   * no lo supera, seguro que no entra y no hace falta leer nada (cada resumen
-   * pesa ~30 KB y al acabar una partida se miraban hasta 5; 13-10-2026).
+   * The lowest top-50 record of each board, once it's full. It can only
+   * go up over time, so a stale value is still valid: if your record
+   * doesn't beat it, it certainly won't make it and nothing needs to be read (each summary
+   * weighs ~30 KB and up to 5 were checked when a game ended; 13-10-2026).
    */
   const THR = 'ps.rk.thr';
   function thresholds() { try { return JSON.parse(localStorage.getItem(THR) || '{}'); } catch (e) { return {}; } }
@@ -159,15 +159,15 @@ G.Ranking = (() => {
     const t = thresholds();
     if ((t[b] || 0) >= low) return;
     t[b] = low;
-    // Sólo las tablas de los periodos de ahora (y las históricas).
+    // Only boards for the current periods (and the all-time ones).
     const cur = Object.values(boardIds());
     for (const k of Object.keys(t)) if (!cur.some(p => k.split('_')[1] === p)) delete t[k];
-    try { localStorage.setItem(THR, JSON.stringify(t)); } catch (e) { /* lleno */ }
+    try { localStorage.setItem(THR, JSON.stringify(t)); } catch (e) { /* full */ }
   }
 
-  // ---------------- guardar ----------------
+  // ---------------- saving ----------------
 
-  // Fila de otro jugador: todo limpio (ver G.U.int / str), sea lo que sea que haya en la base de datos.
+  // Another player's row: fully sanitized (see G.U.int / str), whatever is in the database.
   const rowOf = (id, v) => {
     const U = G.U; v = v || {};
     return { id: U.str(String(id), 200), t: U.int(v.t, 86400), uids: U.list(v.uids, 4).map(x => U.str(x, 128)),
@@ -177,31 +177,31 @@ G.Ranking = (() => {
   const sorted = top => Object.entries(top || {}).map(([id, v]) => rowOf(id, v)).sort((a, b) => b.t - a.t);
   const now = () => firebase.firestore.FieldValue.serverTimestamp();
 
-  // ---------------- anti-trampas ----------------
+  // ---------------- anti-cheat ----------------
 
   /*
-   * Hasta el 20-10-2026, al empezar a jugar se apuntaba la hora en runs/{uid}
-   * y ninguna marca podía durar más que el tiempo real desde entonces. Era lo
-   * que más escribía en Firestore (1/3) y la regla lo leía en cada marca, para
-   * una protección que se esquivaba esperando una vez: se quitó. Quedan el tope
-   * de 45 min, nivel y derrotados con sentido y el baneo (firestore.rules).
+   * Until 20-10-2026, the start time was recorded in runs/{uid} when a game began,
+   * and no record could exceed the real time elapsed since then. It was the
+   * biggest source of Firestore writes (1/3) and the rule read it for every record, for
+   * protection that could be bypassed by waiting once: it was removed. What remains is the
+   * 45 min cap, sensible level and defeat counts, and bans (firestore.rules).
    */
   let busy = Promise.resolve();
-  /** Al empezar a jugar: sube las marcas del histórico que esperaban (ver DEFER). */
+  /** When a game starts: uploads pending all-time records (see DEFER). */
   function runStarted() { flushDeferred(); }
 
   /*
-   * Tu marca del histórico FUERA del top 50 (20-10-2026): nadie la ve, sólo
-   * sirve para tu puesto exacto, que ya se mira cada 6 h (RANK_TTL). Así que se
-   * sube como mucho cada DEFER; mientras, la mejor espera en el navegador y
-   * sale al acabar o empezar otra partida pasado ese tiempo. Si entras en el
-   * top 50 se sube al momento, como siempre.
+   * Your all-time record OUTSIDE the top 50 (20-10-2026): nobody sees it, it's only
+   * used for your exact rank, which is already checked every 6 h (RANK_TTL). So it's
+   * uploaded at most once per DEFER; meanwhile, the best one waits in the browser and
+   * goes out when another game ends or starts after that time. If you make the
+   * top 50 it's uploaded immediately, as always.
    */
   const DEFER = 6 * 3600 * 1000, DEF = 'ps.rk.def';
   const defKey = () => DEF + '.' + (fbx() ? fbx().uid : '');
   function deferred() { try { return JSON.parse(localStorage.getItem(defKey()) || '{}'); } catch (e) { return {}; } }
-  function saveDeferred(d) { try { localStorage.setItem(defKey(), JSON.stringify(d)); } catch (e) { /* lleno */ } }
-  /** ¿Toca subirla ya (hace DEFER que no) o se deja esperando? → true si hay que subirla. */
+  function saveDeferred(d) { try { localStorage.setItem(defKey(), JSON.stringify(d)); } catch (e) { /* full */ } }
+  /** Is it time to upload it (DEFER has passed) or should it keep waiting? → true if it should be uploaded. */
   function dueOrDefer(b, id, entry) {
     const d = deferred(), k = b + ':' + id, up = (d[k] && d[k].up) || 0;
     if (Date.now() - up >= DEFER) { d[k] = { up: Date.now() }; saveDeferred(d); return true; }
@@ -218,21 +218,21 @@ G.Ranking = (() => {
       if (Date.now() - (v.up || 0) < DEFER) continue;
       const i = k.indexOf(':'), b = k.slice(0, i), id = k.slice(i + 1);
       d[k] = { up: Date.now() }; changed = true;
-      // (Si ya hay una mejor en la nube, las reglas la rechazan: no pasa nada.)
+      // (If there's already a better one in the cloud, the rules reject it: no harm done.)
       col(b).doc(id).set(Object.assign({}, v.e, { at: now() })).catch(() => {});
-      mem.delete('r:' + b); try { localStorage.removeItem('ps.rk.c.r:' + b); } catch (e) { /* nada */ }
+      mem.delete('r:' + b); try { localStorage.removeItem('ps.rk.c.r:' + b); } catch (e) { /* nothing */ }
     }
     if (changed) saveDeferred(d);
   }
-  /** Ya se ha subido por otro camino (entró en el top): nada que esperar. */
+  /** Already uploaded another way (it made the top): nothing to wait for. */
   function clearDeferred(b, id) {
     const d = deferred(), k = b + ':' + id;
     if (d[k] && d[k].e) { d[k] = { up: Date.now() }; saveDeferred(d); }
   }
-  /** La subida de una marca (para que la partida siguiente espere a que acabe). */
+  /** A record upload in progress (so the next game waits for it to finish). */
   function track(p) { busy = p.catch(() => {}); return p; }
 
-  /** Guarda la entrada en cada tabla donde mejore. → periodos mejorados */
+  /** Saves the entry on every board where it improves. → improved periods */
   async function store(boards, id, entry) {
     const fb = fbx();
     const better = [];
@@ -241,26 +241,26 @@ G.Ranking = (() => {
       const key = b + ':' + id;
       try {
         const topOnly = TOP_ONLY.has(period);
-        // Si no llegas a la 50.ª marca que conoce este navegador, no entras: en
-        // diario, semanal, mensual y por Pokémon no hay nada que hacer (ni leer).
+        // If you don't beat the 50th record this browser knows of, you're out: on
+        // daily, weekly, monthly and per-Pokémon boards there's nothing to do (not even read).
         const thr = thresholds()[b] || 0;
         if (topOnly && thr && entry.t <= thr) return;
-        // ¿Ya tenías una marca mejor? En el histórico, si este navegador no lo
-        // sabe, se mira una vez tu marca (pequeña). En las demás lo dice el
-        // resumen, que se lee igualmente dentro de la transacción de abajo.
+        // Did you already have a better record? On all-time, if this browser doesn't
+        // know, your record (small) is read once. On the others the summary says so,
+        // and it's read anyway inside the transaction below.
         if (known[key] === undefined && !topOnly) {
           const old = await col(b).doc(id).get();
           known[key] = old.exists ? old.data().t : 0;
         }
         if ((known[key] || 0) >= entry.t) return;
         const data = Object.assign({}, entry, { at: firebase.firestore.FieldValue.serverTimestamp() });
-        // Si la tabla ya está llena y no llegas al top 50, no hace falta tocar el resumen
-        // (y en diario, semanal y mensual, ni siquiera se guarda la marca).
+        // If the board is already full and you don't make the top 50, the summary needn't be touched
+        // (and on daily, weekly and monthly boards, the record isn't even stored).
         const cached = cacheGet('s:' + b);
         let waiting = false;
         if (thr && entry.t <= thr && !(cached && id in cached)) {
           if (topOnly) { known[key] = entry.t; return; }
-          // Histórico fuera del top 50: como mucho cada DEFER (ver arriba).
+          // All-time outside the top 50: at most once per DEFER (see above).
           if (dueOrDefer(b, id, entry)) await col(b).doc(id).set(data);
           else waiting = true;
         } else {
@@ -269,15 +269,15 @@ G.Ranking = (() => {
           await fb.fs.runTransaction(async tx => {
             const s = await tx.get(sumRef(b));
             const top = Object.assign({}, s.exists ? s.data().top : {});
-            // (Sin "shiny" si no hay ninguno: el resumen pesa menos.)
+            // (No "shiny" if there are none: the summary weighs less.)
             const mine = { t: entry.t, uids: entry.uids, names: entry.names, dex: entry.dex, shiny: entry.shiny, lv: entry.lv, kills: entry.kills };
             if (entry.shiny.some(Boolean)) mine.shiny = entry.shiny;
             let ev = '';
-            // Ya estabas con una marca mejor (otro ordenador): nada que escribir.
+            // You already had a better record (another computer): nothing to write.
             if (id in top && top[id].t >= entry.t) { entered = false; newTop = top; return; }
             if (!(id in top) && Object.keys(top).length >= TOP) {
               const low = sorted(top).pop();
-              if (low.t >= entry.t) {                                // no entra en el top
+              if (low.t >= entry.t) {                                // doesn't make the top
                 if (!topOnly) tx.set(col(b).doc(id), data);
                 entered = false; newTop = top; return;
               }
@@ -294,10 +294,10 @@ G.Ranking = (() => {
         }
         known[key] = entry.t;
         if (b.startsWith('g_')) known[b + ':*'] = Math.max(known[b + ':*'] || 0, entry.t);
-        // (Si la marca espera para subir, tu puesto en la nube aún no ha cambiado.)
-        if (!waiting) { mem.delete('r:' + b); try { localStorage.removeItem('ps.rk.c.r:' + b); } catch (e) { /* nada */ } }
+        // (If the record is waiting to be uploaded, your rank in the cloud hasn't changed yet.)
+        if (!waiting) { mem.delete('r:' + b); try { localStorage.removeItem('ps.rk.c.r:' + b); } catch (e) { /* nothing */ } }
         if (period && period !== 'p' && !better.includes(period)) better.push(period);
-      } catch (e) { console.warn('[Ranking] no se pudo guardar en', b, e.code || e.message); }
+      } catch (e) { console.warn('[Ranking] could not save to', b, e.code || e.message); }
     }));
     saveBests(known);
     return better;
@@ -305,9 +305,9 @@ G.Ranking = (() => {
 
   function announce(better) {
     if (!better.length) return;
-    const names = { d: 'de hoy', w: 'de la semana', m: 'del mes', a: 'histórico' };
+    const names = { d: 'today', w: 'of the week', m: 'of the month', a: 'all-time' };
     const best = PERIODS.map(p => p[0]).filter(p => better.includes(p)).pop();
-    G.UI.toast('¡Nueva mejor marca ' + names[best] + ' en el ranking!', 3400);
+    G.UI.toast(`New best record ${names[best]} on the leaderboard!`, 3400);
   }
 
   function submitSolo(r) { return track(submitSoloNow(r)); }
@@ -324,7 +324,7 @@ G.Ranking = (() => {
     return better;
   }
 
-  /** La sube el anfitrión, con todo el equipo. */
+  /** Uploaded by the host, with the whole team. */
   function submitGroup(r) { return track(submitGroupNow(r)); }
   async function submitGroupNow(r) {
     const fb = fbx();
@@ -341,10 +341,10 @@ G.Ranking = (() => {
     return better;
   }
 
-  // ---------------- leer ----------------
+  // ---------------- reading ----------------
 
-  /** El top 50 de una tabla (1 lectura, o 0 si se leyó hace menos de 2 h). */
-  const inflight = new Map();             // tabla -> lectura en curso (la lista y tu puesto la comparten)
+  /** A board's top 50 (1 read, or 0 if it was read less than 2 h ago). */
+  const inflight = new Map();             // board -> read in progress (shared by the list and your rank)
   async function summary(b) {
     const c = cacheGet('s:' + b);
     if (c !== undefined) return c;
@@ -360,8 +360,8 @@ G.Ranking = (() => {
   }
 
   /**
-   * Mejores marcas de una tabla.
-   * @param friendsOnly  sólo tú y tus amigos
+   * Best records on a board.
+   * @param friendsOnly  only you and your friends
    */
   async function top(mode, period, dex, friendsOnly) {
     const fb = fbx();
@@ -369,12 +369,12 @@ G.Ranking = (() => {
     const b = board(mode, period, dex);
     const rows = sorted(await summary(b));
     if (!friendsOnly) return rows.slice(0, TOP);
-    await G.Social.ensureFriends();          // (la lista de amigos ya no se carga al entrar)
+    await G.Social.ensureFriends();          // (the friends list is no longer loaded on sign-in)
     const circle = [fb.uid, ...G.Social.friends.filter(f => f.status === 'ok').map(f => f.uid)].slice(0, 30);
     const inTop = rows.filter(r => r.uids.some(u => circle.includes(u)));
-    // En diario, semanal, mensual y por Pokémon no hay marcas fuera del top 50.
+    // Daily, weekly, monthly and per-Pokémon boards have no records outside the top 50.
     if (TOP_ONLY.has(period) || dex) return inTop;
-    // Los amigos que no están en el top 50: se buscan aparte (y se guardan 2 h).
+    // Friends not in the top 50: fetched separately (and cached for 2 h).
     const ck = 'f:' + b + ':' + circle.slice().sort().join(',');
     let extra = cacheGet(ck);
     if (extra === undefined) {
@@ -393,12 +393,12 @@ G.Ranking = (() => {
     return [...all.values()].sort((a, c) => c.t - a.t).slice(0, TOP);
   }
 
-  /** Tu puesto en la tabla (aunque no salgas en el top). → { pos, t, row } | null */
+  /** Your rank on the board (even if you're not in the top). → { pos, t, row } | null */
   async function myRank(mode, period, dex) {
     const fb = fbx();
     if (!fb) return null;
     const b = board(mode, period, dex);
-    // ¿Estás en el top 50? Entonces el puesto sale del resumen, sin gastar nada.
+    // Are you in the top 50? Then the rank comes from the summary, at no cost.
     const rows = sorted(await summary(b));
     const i = rows.findIndex(r => r.uids.includes(fb.uid));
     if (i >= 0) return { pos: i + 1, t: rows[i].t, row: rows[i] };
@@ -406,7 +406,7 @@ G.Ranking = (() => {
     const ck = 'r:' + b;
     const c = cacheGet(ck);
     if (c !== undefined) return c;
-    // Si este navegador ya sabe que no tienes marca en esta tabla, no se mira.
+    // If this browser already knows you have no record on this board, don't check.
     const kb = bests(), mk = b + ':' + (mode === 's' ? fb.uid : '*');
     if (kb[mk] === 0) { cacheSet(ck, null); return null; }
     let mine = null;
@@ -425,13 +425,13 @@ G.Ranking = (() => {
     return res;
   }
 
-  // Tope del recuento: un count() cobra 1 lectura por cada 1.000 marcas que cuenta
-  // (en el histórico eran ~40 por consulta). Pasado el tope se enseña "#1000+".
+  // Count cap: a count() is billed 1 read per 1,000 records counted
+  // (on all-time it was ~40 per query). Beyond the cap "#1000+" is shown.
   const RANK_CAP = 1000;
   /**
-   * Cuántas entradas tienen más tiempo. La versión "compat" del SDK no trae
-   * count(), así que se usa la API REST de agregación (1 lectura por cada
-   * 1.000 entradas, en vez de leerlas todas). Sólo se usa si no estás en el top 50.
+   * How many entries have a longer time. The SDK's "compat" build doesn't include
+   * count(), so the REST aggregation API is used (1 read per
+   * 1,000 entries, instead of reading them all). Only used if you're not in the top 50.
    */
   async function countAbove(b, t) {
     const fb = fbx();
@@ -449,12 +449,12 @@ G.Ranking = (() => {
       const n = j && j[0] && j[0].result && j[0].result.aggregateFields && j[0].result.aggregateFields.n;
       return n ? +n.integerValue : 0;
     } catch (e) {
-      console.warn('[Ranking] puesto:', e.message);
+      console.warn('[Ranking] rank:', e.message);
       return 0;
     }
   }
 
-  /** Al borrar la cuenta: quita tus filas de los resúmenes que conoce este navegador. */
+  /** On account deletion: removes your rows from the summaries this browser knows of. */
   async function removeMine() {
     const fb = fbx();
     if (!fb) return;
@@ -468,18 +468,18 @@ G.Ranking = (() => {
       const top = s.data().top || {};
       for (const [id, v] of Object.entries(top)) {
         if (!(v.uids || []).includes(fb.uid)) continue;
-        // Una fila por escritura (las reglas sólo dejan quitar una cada vez).
+        // One row per write (the rules only allow removing one at a time).
         const next = Object.assign({}, top); delete next[id];
         tx.set(sumRef(b), { top: next, me: '', ev: id });
         return;
       }
     }).catch(() => {})));
-    try { localStorage.removeItem(bestKey()); } catch (e) { /* nada */ }
+    try { localStorage.removeItem(bestKey()); } catch (e) { /* nothing */ }
   }
 
-  // ---------------- reportes y moderación ----------------
+  // ---------------- reports and moderation ----------------
 
-  /** Reporta una marca sospechosa (una vez por marca y jugador). → true si se ha enviado */
+  /** Reports a suspicious record (once per record and player). → true if it was sent */
   const repKey = () => 'ps.rk.rep.' + (fbx() ? fbx().uid : '');
   function reported() { try { return new Set(JSON.parse(localStorage.getItem(repKey()) || '[]')); } catch (e) { return new Set(); } }
   async function report(b, row) {
@@ -488,20 +488,20 @@ G.Ranking = (() => {
     const key = b + '__' + row.id;
     const done = reported();
     if (!done.has(key)) {
-      // (Si ya lo habías reportado desde otro ordenador, el servidor no deja repetirlo: da igual.)
+      // (If you'd already reported it from another computer, the server won't allow a repeat: that's fine.)
       await fb.fs.collection('reports').doc(key + '__' + fb.uid)
         .set({ board: b, e: row.id, names: row.names.slice(0, 4), t: row.t | 0, by: fb.uid, at: now() }).catch(() => {});
       done.add(key);
-      try { localStorage.setItem(repKey(), JSON.stringify([...done].slice(-300))); } catch (e) { /* lleno */ }
+      try { localStorage.setItem(repKey(), JSON.stringify([...done].slice(-300))); } catch (e) { /* full */ }
     }
     return true;
   }
 
-  // Cuenta de moderación (firestore.rules, admin()): la pantalla oculta de js/ui/mod-ui.js.
+  // Moderation account (firestore.rules, admin()): the hidden screen in js/ui/mod-ui.js.
   const ADMINS = ['rshaa5gKD3fXw6lE4PPXITbowaG2'];
   const isAdmin = () => !!fbx() && ADMINS.includes(fbx().uid);
 
-  /** Admin: los reportes, juntos por marca (los más reportados primero). */
+  /** Admin: reports, grouped by record (most reported first). */
   async function reports() {
     const s = await fbx().fs.collection('reports').orderBy('at', 'desc').limit(400).get();
     const by = new Map();
@@ -514,13 +514,13 @@ G.Ranking = (() => {
     return [...by.values()].sort((a, b) => b.n - a.n || b.at - a.at);
   }
 
-  /** Admin: la fila de una marca en el top 50 de su tabla (o null si ya no está). */
+  /** Admin: a record's row in its board's top 50 (or null if it's no longer there). */
   async function entryInfo(b, e) {
     const top = await summary(b);
     return top[e] ? rowOf(e, top[e]) : null;
   }
 
-  /** Admin: quita una marca de una tabla (la marca y su fila del top 50). */
+  /** Admin: removes a record from a board (the record and its top-50 row). */
   async function removeEntry(b, e) {
     const fb = fbx();
     await col(b).doc(e).delete().catch(() => {});
@@ -530,11 +530,11 @@ G.Ranking = (() => {
       if (!(e in top)) return;
       delete top[e];
       tx.set(sumRef(b), { top, me: '', ev: e });
-    }).catch(err => console.warn('[Ranking] quitar', b, err.code || err.message));
+    }).catch(err => console.warn('[Ranking] remove', b, err.code || err.message));
     cacheSet('s:' + b, undefined);
   }
 
-  /** Admin: quita la marca de un jugador o equipo de todas las tablas de ahora (y de `also`). */
+  /** Admin: removes a player's or team's record from all current boards (and from `also`). */
   async function removeEverywhere(e, mode, dexes = [], also = null) {
     const ids = boardIds();
     const boards = new Set(PERIODS.map(([p]) => mode + '_' + ids[p]));
@@ -544,9 +544,9 @@ G.Ranking = (() => {
   }
 
   /**
-   * Admin: quita de TODAS las tablas las marcas de más de `maxT` segundos (las
-   * filas de cada top 50 y las marcas sueltas del histórico). Con la Sentencia
-   * de Arceus nadie legal pasa de ~32 min. → { rows, boards }
+   * Admin: removes from ALL boards the records over `maxT` seconds (the
+   * rows of each top 50 and the standalone all-time records). With Arceus's
+   * Judgment no legitimate player goes past ~32 min. → { rows, boards }
    */
   async function purgeAbove(maxT, onProgress) {
     const fs = fbx().fs;
@@ -568,9 +568,9 @@ G.Ranking = (() => {
       });
       await Promise.all(bad.map(id => fs.collection('lb').doc(d.id).collection('e').doc(id).delete().catch(() => {})));
       rows += bad.length; boards++;
-      mem.delete('s:' + d.id); try { localStorage.removeItem('ps.rk.c.s:' + d.id); } catch (e) { /* nada */ }
+      mem.delete('s:' + d.id); try { localStorage.removeItem('ps.rk.c.s:' + d.id); } catch (e) { /* nothing */ }
     }
-    // Las marcas del histórico que no están en el top 50 (sirven para el puesto exacto).
+    // All-time records not in the top 50 (used for the exact rank).
     for (const b of ['s_' + ALL, 'g_' + ALL]) {
       const q = await col(b).where('t', '>', maxT).get();
       await Promise.all(q.docs.map(e => e.ref.delete().catch(() => {})));
@@ -579,11 +579,11 @@ G.Ranking = (() => {
     return { rows, boards };
   }
 
-  /** Admin: banea o desbanea una cuenta del ranking (baneada = no puede subir marcas). */
+  /** Admin: bans or unbans an account from the leaderboard (banned = can't upload records). */
   function setMarked(uid, on) { return fbx().fs.collection('saves').doc(uid).update({ ban: !!on }); }
-  /** Admin: borra reportes ya vistos. */
+  /** Admin: deletes already-reviewed reports. */
   function dismiss(ids) { return Promise.all(ids.map(id => fbx().fs.collection('reports').doc(id).delete().catch(() => {}))); }
-  /** Admin: cuentas baneadas del ranking. */
+  /** Admin: accounts banned from the leaderboard. */
   async function markedAccounts() {
     const s = await fbx().fs.collection('saves').where('ban', '==', true).limit(100).get();
     return s.docs.map(d => { const v = d.data().save || {}; return { uid: d.id, name: v.name || '?', coins: v.coins || 0,

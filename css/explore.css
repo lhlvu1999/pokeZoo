@@ -1,0 +1,234 @@
+/* ============ explore.css — styles of dev-explore.html (the expedition test page) ============
+ * Only the DOM screens around the canvas (setup, encounter stub, pause, result). The expedition
+ * itself is drawn on the canvas by js/explore/render.js and hud.js.
+ */
+.ex-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 30%, #17306a 0%, #0a1430 70%);
+}
+#ex-enc,
+#ex-pause,
+#ex-result {
+  background: rgba(5, 9, 20, 0.72);
+}
+.ex-box {
+  width: min(680px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 18px 20px;
+  border: 3px solid #f4f8ff;
+  border-radius: 12px;
+  background: linear-gradient(#2c519f, #1a3170);
+  box-shadow:
+    0 0 0 3px #0b1838,
+    0 12px 40px rgba(0, 0, 0, 0.5);
+}
+.ex-box.ex-wide {
+  width: min(820px, 100%);
+}
+.ex-box h1,
+.ex-box h2 {
+  margin: 0 0 4px;
+  color: #ffd23f;
+  text-shadow: 0 2px 0 #0b1838;
+}
+.ex-box h3 {
+  margin: 14px 0 4px;
+  color: #bfe0ff;
+  font-size: 14px;
+}
+.ex-sub {
+  margin: 0 0 12px;
+  color: #cfe0ff;
+  font-size: 14px;
+}
+.ex-note {
+  margin: 10px 0 0;
+  color: #9fb4e0;
+  font-size: 12px;
+}
+.ex-keys {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: #bcd0f5;
+  line-height: 1.6;
+}
+.ex-keys b {
+  color: #ffe9a8;
+}
+.ex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px 14px;
+  margin-bottom: 10px;
+}
+.ex-grid label,
+.ex-slots label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: #cfe0ff;
+}
+.ex-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.ex-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ex-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px 14px;
+  margin-bottom: 10px;
+}
+.ex-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 2px solid rgba(160, 190, 255, 0.35);
+  border-radius: 8px;
+  background: rgba(10, 20, 48, 0.4);
+}
+.ex-box select,
+.ex-box input {
+  font: 14px var(--font-body);
+  color: #fff;
+  background: #10204a;
+  border: 2px solid #5b83d6;
+  border-radius: 6px;
+  padding: 6px 8px;
+  min-width: 0;
+  width: 100%;
+}
+.ex-btn {
+  font: 700 15px var(--font);
+  color: #fff;
+  background: linear-gradient(#3c66bd, #24408a);
+  border: 2px solid #f4f8ff;
+  border-radius: 8px;
+  padding: 9px 16px;
+  cursor: pointer;
+  min-height: 44px;
+}
+.ex-btn:hover {
+  filter: brightness(1.12);
+}
+.ex-btn.gold {
+  color: #2a1a00;
+  background: linear-gradient(#ffd23f, #f0a31e);
+  border-color: #fff3c4;
+}
+.ex-btn.small {
+  padding: 6px 10px;
+  min-height: 34px;
+  font-size: 13px;
+}
+.ex-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
+}
+.ex-actions {
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.ex-enc-box {
+  width: min(620px, 100%);
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 8px 14px;
+  align-items: center;
+}
+.ex-enc-box canvas {
+  background: rgba(10, 20, 48, 0.55);
+  border-radius: 10px;
+  border: 2px solid rgba(160, 190, 255, 0.4);
+  width: 140px;
+  height: 120px;
+}
+.ex-opts {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+}
+.ex-opt {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ex-opt small {
+  font: 12px var(--font-body);
+  color: #d6e4ff;
+  font-weight: 400;
+}
+.ex-opt.rec {
+  border-color: #5fe08a;
+}
+.ex-opt .tagrec {
+  color: #5fe08a;
+  font-size: 11px;
+}
+.ex-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ex-table th,
+.ex-table td {
+  text-align: left;
+  padding: 3px 8px;
+  border-bottom: 1px solid rgba(160, 190, 255, 0.25);
+}
+.ex-table th {
+  color: #bfe0ff;
+}
+.ex-lines {
+  margin: 6px 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ex-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 6px 18px;
+}
+.ex-box details {
+  margin-top: 10px;
+  font-size: 12px;
+}
+.ex-box pre {
+  white-space: pre-wrap;
+  user-select: text;
+  max-height: 180px;
+  overflow: auto;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 8px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+@media (max-width: 600px) {
+  .ex-box {
+    padding: 12px;
+  }
+  .ex-enc-box {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+}

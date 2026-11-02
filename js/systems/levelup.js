@@ -1,33 +1,33 @@
-/* ============ levelup.js — las tres cartas de subida de nivel ============
- * Tipos de carta:
- *   new   aprender un movimiento nuevo (sólo si quedan huecos de los 4; un vínculo libera huecos)
- *   up    mejorar un movimiento que ya tienes
- *   stat  mejora permanente de la run
+/* ============ levelup.js — the three level-up cards ============
+ * Card types:
+ *   new   learn a new move (only if any of the 4 slots are free; a link frees up slots)
+ *   up    upgrade a move you already have
+ *   stat  permanent upgrade for the run
  */
 G.LevelUp = (() => {
 
   const STATS = [
-    { id: 'hp',   icon: 'heart', title: 'Vigor',        desc: '+20 de vida máxima (y la recupera).',
+    { id: 'hp',   icon: 'heart', title: 'Vigor',        desc: '+20 max HP (and heals it).',
       apply: pl => pl.addMaxHp(20) },
-    { id: 'atk',  icon: 'fist', title: 'Potencia',     desc: '+10% de daño con todos los movimientos.',
+    { id: 'atk',  icon: 'fist', title: 'Power',     desc: '+10% damage with every move.',
       apply: pl => pl.atkMul *= 1.10, max: 40 },
-    { id: 'spd',  icon: 'boot', title: 'Carrera',      desc: '+7% de velocidad de movimiento.',
+    { id: 'spd',  icon: 'boot', title: 'Sprint',      desc: '+7% movement speed.',
       apply: pl => pl.spdMul *= 1.07, max: 8 },
-    { id: 'cd',   icon: 'clock', title: 'Reflejos',     desc: '-8% de recarga en todos los movimientos.',
+    { id: 'cd',   icon: 'clock', title: 'Reflexes',     desc: '-8% cooldown on every move.',
       apply: pl => pl.cdMul *= 0.92, max: 10 },
-    { id: 'def',  icon: 'shield', title: 'Coraza',       desc: '+6% de reducción de daño recibido.',
+    { id: 'def',  icon: 'shield', title: 'Armor',       desc: '+6% damage reduction.',
       apply: pl => pl.dmgReduce = Math.min(0.7, pl.dmgReduce + 0.06), max: 12 },
-    { id: 'rgn',  icon: 'sprout', title: 'Síntesis',     desc: '+0.9 de vida regenerada por segundo.',
+    { id: 'rgn',  icon: 'sprout', title: 'Synthesis',     desc: '+0.9 HP regenerated per second.',
       apply: pl => pl.regenFlat += 0.9 },
-    { id: 'mag',  icon: 'magnet', title: 'Imán',         desc: '+30% de radio de recogida de experiencia.',
+    { id: 'mag',  icon: 'magnet', title: 'Magnet',         desc: '+30% experience pickup radius.',
       apply: pl => pl.magnet *= 1.30, max: 6 },
-    { id: 'xp',   icon: 'book', title: 'Aprendizaje',  desc: '+12% de experiencia ganada.',
+    { id: 'xp',   icon: 'book', title: 'Learning',  desc: '+12% experience gained.',
       apply: pl => pl.xpMul *= 1.12, max: 8 },
-    { id: 'heal', icon: 'berry', title: 'Baya Zidra',   desc: 'Recupera el 45% de tu vida ahora mismo.',
+    { id: 'heal', icon: 'berry', title: 'Sitrus Berry',   desc: 'Restores 45% of your HP right now.',
       apply: pl => pl.heal(pl.maxHp * 0.45) }
   ];
 
-  /** n elementos distintos de list, cada uno con probabilidad según weight(x). */
+  /** n distinct elements from list, each with probability according to weight(x). */
   function pickWeighted(list, n, weight) {
     const rest = list.map(x => [x, weight(x)]), out = [];
     while (out.length < n && rest.length) {
@@ -38,23 +38,23 @@ G.LevelUp = (() => {
     return out;
   }
 
-  /** Construye el conjunto de cartas candidatas, con pesos. */
+  /** Builds the set of candidate cards, with weights. */
   function candidates(pl) {
     const out = [];
 
-    // --- movimientos nuevos ---
+    // --- new moves ---
     if (pl.slots.length < pl.maxMoves) {
-      // Con 2 potenciadores ya no se ofrecen más: los buff no hacen daño y
-      // llenar los 4 huecos con ellos deja la run sin salida.
+      // With 2 buffs no more are offered: buffs deal no damage and
+      // filling the 4 slots with them leaves the run at a dead end.
       const buffs = pl.moves.filter(m => m.kind === 'buff').length;
-      // Si es de su lado flojo, cuánto rinde (Machamp con Bola Sombra...).
+      // If it's on its weak side, how well it performs (Machamp with Shadow Ball...).
       const fitNote = (mon, cat) => {
         const f = G.Stats.fit(mon, cat);
-        return f < 0.95 ? ` <span class="fit-low">Con ${mon.name} rinde un ${Math.round(f * 100)} %: pega mejor con ataques ${G.Stats.sideOf(mon) === 'special' ? 'especiales' : 'físicos'}.</span>` : '';
+        return f < 0.95 ? ` <span class="fit-low">With ${mon.name} it deals ${Math.round(f * 100)} %: it hits harder with ${G.Stats.sideOf(mon) === 'special' ? 'special' : 'physical'} moves.</span>` : '';
       };
       const pool = G.Moves.poolFor(pl.mon).filter(id =>
         !pl.hasMove(id) && !(pl.banned && pl.banned.has(id)) && !(buffs >= 2 && G.Moves.BY_ID[id].kind === 'buff'));
-      // Los de su lado bueno (y los empatados y mejoras) salen el doble.
+      // Those on its strong side (plus ties and upgrades) show up twice as often.
       const weight = id => { const d = G.Moves.BY_ID[id]; return G.Stats.fit(pl.mon, d.cat) >= 0.999 ? 2 : 1; };
       for (const id of pickWeighted(pool, 6, weight)) {
         const d = G.Moves.BY_ID[id];
@@ -68,15 +68,15 @@ G.LevelUp = (() => {
       }
     }
 
-    // --- evoluciones: movimiento al máximo + su condición cumplida ---
-    const waiting = {};                   // stat -> movimiento que la espera para evolucionar
+    // --- evolutions: move at max + its condition met ---
+    const waiting = {};                   // stat -> move waiting on it to evolve
     for (const m of pl.moves) {
       const ev = G.Moves.evoInfo(m, pl.statsTaken);
       if (!ev) continue;
       if (!ev.ready) { waiting[ev.needs] = m; continue; }
       out.push({
         w: 40, type: 'evo', key: 'evo:' + m.id,
-        icon: 'move:' + m.id, color: '#ffd23f', tag: 'EVOLUCIÓN',
+        icon: 'move:' + m.id, color: '#ffd23f', tag: 'EVOLUTION',
         title: G.T(m.name, 'move') + ' → ' + G.T(ev.name, 'move'), desc: ev.text,
         apply: p => {
           G.Moves.evolve(m);
@@ -88,24 +88,24 @@ G.LevelUp = (() => {
       });
     }
 
-    // --- mejoras de movimientos que ya tienes ---
+    // --- upgrades for moves you already have ---
     for (const m of pl.moves) {
       const txt = G.Moves.nextUpText(m);
       if (!txt) continue;
       out.push({
         w: 8, type: 'up', key: 'up:' + m.id,
         icon: 'move:' + m.id, color: G.U.TYPE_COLOR[m.type],
-        tag: 'Nv.' + m.lvl + ' > ' + (m.lvl + 1),
+        tag: 'Lv.' + m.lvl + ' > ' + (m.lvl + 1),
         title: G.T(m.name, 'move'), desc: txt,
         apply: () => G.Moves.levelUp(m)
       });
     }
 
     // --- stats ---
-    // Las que desbloquean una evolución salen siempre y con aviso.
-    // Cada mejora tiene un tope de veces (`max`): en partidas muy largas se
-    // acumulaban sin fin (velocidad, recarga y experiencia por las nubes) y el
-    // juego acababa colgándose. Las que piden una evolución salen siempre.
+    // Those that unlock an evolution always show up, with a notice.
+    // Each upgrade has a cap on how many times it can be taken (`max`): in very long runs they
+    // stacked endlessly (speed, cooldown and experience through the roof) and the
+    // game ended up freezing. Those required by an evolution always show up.
     const room = s => !s.max || (pl.statsTaken[s.id] || 0) < s.max;
     const pickStats = G.U.pickN(STATS.filter(s => !waiting[s.id] && room(s)), 5).concat(STATS.filter(s => waiting[s.id]));
     for (const s of pickStats) {
@@ -113,7 +113,7 @@ G.LevelUp = (() => {
       out.push({
         w: evoFor ? 14 : pl.slots.length < pl.maxMoves ? 4 : 7,
         type: 'stat', key: 'stat:' + s.id,
-        icon: s.icon, color: evoFor ? '#ffd23f' : '#8fa3c4', tag: evoFor ? 'Evoluciona ' + G.T(evoFor.name, 'move') : 'Mejora',
+        icon: s.icon, color: evoFor ? '#ffd23f' : '#8fa3c4', tag: evoFor ? 'Evolves ' + G.T(evoFor.name, 'move') : 'Upgrade',
         title: s.title, desc: s.desc,
         apply: p => { s.apply(p); p.statsTaken[s.id] = (p.statsTaken[s.id] || 0) + 1; }
       });
@@ -122,12 +122,12 @@ G.LevelUp = (() => {
     return out;
   }
 
-  /** Devuelve 3 cartas distintas, elegidas por peso. */
+  /** Returns 3 distinct cards, picked by weight. */
   function offer(pl, n = 3) {
     const pool = candidates(pl);
     const picked = [];
     const used = new Set();
-    // Si hay una evolución lista, su carta dorada sale siempre.
+    // If an evolution is ready, its golden card always shows up.
     const evo = pool.findIndex(c => c.type === 'evo');
     if (evo >= 0) { const c = pool.splice(evo, 1)[0]; used.add(c.key); picked.push(c); }
 

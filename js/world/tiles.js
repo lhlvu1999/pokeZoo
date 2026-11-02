@@ -1,16 +1,16 @@
-/* ============ tiles.js — pixel art del mundo, pintado en código ============
- * Todo se pinta a resolución de ARTE (16 px por tile) escribiendo en un
- * ImageData, y luego se dibuja escalado ×G.Sprites.PX sin suavizado. Así los
- * tiles comparten tamaño de píxel con los sprites de Mundo Misterioso.
+/* ============ tiles.js — world pixel art, painted in code ============
+ * Everything is painted at ART resolution (16 px per tile) by writing into an
+ * ImageData, then drawn scaled ×G.Sprites.PX without smoothing. That way the
+ * tiles share their pixel size with the Mystery Dungeon sprites.
  *
- * Autotiling: cada tile mira a sus 8 vecinos al pintarse (bordes de pared,
- * cara frontal, esquinas redondeadas, espuma de la orilla...).
+ * Autotiling: each tile looks at its 8 neighbors when painted (wall edges,
+ * front face, rounded corners, shoreline foam...).
  */
 G.Tiles = (() => {
-  const T = 16;                       // píxeles de arte por tile
+  const T = 16;                       // art pixels per tile
 
   const BIOMES = [
-    { name: 'Bosque Umbrío', liquid: 'water',
+    { name: 'Shady Forest', liquid: 'water',
       floor: ['#3e7a39', '#44813d', '#397134'], dirt: ['#7d6742', '#735e3b', '#86704a'],
       speck: '#2f5f2b', light: '#5f9d50', flowers: ['#f4d65c', '#f39ac0', '#eef2ff'],
       wallTop: ['#5d6e49', '#677a50', '#566544'], wallLight: '#88a06e', wallEdge: '#26301f',
@@ -18,7 +18,7 @@ G.Tiles = (() => {
       liq: '#3b7fc6', liqDeep: '#2c64a6', foam: '#b3defa', shore: '#2b5b2a',
       prop: 'tree', leaf: ['#235a2b', '#2f7535', '#45943f', '#64b252'], trunk: ['#5b3b22', '#7a5130'],
       rock: ['#5e6670', '#7f8893', '#a1aab4'], grass: ['#2f6b2c', '#4c9a3f', '#7cc45a'] },
-    { name: 'Cueva Cristal', liquid: 'water',
+    { name: 'Crystal Cave', liquid: 'water',
       floor: ['#4d5778', '#535e81', '#47506f'], dirt: ['#3c4462', '#424a69', '#37405b'],
       speck: '#3b4363', light: '#6a78a4', flowers: ['#8fe3ff', '#c9a6ff', '#7ef0d0'],
       wallTop: ['#5f5089', '#695996', '#56497d'], wallLight: '#a08ddc', wallEdge: '#1f1934',
@@ -26,7 +26,7 @@ G.Tiles = (() => {
       liq: '#2a9cab', liqDeep: '#1d7c8a', foam: '#aaf4f7', shore: '#33405e',
       prop: 'crystal', leaf: ['#5ad1e8', '#8fe7f5', '#c8f7ff', '#ffffff'], trunk: ['#3a4a78', '#4e64a0'],
       rock: ['#555d79', '#737c9c', '#959fc0'], grass: ['#3d5c8a', '#5a86c0', '#8ab8ee'] },
-    { name: 'Volcán Ceniza', liquid: 'lava',
+    { name: 'Ash Volcano', liquid: 'lava',
       floor: ['#5b4537', '#644c3c', '#533f32'], dirt: ['#403530', '#473b34', '#392f2b'],
       speck: '#47362b', light: '#806452', flowers: ['#ff8d3d', '#ffc45e', '#e06a4a'],
       wallTop: ['#3c3634', '#443d3a', '#35302e'], wallLight: '#625752', wallEdge: '#141110',
@@ -35,93 +35,93 @@ G.Tiles = (() => {
       prop: 'dead', leaf: ['#4a3a30', '#5e4a3c', '#6f5a49', '#806a58'], trunk: ['#3a2e27', '#52423a'],
       rock: ['#4e4642', '#6a605b', '#877c76'], grass: ['#6b4a2a', '#94693a', '#c4914e'] },
   ];
-  const NORMAL = 3;                   // biomas que se van turnando en una run
-  const ARENA = 3;                    // a partir de aquí, las arenas de la grieta (una por tipo)
+  const NORMAL = 3;                   // biomes that rotate during a run
+  const ARENA = 3;                    // from here on, the rift arenas (one per type)
 
-  // ---------------- arenas de la grieta ----------------
+  // ---------------- rift arenas ----------------
   /*
-   * Cada tipo tiene su arena: paleta, terreno y clima.
-   *   liquid   charcos: water (frena) · swamp (frena más) · lava (quema) ·
-   *            poison (envenena) · spark (descarga) · ice (resbala)
-   *   pools    cuánto terreno es charco (0 = ninguno)
-   *   pillars  probabilidad de una columna 2×2 (cobertura) por bloque
-   *   props    densidad de árboles / rocas / hierba
-   *   weather  clima que trae (ver systems/weather.js) o null
+   * Each type has its own arena: palette, terrain and weather.
+   *   liquid   puddles: water (slows) · swamp (slows more) · lava (burns) ·
+   *            poison (poisons) · spark (shocks) · ice (slippery)
+   *   pools    how much of the terrain is puddles (0 = none)
+   *   pillars  chance of a 2×2 pillar (cover) per block
+   *   props    density of trees / rocks / grass
+   *   weather  weather it brings (see systems/weather.js) or null
    */
   const ARENA_THEMES = {
-    normal:   { name: 'Pradera Eterna', floor: '#6f8a4f', wall: '#8a7f6a', liquid: 'water', liq: '#4f8fd0', prop: 'tree',
+    normal:   { name: 'Eternal Meadow', floor: '#6f8a4f', wall: '#8a7f6a', liquid: 'water', liq: '#4f8fd0', prop: 'tree',
                 leaf: '#5aa04a', trunk: '#6b4a2a', flowers: ['#f4d65c', '#ffffff', '#f39ac0'], grass: '#5a9a40', rock: '#8a8a8a',
                 pools: 0, pillars: 0.035, props: { tree: 0.025, grass: 0.05 }, weather: null },
-    fire:     { name: 'Volcán Ígneo', floor: '#5b3a2e', wall: '#3a2826', liquid: 'lava', liq: '#e45a1f', foam: '#ffd46a', prop: 'dead',
+    fire:     { name: 'Igneous Volcano', floor: '#5b3a2e', wall: '#3a2826', liquid: 'lava', liq: '#e45a1f', foam: '#ffd46a', prop: 'dead',
                 leaf: '#5e4a3c', trunk: '#3a2e27', flowers: ['#ff8d3d', '#ffc45e', '#e06a4a'], grass: '#94693a', rock: '#6a605b',
                 pools: 0.31, pillars: 0.03, props: { tree: 0.01 }, weather: 'sun' },
-    water:    { name: 'Gruta Marina', floor: '#3c6a80', wall: '#2a4660', liquid: 'water', liq: '#2f86d6', foam: '#bfeaff', prop: 'crystal',
+    water:    { name: 'Sea Grotto', floor: '#3c6a80', wall: '#2a4660', liquid: 'water', liq: '#2f86d6', foam: '#bfeaff', prop: 'crystal',
                 leaf: '#5fd0e8', trunk: '#2a4a78', flowers: ['#ff9ec4', '#7ef0d0', '#ffffff'], grass: '#3f8a9a', rock: '#5d7a90',
                 pools: 0.33, pillars: 0.02, props: { tree: 0.015 }, weather: 'rain' },
-    grass:    { name: 'Selva Esmeralda', floor: '#3a7a32', wall: '#4a6a36', liquid: 'swamp', liq: '#4f6b2a', foam: '#9ac25a', prop: 'tree',
+    grass:    { name: 'Emerald Jungle', floor: '#3a7a32', wall: '#4a6a36', liquid: 'swamp', liq: '#4f6b2a', foam: '#9ac25a', prop: 'tree',
                 leaf: '#3f9a3a', trunk: '#5b3b22', flowers: ['#f4d65c', '#ff8ad8', '#ffffff'], grass: '#4caa3f', rock: '#6a7a5a',
                 pools: 0.22, pillars: 0, props: { tree: 0.05, grass: 0.12 }, weather: null },
-    electric: { name: 'Central Voltio', floor: '#4a4840', wall: '#3a3a48', liquid: 'spark', liq: '#e8c020', foam: '#fff6c0', prop: 'crystal',
+    electric: { name: 'Volt Plant', floor: '#4a4840', wall: '#3a3a48', liquid: 'spark', liq: '#e8c020', foam: '#fff6c0', prop: 'crystal',
                 leaf: '#ffd23f', trunk: '#5a5030', flowers: ['#ffe14d', '#ffffff', '#7fd0ff'], grass: '#8a8a40', rock: '#70707a',
                 pools: 0.28, pillars: 0.04, props: { tree: 0.01 }, weather: 'rain' },
-    ice:      { name: 'Glaciar Eterno', floor: '#b8cfe0', wall: '#7f9fc0', liquid: 'ice', liq: '#9fd8f0', foam: '#ffffff', prop: 'crystal',
+    ice:      { name: 'Eternal Glacier', floor: '#b8cfe0', wall: '#7f9fc0', liquid: 'ice', liq: '#9fd8f0', foam: '#ffffff', prop: 'crystal',
                 leaf: '#bfe8ff', trunk: '#6f8fb0', flowers: ['#ffffff', '#9fe0ff', '#d8f1ff'], grass: '#9fc0d8', rock: '#8fa8c0',
                 pools: 0.36, pillars: 0.02, props: { tree: 0.02 }, weather: 'snow' },
-    fighting: { name: 'Dojo Ancestral', floor: '#8a6a46', wall: '#5e4232', liquid: 'water', liq: '#4f8fd0', prop: 'tree',
+    fighting: { name: 'Ancient Dojo', floor: '#8a6a46', wall: '#5e4232', liquid: 'water', liq: '#4f8fd0', prop: 'tree',
                 leaf: '#4f8a3a', trunk: '#5b3b22', flowers: ['#ff5f6d', '#f4d65c', '#ffffff'], grass: '#6a8a40', rock: '#8a7a6a',
                 pools: 0, pillars: 0.075, props: { tree: 0.008 }, weather: null },
-    poison:   { name: 'Ciénaga Tóxica', floor: '#46384f', wall: '#33263f', liquid: 'poison', liq: '#9a4fc0', foam: '#e0a6ff', prop: 'dead',
+    poison:   { name: 'Toxic Swamp', floor: '#46384f', wall: '#33263f', liquid: 'poison', liq: '#9a4fc0', foam: '#e0a6ff', prop: 'dead',
                 leaf: '#5a4a6a', trunk: '#3a2f45', flowers: ['#c86bdc', '#8bd94a', '#e0a6ff'], grass: '#6a5a8a', rock: '#5a4f6a',
                 pools: 0.31, pillars: 0.015, props: { tree: 0.02 }, weather: null },
-    ground:   { name: 'Desierto Rojo', floor: '#b08a52', wall: '#8a5e34', liquid: 'swamp', liq: '#9a7a48', foam: '#d6b98a', prop: 'dead',
+    ground:   { name: 'Red Desert', floor: '#b08a52', wall: '#8a5e34', liquid: 'swamp', liq: '#9a7a48', foam: '#d6b98a', prop: 'dead',
                 leaf: '#8a6a40', trunk: '#6a4a2a', flowers: ['#e06a4a', '#f4d65c', '#ffffff'], grass: '#b0904a', rock: '#9a7a5a',
                 pools: 0.25, pillars: 0.04, props: { tree: 0.01, rock: 0.015 }, weather: 'sand' },
-    flying:   { name: 'Pico Celeste', floor: '#9fb8d8', wall: '#dfe8f4', liquid: 'water', liq: '#7fb8ff', prop: 'tree',
+    flying:   { name: 'Sky Peak', floor: '#9fb8d8', wall: '#dfe8f4', liquid: 'water', liq: '#7fb8ff', prop: 'tree',
                 leaf: '#e8f2ff', trunk: '#9aa8c0', flowers: ['#ffffff', '#ffe14d', '#bfe0ff'], grass: '#b8d0e8', rock: '#c0ccdc',
                 pools: 0, pillars: 0.02, props: { tree: 0.025 }, weather: null },
-    psychic:  { name: 'Templo Mental', floor: '#5e4470', wall: '#3e2a55', liquid: 'water', liq: '#8a5ad0', prop: 'crystal',
+    psychic:  { name: 'Mind Temple', floor: '#5e4470', wall: '#3e2a55', liquid: 'water', liq: '#8a5ad0', prop: 'crystal',
                 leaf: '#ff8ad8', trunk: '#5a3a7a', flowers: ['#ff8ad8', '#c9a6ff', '#ffffff'], grass: '#8a5a9a', rock: '#7a6a8a',
                 pools: 0, pillars: 0.045, props: { tree: 0.02 }, weather: null },
-    bug:      { name: 'Bosque Colmena', floor: '#5a6a2a', wall: '#5e4a26', liquid: 'swamp', liq: '#6a7a2a', foam: '#c4d65a', prop: 'tree',
+    bug:      { name: 'Hive Forest', floor: '#5a6a2a', wall: '#5e4a26', liquid: 'swamp', liq: '#6a7a2a', foam: '#c4d65a', prop: 'tree',
                 leaf: '#8aaa30', trunk: '#5b3b22', flowers: ['#f4d65c', '#ffffff', '#c4d65a'], grass: '#8aaa30', rock: '#7a7a5a',
                 pools: 0.2, pillars: 0, props: { tree: 0.04, grass: 0.12 }, weather: null },
-    rock:     { name: 'Cantera Antigua', floor: '#7a6a58', wall: '#55473a', liquid: 'water', liq: '#4f8fd0', prop: 'dead',
+    rock:     { name: 'Ancient Quarry', floor: '#7a6a58', wall: '#55473a', liquid: 'water', liq: '#4f8fd0', prop: 'dead',
                 leaf: '#6a5a4a', trunk: '#4a3e32', flowers: ['#c9b28a', '#ffffff', '#a89070'], grass: '#8a7a5a', rock: '#8a7a6a',
                 pools: 0, pillars: 0.08, props: { rock: 0.03 }, weather: 'sand' },
-    ghost:    { name: 'Cementerio Sombrío', floor: '#383447', wall: '#24202e', liquid: 'water', liq: '#3a3a6a', prop: 'dead',
+    ghost:    { name: 'Gloomy Graveyard', floor: '#383447', wall: '#24202e', liquid: 'water', liq: '#3a3a6a', prop: 'dead',
                 leaf: '#4a4060', trunk: '#2e2838', flowers: ['#9a8ad0', '#5fe0c0', '#c9cfdc'], grass: '#4a4a60', rock: '#5a5670',
                 pools: 0, pillars: 0.03, props: { tree: 0.03 }, weather: 'fog' },
-    dragon:   { name: 'Santuario Dragón', floor: '#363a5e', wall: '#24264a', liquid: 'lava', liq: '#7b5cff', foam: '#c9a6ff', prop: 'crystal',
+    dragon:   { name: 'Dragon Sanctuary', floor: '#363a5e', wall: '#24264a', liquid: 'lava', liq: '#7b5cff', foam: '#c9a6ff', prop: 'crystal',
                 leaf: '#7b5cff', trunk: '#2a2a5a', flowers: ['#7b5cff', '#ffd23f', '#ffffff'], grass: '#4a4a8a', rock: '#5a5a8a',
                 pools: 0.22, pillars: 0.04, props: { tree: 0.015 }, weather: null },
-    dark:     { name: 'Callejón Oscuro', floor: '#2c282e', wall: '#1c181f', liquid: 'water', liq: '#2a2a3a', prop: 'dead',
+    dark:     { name: 'Dark Alley', floor: '#2c282e', wall: '#1c181f', liquid: 'water', liq: '#2a2a3a', prop: 'dead',
                 leaf: '#3a3040', trunk: '#241e28', flowers: ['#ff5f6d', '#6b5c52', '#9a8a9a'], grass: '#3a343a', rock: '#4a444a',
                 pools: 0, pillars: 0.05, props: { tree: 0.02 }, weather: null },
-    steel:    { name: 'Fortaleza de Acero', floor: '#6d7888', wall: '#465060', liquid: 'water', liq: '#4f8fd0', prop: 'crystal',
+    steel:    { name: 'Steel Fortress', floor: '#6d7888', wall: '#465060', liquid: 'water', liq: '#4f8fd0', prop: 'crystal',
                 leaf: '#c9d2de', trunk: '#5d6773', flowers: ['#c9d2de', '#ffd23f', '#ffffff'], grass: '#8a96a6', rock: '#9aa6b5',
                 pools: 0, pillars: 0.08, props: { tree: 0.01 }, weather: null },
-    fairy:    { name: 'Bosque Encantado', floor: '#4f7f5a', wall: '#7a5a8a', liquid: 'water', liq: '#8fd8ff', foam: '#ffe0f4', prop: 'tree',
+    fairy:    { name: 'Enchanted Forest', floor: '#4f7f5a', wall: '#7a5a8a', liquid: 'water', liq: '#8fd8ff', foam: '#ffe0f4', prop: 'tree',
                 leaf: '#e08ad0', trunk: '#6b4a5a', flowers: ['#ff8ad8', '#ffffff', '#c9a6ff'], grass: '#c48ad8', rock: '#9a8aa8',
                 pools: 0.16, pillars: 0, props: { tree: 0.05, grass: 0.1 }, weather: null },
-    // La arena de Arceus al minuto 30 (systems/judgment.js): ceniza, ruinas y
-    // árboles muertos, con un claro donde aterriza (clear). No es de ninguna grieta.
-    judgment: { name: 'Ruinas del Juicio', floor: '#4a4240', wall: '#2e2829', liquid: 'lava', liq: '#e8a82a', foam: '#fff1b8', prop: 'dead',
+    // The Arceus arena at minute 30 (systems/judgment.js): ash, ruins and
+    // dead trees, with a clearing where it lands (clear). It doesn't belong to any rift.
+    judgment: { name: 'Ruins of Judgment', floor: '#4a4240', wall: '#2e2829', liquid: 'lava', liq: '#e8a82a', foam: '#fff1b8', prop: 'dead',
                 leaf: '#3e3633', trunk: '#2a2321', flowers: ['#8a7f76', '#e8a82a', '#5a514c'], grass: '#5e544c', rock: '#6a625c',
                 pools: 0, pillars: 0.03, props: { tree: 0.012, rock: 0.02 }, weather: null, clear: 4.5 }
   };
   const ARENA_TYPES = Object.keys(ARENA_THEMES);
 
-  /** Aclara (k>0) u oscurece (k<0) un color. */
+  /** Lightens (k>0) or darkens (k<0) a color. */
   function shade(hex, k) {
     const c = rgb(hex).map(v => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k)));
     return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
   }
 
-  /** Paleta completa de bioma a partir de los pocos colores de una arena. */
+  /** Full biome palette built from an arena's few colors. */
   function arenaBiome(th) {
     const f = th.floor, w = th.wall, L = th.liq;
     return {
-      name: 'Grieta · ' + th.name, liquid: th.liquid,
+      name: 'Rift · ' + th.name, liquid: th.liquid,
       floor: [f, shade(f, 0.05), shade(f, -0.06)], dirt: [shade(f, -0.16), shade(f, -0.12), shade(f, -0.2)],
       speck: shade(f, -0.25), light: shade(f, 0.22), flowers: th.flowers,
       wallTop: [w, shade(w, 0.07), shade(w, -0.07)], wallLight: shade(w, 0.32), wallEdge: shade(w, -0.7),
@@ -136,25 +136,25 @@ G.Tiles = (() => {
   for (const t of ARENA_TYPES) BIOMES.push(arenaBiome(ARENA_THEMES[t]));
   BIOMES[ARENA + ARENA_TYPES.indexOf('judgment')].name = ARENA_THEMES.judgment.name;
 
-  // ---------------- utilidades de color / píxel ----------------
+  // ---------------- color / pixel utilities ----------------
 
   function rgb(hex) {
     const n = parseInt(hex.slice(1), 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
   }
-  // Empaquetado ABGR (little-endian) para escribir de golpe en un Uint32Array.
+  // ABGR packing (little-endian) to write in one go into a Uint32Array.
   function pack(hex, a = 255) {
     const [r, g, b] = rgb(hex);
     return ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
   }
-  /** Mezcla dos colores hex y devuelve el empaquetado. */
+  /** Blends two hex colors and returns the packed value. */
   function mixPack(h1, h2, t) {
     const a = rgb(h1), b = rgb(h2);
     const c = a.map((v, i) => Math.round(v + (b[i] - v) * t));
     return ((255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0;
   }
 
-  /** Lienzo de píxeles: set(x,y,color) y canvas() al final. */
+  /** Pixel canvas: set(x,y,color), then canvas() at the end. */
   function Pix(w, h) {
     const cv = document.createElement('canvas');
     cv.width = w; cv.height = h;
@@ -171,17 +171,17 @@ G.Tiles = (() => {
 
   const H = (x, y, s) => G.U.hash(x, y, s);
 
-  // ---------------- chunk de suelo ----------------
+  // ---------------- ground chunk ----------------
 
   /**
-   * Pinta un chunk de n×n tiles. `at(tx,ty)` devuelve el tipo de terreno
-   * global ('floor' | 'wall' | 'liquid'), así el autotiling ve más allá del
-   * borde del chunk.
+   * Paints a chunk of n×n tiles. `at(tx,ty)` returns the global terrain
+   * type ('floor' | 'wall' | 'liquid'), so autotiling can see beyond the
+   * chunk edge.
    */
   /**
-   * Máscara de tierra del chunk a resolución de píxel (más una fila por
-   * arriba para detectar bordes). El ruido se evalúa cada 4 px y se interpola:
-   * ~30 veces menos llamadas que evaluarlo píxel a píxel.
+   * Dirt mask of the chunk at pixel resolution (plus one extra row
+   * above to detect edges). Noise is evaluated every 4 px and interpolated:
+   * ~30 times fewer calls than evaluating it pixel by pixel.
    */
   function dirtMask(gx0, gy0, W, field, seed) {
     const S = 4, gw = W / S + 3;
@@ -200,7 +200,7 @@ G.Tiles = (() => {
         mask[(y + 1) * W + x] = val > 0.64 ? 1 : 0;
       }
     }
-    // dirtAt(x, y) en coordenadas locales del chunk (y puede ser -1).
+    // dirtAt(x, y) in chunk-local coordinates (y can be -1).
     return (x, y) => mask[(y + 1) * W + x] === 1;
   }
 
@@ -223,7 +223,7 @@ G.Tiles = (() => {
         const ox = i * T, oy = j * T;
         const kind = at(tx, ty);
 
-        // 1) Suelo bajo todo (las esquinas redondeadas de las paredes lo dejan ver).
+        // 1) Ground under everything (the rounded wall corners let it show through).
         paintFloor(P, C, ox, oy, tx, ty, dirtAt, at);
 
         if (kind === 'wall') paintWall(P, C, ox, oy, tx, ty, at);
@@ -238,43 +238,43 @@ G.Tiles = (() => {
     for (let y = 0; y < T; y++) {
       for (let x = 0; x < T; x++) {
         const gx = tx * T + x, gy = ty * T + y;
-        const lx = ox + x, ly = oy + y;           // coordenadas locales del chunk
+        const lx = ox + x, ly = oy + y;           // chunk-local coordinates
         const dirt = dirtAt(lx, ly);
         if (dirt) dirtCount++;
         const pal = dirt ? C.dirt : C.floor;
-        // Tono por ruido suave + tramado por píxel.
+        // Tone from smooth noise + per-pixel dithering.
         const band = H(gx >> 3, gy >> 3, 11) * 0.7 + H(gx, gy, 12) * 0.5;
         let col = pal[Math.min(pal.length - 1, Math.floor(band * pal.length / 1.2))];
         const r = H(gx, gy, 13);
         if (r < 0.035) col = C.speck;
         else if (r > 0.985) col = C.light;
-        // Borde de la tierra: labio oscuro arriba, hierba que la invade abajo.
+        // Dirt edge: dark lip on top, grass creeping over it below.
         if (dirt && !dirtAt(lx, ly - 1)) col = C.speck;
         else if (!dirt && dirtAt(lx, ly - 1) && r < 0.5) col = C.light;
         P.set(ox + x, oy + y, col);
       }
     }
     const dirt = dirtCount > T * T / 2;
-    // Sombra de contacto bajo las paredes que hay justo al norte.
+    // Contact shadow under walls directly to the north.
     if (at(tx, ty - 1) === 'wall') {
       for (let x = 0; x < T; x++) { P.set(ox + x, oy, C.wallFaceDark); if ((x + ty) % 2) P.set(ox + x, oy + 1, C.speck); }
     }
 
-    // Detalles: matojo, piedrecita o flor.
+    // Details: tuft, pebble or flower.
     const d = H(tx, ty, 14);
     const dx = ox + 3 + Math.floor(H(tx, ty, 15) * 10), dy = oy + 4 + Math.floor(H(tx, ty, 16) * 9);
     if (dirt) {
       if (d < 0.22) { P.set(dx, dy, C.light); P.set(dx + 1, dy, C.light); P.set(dx, dy + 1, C.speck); P.set(dx + 1, dy + 1, C.speck); }
       return;
     }
-    if (d < 0.18) {                         // matojo
+    if (d < 0.18) {                         // tuft
       P.set(dx, dy, C.light); P.set(dx - 1, dy - 1, C.light); P.set(dx + 1, dy - 1, C.light);
       P.set(dx, dy - 2, C.light); P.set(dx, dy + 1, C.speck);
-    } else if (d < 0.26) {                  // flor
+    } else if (d < 0.26) {                  // flower
       const fc = C.flowers[Math.floor(H(tx, ty, 17) * C.flowers.length)];
       P.set(dx, dy - 1, fc); P.set(dx - 1, dy, fc); P.set(dx + 1, dy, fc); P.set(dx, dy + 1, fc);
       P.set(dx, dy, C.light);
-    } else if (d < 0.32) {                  // piedrecita
+    } else if (d < 0.32) {                  // pebble
       P.set(dx, dy, C.light); P.set(dx + 1, dy, C.light); P.set(dx, dy + 1, C.speck); P.set(dx + 1, dy + 1, C.speck);
     }
   }
@@ -282,11 +282,11 @@ G.Tiles = (() => {
   function paintWall(P, C, ox, oy, tx, ty, at) {
     const W = (x, y) => at(x, y) === 'wall';
     const n = W(tx, ty - 1), s = W(tx, ty + 1), w = W(tx - 1, ty), e = W(tx + 1, ty);
-    const FACE = s ? 0 : 6;                 // filas de cara frontal visibles
+    const FACE = s ? 0 : 6;                 // visible front-face rows
 
     for (let y = 0; y < T; y++) {
       for (let x = 0; x < T; x++) {
-        // Esquinas redondeadas exteriores: dejan ver el suelo.
+        // Rounded outer corners: they let the ground show through.
         if (!n && !w && x + y < 3) continue;
         if (!n && !e && (T - 1 - x) + y < 3) continue;
         if (!s && !w && x + (T - 1 - y) < 2) continue;
@@ -295,17 +295,17 @@ G.Tiles = (() => {
         const gx = tx * T + x, gy = ty * T + y;
         let col;
         if (y >= T - FACE) {
-          // Cara frontal: vetas verticales y base oscura.
+          // Front face: vertical streaks and a dark base.
           const fy = y - (T - FACE);
           col = C.wallFace[(x + (H(gx, 0, 21) < 0.5 ? 0 : 1)) % 3 === 0 ? 1 : 0];
           if (fy === 0) col = C.wallEdge;
           else if (y === T - 1) col = C.wallFaceDark;
           else if (H(gx, gy, 22) < 0.08) col = C.wallFaceDark;
         } else {
-          // Cara superior con tramado.
+          // Dithered top face.
           col = C.wallTop[Math.floor(H(gx >> 1, gy >> 1, 23) * 2.2 + H(gx, gy, 24) * 0.8) % C.wallTop.length];
           if (H(gx, gy, 25) < 0.05) col = C.wallLight;
-          // Bordes: luz al norte, contorno oscuro a los lados.
+          // Edges: light on the north, dark outline on the sides.
           if (!n && y === 0) col = C.wallEdge;
           else if (!n && y === 1) col = C.wallLight;
           if (!w && x === 0) col = C.wallEdge;
@@ -324,13 +324,13 @@ G.Tiles = (() => {
 
     for (let y = 0; y < T; y++) {
       for (let x = 0; x < T; x++) {
-        // Esquinas exteriores redondeadas: dejan ver el suelo de debajo.
+        // Rounded outer corners: they let the ground underneath show through.
         if (!n && !w && x + y < 3) continue;
         if (!n && !e && (T - 1 - x) + y < 3) continue;
         if (!s && !w && x + (T - 1 - y) < 3) continue;
         if (!s && !e && (T - 1 - x) + (T - 1 - y) < 3) continue;
 
-        // Distancia a la orilla dentro del tile (incluye esquinas interiores).
+        // Distance to the shore within the tile (includes inner corners).
         let d = Math.min(n ? BIG : y, s ? BIG : T - 1 - y, w ? BIG : x, e ? BIG : T - 1 - x);
         if (n && w && !nw) d = Math.min(d, Math.hypot(x, y) - 0.5);
         if (n && e && !ne) d = Math.min(d, Math.hypot(T - 1 - x, y) - 0.5);
@@ -340,14 +340,14 @@ G.Tiles = (() => {
         const gx = tx * T + x, gy = ty * T + y;
         const r = H(gx, gy, 31);
         let col;
-        if (d < 1) col = C.shore;                       // labio de tierra
-        else if (d < 2) col = C.foam;                   // espuma
-        else if (d < 4) col = C.liqLight;               // agua somera
+        if (d < 1) col = C.shore;                       // dirt lip
+        else if (d < 2) col = C.foam;                   // foam
+        else if (d < 4) col = C.liqLight;               // shallow water
         else if (d < 6) col = r < 0.5 ? C.liq : C.liqLight;
         else col = d < 8 && r < 0.5 ? C.liq : C.liqDeep;
         if (d >= 6 && d < BIG && r < 0.08) col = C.liq;
 
-        // Olas sueltas: rayitas horizontales de 3 px, pocas.
+        // Scattered waves: a few short 3 px horizontal lines.
         if (d >= 3 && H(gx >> 2, gy, 33) < 0.045 && (gx & 3) !== 3) col = C.liqLight;
         if (d >= 3 && H(gx, gy, 34) < 0.004) col = C.foam;
         P.set(ox + x, oy + y, col);
@@ -355,9 +355,9 @@ G.Tiles = (() => {
     }
   }
 
-  // ---------------- sprites de objetos del escenario ----------------
+  // ---------------- scenery prop sprites ----------------
 
-  const propCache = new Map();          // "bioma/tipo/variante" -> canvas
+  const propCache = new Map();          // "biome/type/variant" -> canvas
 
   function propSprite(bi, type, variant = 0) {
     const k = bi + '/' + type + '/' + variant;
@@ -375,7 +375,7 @@ G.Tiles = (() => {
   }
 
   function outline(P, col) {
-    // Contorno de 1 px alrededor de todo lo opaco.
+    // 1 px outline around everything opaque.
     const marks = [];
     for (let y = 0; y < P.h; y++) for (let x = 0; x < P.w; x++) {
       if (P.get(x, y) >>> 24) continue;
@@ -400,7 +400,7 @@ G.Tiles = (() => {
       const blobs = [[15, 20, 10], [9, 16, 7], [21, 16, 7], [15, 10, 8], [10, 23, 6], [20, 23, 6]];
       for (const [bx, by, br] of blobs) {
         disc(P, bx, by, br, (x, y, d) => {
-          // Luz desde arriba a la izquierda.
+          // Light from the top left.
           const lit = ((x - bx) * -0.6 + (y - by) * -0.8) / br;
           const idx = lit > 0.45 ? 3 : lit > 0.05 ? 2 : lit > -0.45 ? 1 : 0;
           return (H(x, y, 41) < 0.12 && idx > 0) ? L[idx - 1] : L[idx];
@@ -444,7 +444,7 @@ G.Tiles = (() => {
       const P = Pix(22, 17);
       const R = B.rock.map(h => pack(h));
       const shine = pack('#ffffff');
-      // Peñasco achatado: elipse más ancha que alta, base plana.
+      // Squat boulder: ellipse wider than it is tall, flat base.
       for (let y = 2; y <= 15; y++) for (let x = 1; x <= 20; x++) {
         const nx = (x - 10.5) / 9.5, ny = (y - 9.5) / 7;
         const d = nx * nx + ny * ny + (H(x, y, 61) - 0.5) * 0.08;
@@ -454,10 +454,10 @@ G.Tiles = (() => {
         if (y >= 14) c = R[0];
         P.set(x, y, c);
       }
-      // Brillo y textura.
+      // Highlight and texture.
       [[6, 5], [7, 5], [6, 6], [8, 4]].forEach(([x, y]) => P.set(x, y, shine));
       [[13, 8], [14, 9], [9, 11], [16, 11], [11, 7]].forEach(([x, y]) => P.set(x, y, R[0]));
-      // Grietas en la variante dañada.
+      // Cracks on the damaged variant.
       if (variant === 1) {
         const dark = pack('#1b1d22');
         [[9, 4], [10, 5], [10, 6], [11, 7], [10, 8], [12, 8], [13, 9], [8, 9], [7, 10]].forEach(([x, y]) => P.set(x, y, dark));
@@ -467,18 +467,18 @@ G.Tiles = (() => {
     },
 
     grass(B, variant) {
-      // Matojo de hojas en abanico: cada hoja es una curva que se inclina
-      // hacia fuera, con la base oscura y la punta clara. La variante 1 es el
-      // fotograma "mecido por el viento".
+      // Fan-shaped tuft of blades: each blade is a curve leaning
+      // outward, with a dark base and a light tip. Variant 1 is the
+      // "swaying in the wind" frame.
       const P = Pix(20, 17);
       const Gc = B.grass.map(h => pack(h));
       const dark = pack(B.speck);
       const sway = variant === 1 ? 1.2 : 0;
       const blades = 11;
-      // Primero las de atrás (más oscuras), luego las de delante.
+      // The back blades first (darker), then the front ones.
       for (let pass = 0; pass < 2; pass++) {
         for (let b = pass; b < blades; b += 2) {
-          const t = b / (blades - 1);                     // 0 izquierda .. 1 derecha
+          const t = b / (blades - 1);                     // 0 left .. 1 right
           const x0 = 3 + t * 13 + (H(b, 7, 52) - 0.5) * 2;
           const hgt = 8 + Math.floor(H(b, 3, 51) * 6) + (Math.abs(t - 0.5) < 0.25 ? 3 : 0);
           const lean = (t - 0.5) * 7 + sway * (0.6 + H(b, 1, 53));
@@ -497,9 +497,9 @@ G.Tiles = (() => {
       return P.canvas();
     },
 
-    // ---------- objetos interactivos ----------
+    // ---------- interactive props ----------
 
-    /** Altar de poder. variante = efecto*2 + (usado ? 1 : 0). */
+    /** Power altar. variant = effect*2 + (used ? 1 : 0). */
     altar(B, variant) {
       const P = Pix(18, 27);
       const R = B.rock.map(h => pack(h));
@@ -507,13 +507,13 @@ G.Tiles = (() => {
       const ORB = [['#ff5f6d', '#c23a4b', '#ffd3d8'], ['#5fd4ff', '#2a8fd0', '#d8f6ff'],
                    ['#ff8ad8', '#b03d84', '#ffe0f4'], ['#ffd23f', '#c08a10', '#fff3b0']][eff];
       const O = (used ? ['#6b7380', '#4a505c', '#9aa2ae'] : ORB).map(h => pack(h));
-      // Escalones, columna y losa.
+      // Steps, column and slab.
       for (let y = 21; y <= 25; y++) for (let x = 1; x <= 16; x++) P.set(x, y, R[y === 21 ? 2 : y >= 24 ? 0 : 1]);
       for (let y = 12; y <= 20; y++) for (let x = 5; x <= 12; x++) P.set(x, y, R[x === 5 ? 2 : x >= 11 ? 0 : 1]);
       for (let y = 10; y <= 11; y++) for (let x = 3; x <= 14; x++) P.set(x, y, R[y === 10 ? 2 : 1]);
-      // Runas de su color en la columna.
+      // Runes of its color on the column.
       [[7, 14], [8, 15], [10, 14], [9, 17], [7, 18], [10, 18]].forEach(([x, y]) => P.set(x, y, O[1]));
-      // Orbe.
+      // Orb.
       disc(P, 8.5, 5.5, 4.2, (x, y, d) => {
         const lit = (8.5 - x) * 0.5 + (5.5 - y) * 0.7;
         return lit > 1.6 ? O[2] : d > 0.75 ? O[1] : O[0];
@@ -522,7 +522,7 @@ G.Tiles = (() => {
       return P.canvas();
     },
 
-    /** Manantial curativo. variante 1 = agotado. */
+    /** Healing spring. variant 1 = depleted. */
     spring(B, variant) {
       const P = Pix(34, 16);
       const R = B.rock.map(h => pack(h));
@@ -540,7 +540,7 @@ G.Tiles = (() => {
       return P.canvas();
     },
 
-    /** Cofre grande con candado. */
+    /** Large locked chest. */
     bigchest() {
       const P = Pix(24, 20);
       const wood = pack('#6b3a1e'), woodL = pack('#8e5329'), woodD = pack('#432210');
@@ -553,7 +553,7 @@ G.Tiles = (() => {
         if (y === 2 && x > 1 && x < 22) c = iron;
         P.set(x, y, c);
       }
-      // Candado.
+      // Padlock.
       for (let x = 10; x <= 13; x++) { P.set(x, 5, iron); }
       P.set(9, 6, iron); P.set(14, 6, iron); P.set(9, 7, iron); P.set(14, 7, iron);
       for (let y = 8; y <= 13; y++) for (let x = 8; x <= 15; x++) P.set(x, y, (x + y) % 4 ? gold : goldD);
@@ -562,7 +562,7 @@ G.Tiles = (() => {
       return P.canvas();
     },
 
-    /** Trampa de Mundo Misterioso. variante: 0 veneno · 1 pegajosa · 2 explosiva. */
+    /** Mystery Dungeon trap. variant: 0 poison · 1 sticky · 2 explosive. */
     trap(B, variant) {
       const P = Pix(14, 14);
       const COL = [['#b45ec4', '#e6a3f0'], ['#8bd94a', '#d2ff9a'], ['#ff7b3d', '#ffd08a']][variant];
@@ -573,11 +573,11 @@ G.Tiles = (() => {
         P.set(x, y, edge ? c : (x + y) % 2 ? base : baseL);
       }
       const sym = [
-        // veneno: calavera de puntos
+        // poison: dotted skull
         [[5, 4], [6, 4], [7, 4], [8, 4], [4, 5], [9, 5], [4, 6], [6, 6], [7, 6], [9, 6], [5, 7], [8, 7], [5, 8], [6, 8], [7, 8], [8, 8], [5, 9], [8, 9]],
-        // pegajosa: gotas
+        // sticky: drops
         [[4, 4], [4, 5], [3, 6], [5, 6], [4, 7], [8, 5], [8, 6], [7, 7], [9, 7], [8, 8], [6, 9], [5, 10], [7, 10], [6, 11]],
-        // explosiva: mina
+        // explosive: mine
         [[6, 3], [7, 3], [5, 4], [8, 4], [4, 5], [9, 5], [4, 6], [6, 6], [7, 6], [9, 6], [4, 7], [6, 7], [7, 7], [9, 7], [4, 8], [9, 8], [5, 9], [8, 9], [6, 10], [7, 10]]
       ][variant];
       for (const [x, y] of sym) P.set(x, y, l);
@@ -585,7 +585,7 @@ G.Tiles = (() => {
       return P.canvas();
     },
 
-    /** Grieta hacia la arena del legendario. variante = fotograma 0..3. */
+    /** Rift to the legendary's arena. variant = frame 0..3. */
     rift(B, variant) {
       const P = Pix(30, 46);
       const glow = pack('#7b3cff'), mid = pack('#b48aff'), core = pack('#140a26'), white = pack('#f2e6ff');
@@ -601,7 +601,7 @@ G.Tiles = (() => {
           else if (ax <= 1.15 || H(px, y, 93 + variant) < 0.3) P.set(px, y, glow);
         }
       }
-      // Chispas en el centro.
+      // Sparks in the center.
       for (let i = 0; i < 6; i++) P.set(13 + Math.floor(H(i, variant, 94) * 5), 8 + Math.floor(H(i, variant, 95) * 30), white);
       return P.canvas();
     },
@@ -627,6 +627,6 @@ G.Tiles = (() => {
   function clearProps() { propCache.clear(); }
 
   return { T, BIOMES, NORMAL, ARENA, ARENA_THEMES, ARENA_TYPES, paintChunk, propSprite, clearProps,
-           /** Índice de bioma de la arena de un tipo. */
+           /** Biome index of a type's arena. */
            arenaBiome: type => ARENA + Math.max(0, ARENA_TYPES.indexOf(type)) };
 })();

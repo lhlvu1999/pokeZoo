@@ -1,0 +1,1130 @@
+/* ============ park.js — Pokemon Park: parks, residents, tick, save ============
+ * The park game lives in ONE namespaced section of the PokéSurvivor save: G.DB.save.park.
+ * It is plain JSON, so the existing local/cloud save layer carries it unchanged
+ * (G.DB.commit(), merge across devices, sanitize on load). Shape (version 10):
+ *
+ *   { v, rev, started, tickAt, coins, rp, rep, berries, balls, nextId, nextParkId, sel,
+ *     balls: { poke, great, ultra, master },   // Poké Ball tiers (balls.js); before version 5 it was one number
+ *     ko: { dex: n },             // knock outs per species: they pay less each time (catch-config.js KO)
+ *     items: { itemId: n },       // evolution items (ids of G.ITEMS_NEEDED)
+ *     ach: { achievementId: 1 },  // achievements of the whole park (the rest belong to a resident)
+ *     evos: { dex: 1 },           // species already evolved into once (the first-time reward is paid once)
+ *     parks: [ { id, biome, name, unlocked, seed, size, habitats, buildings, upkeep:{short},
+ *                size: 0..7,         // expansion steps bought (size-config.js): the map, space, slots and upkeep grow with it
+ *                decor: [ { id, kind, x, y, rot, variant, placedAt } ],  // objects placed in the edit mode (decor.js)
+ *                removedBase: [ 'b<hash>' ], dseq } ],    // seeded props taken away (stable ids), next object id
+ *     residents: [ { id, park, dex, nick, lvl, xp, friend, stamina, happy, pers, role, skill, job, from, at,
+ *                    gender, fate,          // 'male'|'female' and 'a'|'b': decided once from the seed, never change
+ *                    ach, cnt, learned,     // achievements it earned, its counters (steps, moves used...), lessons
+ *                    hist } ],              // [ { at, k:'evolve'|'bond'|'lesson', from, to, lvl, park, m } ]
+ *     pending: [ { id, dex, lvl, seed, from, park } ],   // won but not housed yet: never lost
+ *     box: [ resident record + { storedAt } ],  // the Storage (storage.js): frozen Pokémon that live in no park; `park` = where it last lived
+ *     boxBuys: n,                 // Storage expansions bought with coins (Economy.STORAGE)
+ *     supplies: { medicine, bait, tools },   // crafted supplies (bag.js, bag-config.js); the free field kit of a trip is separate
+ *     mats: { herbs, ore, wood },            // materials gathered on expeditions (they are stocked, not sold on the spot)
+ *     team: [residentId x3], expedition: null | { v, seed, park, region, weather, team, run, enc, ... see expedition.js },
+ *     seen: { dex: 1 }, caught: { dex: 1 }, clues: { dex: n }, flags, stats: { ... },
+ *     released: [ { dex, name, at, parkId } ],   // the farewell log of conservation releases (newest last, at most 50)
+ *     conserve: { day, rp, species: { dex: n } }, // release research paid today (local date) and releases per species
+ *     dex: { dex: { seen, own, where, caught, evolved, bond, ms } } }  // the Pokédex records of every seen species (dex.js)
+ *
+ * Shared by every park: coins, rp, rep, berries, balls, team, expedition and statistics. Each
+ * park owns its biome, habitats, buildings, upkeep state and map seed; each resident belongs to
+ * exactly one park (`park`) and can be moved. Version 1 (a single Meadow park) is wrapped into
+ * parks[0] by sanitize(), losing nothing. Version 2 -> 3 adds the evolution fields (level progress, traits,
+ * items, achievements); version 3 -> 4 replaces the five-node expedition record by the real-time one (expedition.js turns an
+ * old one in progress into a safe return); version 4 -> 5 turns the single `balls` number into the per-tier
+ * inventory (the old count becomes Poké Balls) and adds the knock out counters; version 5 -> 6 adds the released log, the
+ * conservation counters and stats.released (releasing a resident, section 4.3); version 6 -> 7 adds the Pokédex records `dex`
+ * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
+ *
+ * Rules are pure functions of this object. Randomness is seeded (rand below) and the
+ * seed is stored with whatever it decides, so reloading the page can never re-roll an outcome.
+ * The save is client-authoritative and only sanitized on load: fine for a single-player
+ * game with no shared economy (design doc, section 12.2).
+ */
+G.Park = G.Park || {};
+Object.assign(
+  G.Park,
+  (() => {
+    const S = () => G.Park.Species;
+    const E = () => G.Park.Economy;
+    const H = () => G.Park.Habitats;
+    const Bi = () => G.Park.Biomes;
+    const SZ = () => G.Park.SizeConfig;
+    const D = () => G.Park.Dex;
+    const VERSION = 11; // 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js)
+    const EC = () => G.Park.EvoConfig;
+    const MAX_STAMINA = 10,
+      MAX_RESIDENTS = 60,
+      MAX_PENDING = 10,
+      TICK_MS = 30000,
+      MAX_CATCHUP = 6; // park days applied after being away: offline time only pauses the rest
+    const MOVE_STAMINA = 2, // moving a resident costs stamina...
+      MOVE_COINS = 8; // ...or, when it is too tired to walk, coins
+    const OVERFLOW_TOLERANCE = 8; // size units above capacity that sanitize leaves alone (older crowded saves)
+    const NAME_MAX = 20;
+    const LEGACY_SEED = 7; // the map seed of the one Meadow park before there were several
+    const ID_RE = /^p\d{1,3}$/;
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const num = (v, d = 0, max = 1e9) =>
+      Number.isFinite(+v) ? clamp(+v, 0, max) : d;
+
+    /**
+     * Seeded random number in [0,1): the same (seed, stream, index) always gives the same value.
+     * `stream` names what is being decided (a node, a battle turn...), `index` the n-th roll in it.
+     */
+    const rand = (seed, stream, index = 0) =>
+      G.U.hash(stream | 0, index | 0, seed | 0);
+    /** The hidden per-individual traits evolution can ask for, fixed forever by (seed, id). */
+    const traitsOf = (seed, id) => ({
+      gender: rand(seed, 510, id) < 0.5 ? "male" : "female",
+      fate: rand(seed, 511, id) < 0.5 ? "a" : "b", // Wurmple's hidden roll
+    });
+    const randInt = (seed, stream, index, n) =>
+      Math.floor(rand(seed, stream, index) * n);
+    const newSeed = () => Math.floor(Math.random() * 2147483646) + 1;
+
+    // ---------------- parks ----------------
+
+    /** A player-editable name: letters, digits, spaces and a few marks only; falls back to `fallback`. */
+    function cleanName(v, fallback) {
+      const s =
+        typeof v === "string"
+          ? v
+              .normalize("NFKC")
+              .replace(/<[^>]*>/g, "") // a pasted tag is dropped whole, not left as stray letters
+              .replace(/[^\p{L}\p{N} '\-.]/gu, "")
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, NAME_MAX)
+          : "";
+      return s || fallback;
+    }
+    const defaultName = (biomeId) => `${Bi().get(biomeId).name} Park`;
+
+    /** A new park in a biome. `id` is assigned by the caller (unique inside the save). */
+    function makePark(biomeId, o = {}) {
+      return {
+        id: o.id,
+        biome: biomeId,
+        name: cleanName(o.name, defaultName(biomeId)),
+        unlocked: o.unlocked || Date.now(),
+        seed: o.seed || newSeed(),
+        size: 0, // expansion steps bought (size-config.js)
+        habitats: { [biomeId]: H().initState() },
+        buildings: [],
+        upkeep: { short: 0 },
+        decor: [], // edit mode (decor.js): objects the player placed...
+        removedBase: [], // ...seeded props the player took away...
+        dseq: 1, // ...and the next object id
+      };
+    }
+    const parkOf = (p, id) => p.parks.find((x) => x.id === id) || null;
+    /** The park the player is looking at (falls back to the first one). */
+    const currentPark = (p) => parkOf(p, p.sel) || p.parks[0];
+    const residentsIn = (p, id) => p.residents.filter((r) => r.park === id);
+    const nextParkId = (p) => {
+      const id = "p" + p.nextParkId++;
+      return id;
+    };
+
+    // ---------------- creation ----------------
+
+    /** Builds a resident record. `seed` makes level/personality reproducible. `opts.park` is its park id. */
+    function makeResident(p, dex, opts = {}) {
+      const sp = S().get(dex),
+        seed = opts.seed || 1;
+      const id = p.nextId++;
+      return {
+        id,
+        park: opts.park || p.parks[0].id,
+        dex,
+        nick: "",
+        lvl: opts.lvl || 3 + randInt(seed, 500, dex, 4),
+        xp: 0,
+        friend: opts.friend != null ? opts.friend : 20,
+        stamina: MAX_STAMINA,
+        happy: 60,
+        pers:
+          opts.pers ||
+          S().PERSONALITIES[randInt(seed, 501, dex, S().PERSONALITIES.length)],
+        role: sp.roles[0],
+        skill: sp.skill,
+        job: null,
+        from: opts.from || "start",
+        at: Date.now(),
+        ...traitsOf(seed, id),
+        ach: {},
+        cnt: {},
+        learned: [],
+        hist: [],
+      };
+    }
+
+    /** A brand new game around the chosen starter (design doc 10.2: a damaged Meadow and a partner). */
+    function create(starterDex, pers) {
+      const p = Object.assign(
+        {
+          v: VERSION,
+          rev: 0,
+          started: true,
+          tickAt: Date.now(),
+          nextId: 1,
+          nextParkId: 2,
+          sel: "p1",
+          parks: [makePark("meadow", { id: "p1", seed: LEGACY_SEED })],
+          items: {},
+          ach: {},
+          evos: {},
+          residents: [],
+          pending: [],
+          box: [],
+          boxBuys: 0,
+          supplies: G.Park.Bag.cleanSupplies(null),
+          mats: G.Park.Bag.cleanMats(null),
+          team: [],
+          expedition: null,
+          ko: {},
+          seen: {},
+          caught: {},
+          clues: {},
+          flags: {},
+          released: [],
+          conserve: { day: "", rp: 0, species: {} },
+          dex: {},
+          stats: {
+            expeditions: 0,
+            catches: 0,
+            battles: 0,
+            evolutions: 0,
+            released: 0,
+          },
+        },
+        E().START,
+      );
+      p.balls = G.Park.Balls.fresh(E().START.balls);
+      const starter = makeResident(p, starterDex, {
+        from: "starter",
+        lvl: 5,
+        friend: 40,
+        pers,
+      });
+      p.residents.push(starter);
+      // The meadow already shelters a few species (design doc, Appendix B roster).
+      for (const dex of [19, 183, 25, 50, 52, 16, 66])
+        p.residents.push(makeResident(p, dex, { seed: dex }));
+      const now = Date.now();
+      for (const r of p.residents) D().caught(p, r.dex, now, G.Park.DexConfig.WHERE_PARK);
+      D().credit(p); // the first roster is no Pokédex achievement: its steps start as done, with no payout
+      H().setDuty(p, starter.id, true);
+      return p;
+    }
+
+    // ---------------- save / load ----------------
+
+    /**
+     * Version 1 had one Meadow park (`habitats.meadow`, residents with job 'meadow'). Wraps it into
+     * parks[0] in place, keeping every resident, job, balance and an expedition in progress.
+     * The revision goes up so the migrated copy wins a merge against an older device's copy.
+     */
+    function migrate(p) {
+      if (Array.isArray(p.parks)) {
+        if (num(p.v, 1) < VERSION) p.rev = num(p.rev) + 1; // 2 -> 3: evolution fields, 3 -> 4: the real-time expedition record, 4 -> 5: ball tiers, 5 -> 6: released log and conservation counters, 10 -> 11: the expedition's `wild` trail (all filled in by sanitize; an older trip simply has none)
+        return;
+      }
+      const m = (p.habitats && p.habitats.meadow) || {};
+      const residents = Array.isArray(p.residents) ? p.residents : [];
+      const first = residents.reduce(
+        (t, r) => Math.min(t, num(r && r.at, t, 4e12)),
+        num(p.tickAt, Date.now(), 4e12),
+      );
+      const pk = makePark("meadow", {
+        id: "p1",
+        seed: LEGACY_SEED,
+        unlocked: first,
+      });
+      pk.habitats.meadow = { clean: m.clean, fence: m.fence };
+      p.parks = [pk];
+      p.sel = "p1";
+      p.nextParkId = 2;
+      p.pending = [];
+      for (const r of residents) if (r && typeof r === "object") r.park = "p1";
+      if (p.expedition && typeof p.expedition === "object")
+        p.expedition.park = "p1";
+      delete p.habitats;
+      p.rev = num(p.rev) + 1;
+    }
+
+    /** Cleans one resident record in place (numbers clamped, role/skill from the species). */
+    function cleanResident(r) {
+      const sp = S().get(r.dex);
+      r.nick = typeof r.nick === "string" ? r.nick.slice(0, 16) : "";
+      r.lvl = Math.floor(clamp(num(r.lvl, 3), 1, 100));
+      r.friend = Math.floor(clamp(num(r.friend, 20), 0, 100));
+      r.stamina =
+        Math.round(clamp(num(r.stamina, MAX_STAMINA), 0, MAX_STAMINA) * 10) /
+        10;
+      r.happy = Math.floor(clamp(num(r.happy, 60), 0, 100));
+      if (!S().PERSONALITIES.includes(r.pers)) r.pers = "Calm";
+      // Role and skill always come from the species definition (data-driven), not from the save.
+      r.role = sp.roles.includes(r.role) ? r.role : sp.roles[0];
+      r.skill = sp.skill;
+      r.from = ["starter", "start", "expedition"].includes(r.from)
+        ? r.from
+        : "start";
+      r.at = num(r.at, Date.now(), 4e12);
+      cleanEvolution(r);
+    }
+
+    /** A plain { key: value } map with only the keys `ok` accepts, values from `val`. */
+    function cleanMap(src, ok, val) {
+      const out = {};
+      if (src && typeof src === "object" && !Array.isArray(src))
+        for (const k of Object.keys(src).slice(0, 200))
+          if (ok(k) && val(src[k]) != null) out[k] = val(src[k]);
+      return out;
+    }
+    const isAch = (k) => !!(G.ACHIEVEMENT_DEFS && G.ACHIEVEMENT_DEFS[k]);
+    const cleanAch = (src) => cleanMap(src, isAch, () => 1);
+    const cleanItems = (src) =>
+      cleanMap(
+        src,
+        (k) => !!(G.ITEMS_NEEDED && G.ITEMS_NEEDED[k]),
+        (v) => (num(v) >= 1 ? Math.min(99, Math.floor(num(v))) : null),
+      );
+
+    /** The evolution fields of one resident: progress, traits (missing ones are derived from its id), counters, history. */
+    function cleanEvolution(r) {
+      const ec = EC();
+      r.xp =
+        r.lvl >= ec.MAX_LEVEL
+          ? 0
+          : Math.min(Math.floor(num(r.xp, 0, 1e6)), ec.xpToNext(r.lvl) - 1);
+      const t = traitsOf(1, r.id); // saves from before evolution: stable, since it only depends on the id
+      if (!["male", "female"].includes(r.gender)) r.gender = t.gender;
+      if (!["a", "b"].includes(r.fate)) r.fate = t.fate;
+      r.ach = cleanAch(r.ach);
+      r.cnt = cleanMap(
+        r.cnt,
+        (k) => /^[a-z_]{1,12}(:[a-z_]{1,24})?$/.test(k),
+        (v) => (num(v) > 0 ? Math.floor(num(v, 0, 1e6)) : null),
+      );
+      r.learned = (Array.isArray(r.learned) ? r.learned : [])
+        .filter((m, i, a) => ec.LESSONS[m] && a.indexOf(m) === i)
+        .slice(0, ec.LESSON_LIMIT);
+      r.hist = (Array.isArray(r.hist) ? r.hist : [])
+        .filter(
+          (h) =>
+            h &&
+            typeof h === "object" &&
+            ["evolve", "bond", "lesson", "rescue"].includes(h.k),
+        )
+        .slice(-24)
+        .map((h) => {
+          const e = {
+            at: num(h.at, 0, 4e12),
+            k: h.k,
+            from: S().has(+h.from) ? +h.from : 0,
+            to: S().has(+h.to) ? +h.to : 0,
+            lvl: Math.floor(clamp(num(h.lvl, 1), 1, 100)),
+          };
+          if (ID_RE.test(h.park)) e.park = h.park;
+          if (ec.LESSONS[h.m]) e.m = h.m;
+          return e;
+        });
+    }
+
+    /** The released log and the conservation counters (version 6): species known, names cleaned, caps applied. */
+    function cleanRelease(p) {
+      const log = Array.isArray(p.released) ? p.released : [];
+      p.released = log
+        .filter((e) => e && typeof e === "object" && S().has(+e.dex))
+        .slice(-E().RELEASE.logMax)
+        .map((e) => ({
+          dex: +e.dex,
+          name:
+            e.name === S().name(+e.dex)
+              ? e.name
+              : cleanName(e.name, S().name(+e.dex)), // a species name (Nidoran♀...) is kept as is
+          at: num(e.at, 0, 4e12),
+          parkId: ID_RE.test(e.parkId) ? e.parkId : "",
+        }));
+      const c = p.conserve && typeof p.conserve === "object" ? p.conserve : {};
+      p.conserve = {
+        day: /^\d{4}-\d{2}-\d{2}$/.test(c.day) ? c.day : "",
+        rp: num(c.rp, 0, 1e4),
+        species: cleanMap(
+          c.species,
+          (k) => S().has(+k),
+          (v) => (num(v) >= 1 ? Math.min(999, Math.floor(num(v))) : null),
+        ),
+      };
+    }
+
+    /** Cleans the parks list in place: known open biomes, one park per biome, unique ids, a maximum. */
+    function cleanParks(p) {
+      const src = Array.isArray(p.parks)
+        ? p.parks.filter((x) => x && typeof x === "object")
+        : [];
+      const ids = new Set(),
+        biomes = new Set(),
+        out = [];
+      let maxN = 1;
+      for (const raw of src) {
+        if (out.length >= E().MAX_PARKS) break;
+        // Unknown, closed or repeated biome: take the first open biome that is still free.
+        let biome =
+          Bi().isOpen(raw.biome) && !biomes.has(raw.biome) ? raw.biome : null;
+        if (!biome) {
+          const free = Bi()
+            .open()
+            .find((b) => !biomes.has(b.id));
+          if (!free) continue;
+          biome = free.id;
+        }
+        let id = ID_RE.test(raw.id) && !ids.has(raw.id) ? raw.id : null;
+        if (!id) {
+          let n = 1;
+          while (ids.has("p" + n)) n++;
+          id = "p" + n;
+        }
+        ids.add(id);
+        biomes.add(biome);
+        maxN = Math.max(maxN, +id.slice(1));
+        out.push(cleanPark(raw, id, biome, p));
+      }
+      if (!out.length) {
+        out.push(makePark("meadow", { id: "p1", seed: LEGACY_SEED }));
+        maxN = Math.max(maxN, 1);
+      }
+      p.parks = out;
+      p.nextParkId = Math.max(Math.floor(num(p.nextParkId, 2, 1e4)), maxN + 1);
+    }
+
+    /** One park, repaired: land is never over-used, habitats and buildings must exist in the data. */
+    function cleanPark(raw, id, biome, p) {
+      const bio = Bi().get(biome);
+      const h =
+        (raw.habitats && typeof raw.habitats === "object" ? raw.habitats : {})[
+          biome
+        ] || {};
+      const pk = {
+        id,
+        biome,
+        name: cleanName(raw.name, defaultName(biome)),
+        unlocked: num(raw.unlocked, Date.now(), 4e12),
+        seed: Math.floor(num(raw.seed, 0, 2147483646)) || newSeed(),
+        size: SZ().at(biome, raw.size).step, // a missing, unknown or over-maximum step is cleaned (a version 9 park is step 0)
+        habitats: {
+          [biome]: {
+            clean: clamp(num(h.clean, 35), 0, 100),
+            fence: h.fence ? 1 : 0,
+          },
+        },
+        buildings: [],
+        upkeep: {
+          short: Math.floor(num(raw.upkeep && raw.upkeep.short, 0, 10)),
+        },
+        decor: [],
+        removedBase: [],
+        dseq: 1,
+      };
+      // The edit mode's objects: validated against the map and the rank's decoration capacity (decor.js).
+      if (G.Park.Decor)
+        Object.assign(pk, G.Park.Decor.clean(raw, pk, E().rank(p.rep)));
+      // Land slots: the main habitat takes one; zones and buildings share the rest (a bigger park has more).
+      let free = bio.land + SZ().at(biome, pk.size).land - 1;
+      const srcH =
+        raw.habitats && typeof raw.habitats === "object" ? raw.habitats : {};
+      for (const z of bio.zones)
+        if (srcH[z] && free > 0 && Bi().isOpen(z))
+          ((pk.habitats[z] = { zone: 1 }), free--);
+      const srcB = Array.isArray(raw.buildings) ? raw.buildings : [];
+      for (const b of srcB)
+        if (H().BUILDINGS[b] && !pk.buildings.includes(b) && free > 0)
+          (pk.buildings.push(b), free--);
+      return pk;
+    }
+
+    /** Moves a resident into the waiting list (a Pokémon is never deleted by a repair). → true if it fit. */
+    function shelve(p, r) {
+      if (p.pending.length >= MAX_PENDING) return false;
+      p.pending.push({
+        id: r.id,
+        dex: r.dex,
+        lvl: r.lvl,
+        seed: r.id,
+        from: r.from,
+        park: r.park,
+      });
+      p.residents.splice(p.residents.indexOf(r), 1);
+      return true;
+    }
+
+    /**
+     * A tampered park can hold far more than its land fits. The newest arrivals beyond the
+     * tolerance go to another park with room, else to the waiting list: nobody is deleted.
+     */
+    function relocateOverflow(p) {
+      for (const pk of p.parks) {
+        for (let guard = 0; guard < MAX_RESIDENTS; guard++) {
+          const hl = H().health(p, pk);
+          if (hl.capacity.used <= hl.capacity.max + OVERFLOW_TOLERANCE) break;
+          const mine = residentsIn(p, pk.id).sort(
+            (a, b) => b.at - a.at || b.id - a.id,
+          );
+          const r = mine[0];
+          const dest = p.parks.find(
+            (o) =>
+              o !== pk &&
+              canHouse(p, r.dex, o.id, { ignoreId: r.id, skipGuests: true }).ok,
+          );
+          r.job = null;
+          if (dest) r.park = dest.id;
+          else if (!shelve(p, r)) break;
+        }
+      }
+    }
+
+    /**
+     * Cleans a park read from storage, IN PLACE (hand-edited or older saves): numbers are
+     * clamped, unknown species dropped, references repaired, version 1 migrated to parks.
+     * Called by G.DB on load and merge.
+     */
+    function sanitize(p) {
+      if (!p || typeof p !== "object") return null;
+      const fromV = num(p.v, 1); // before migrate(): a save from before the Pokédex is credited, not paid (dex.js)
+      migrate(p);
+      p.v = VERSION;
+      p.rev = num(p.rev);
+      p.started = !!p.started;
+      p.tickAt = num(p.tickAt, Date.now(), 4e12);
+      for (const k of ["coins", "rp", "rep", "berries"])
+        p[k] = clamp(num(p[k], E().START[k], E().MAX), 0, E().MAX);
+      // Poké Ball tiers: an older save's number becomes Poké Balls; every count is capped per tier.
+      p.balls = G.Park.Balls.clean(p.balls, E().START.balls);
+      const KO = G.Park.CatchConfig.KO;
+      p.ko = cleanMap(
+        p.ko,
+        (k) => S().has(+k),
+        (v) => (num(v) >= 1 ? Math.min(KO.cap, Math.floor(num(v))) : null),
+      );
+      p.items = cleanItems(p.items);
+      // The Bag's stock (version 9): whole numbers, each under its cap; an older save has none.
+      p.supplies = G.Park.Bag.cleanSupplies(p.supplies);
+      p.mats = G.Park.Bag.cleanMats(p.mats);
+      p.ach = cleanAch(p.ach);
+      cleanParks(p);
+      p.residents = (Array.isArray(p.residents) ? p.residents : [])
+        .filter((r) => r && S().has(+r.dex))
+        .slice(0, MAX_RESIDENTS);
+      const seen = new Set();
+      const parkIds = new Set(p.parks.map((x) => x.id));
+      for (const r of p.residents) {
+        r.dex = +r.dex;
+        r.id = Math.floor(num(r.id, 0, 1e6));
+        while (!r.id || seen.has(r.id))
+          r.id = Math.floor(Math.random() * 1e6) + 1;
+        seen.add(r.id);
+        cleanResident(r);
+        r.park = parkIds.has(r.park) ? r.park : p.parks[0].id;
+        // A job is only valid in the park the resident lives in (its main habitat id).
+        r.job = r.job && r.job === parkOf(p, r.park).biome ? r.job : null;
+      }
+      // Never more on duty than the habitat has slots.
+      for (const pk of p.parks) {
+        let duty = 0;
+        for (const r of residentsIn(p, pk.id))
+          if (r.job && ++duty > H().defOf(pk).dutySlots) r.job = null;
+      }
+      // Pokémon waiting for a home.
+      const waiting = (Array.isArray(p.pending) ? p.pending : [])
+        .filter((w) => w && S().has(+w.dex))
+        .slice(0, MAX_PENDING);
+      p.pending = waiting.map((w) => {
+        let id = Math.floor(num(w.id, 0, 1e6));
+        while (!id || seen.has(id)) id = Math.floor(Math.random() * 1e6) + 1;
+        seen.add(id);
+        return {
+          id,
+          dex: +w.dex,
+          lvl: Math.floor(clamp(num(w.lvl, 3), 1, 100)),
+          seed: Math.floor(num(w.seed, 1, 2147483646)) || 1,
+          from: ["starter", "start", "expedition"].includes(w.from)
+            ? w.from
+            : "expedition",
+          park: parkIds.has(w.park) ? w.park : p.parks[0].id,
+        };
+      });
+      // The Storage (version 9): ids stay unique across residents, waiting newcomers and the box.
+      G.Park.Storage.clean(p, seen, parkIds);
+      p.nextId = Math.max(
+        num(p.nextId, 1),
+        ...p.residents.map((r) => r.id + 1),
+        ...p.pending.map((w) => w.id + 1),
+        ...p.box.map((r) => r.id + 1),
+        1,
+      );
+      relocateOverflow(p);
+      p.sel = parkOf(p, p.sel) ? p.sel : p.parks[0].id;
+      const ids = new Set(p.residents.map((r) => r.id));
+      p.team = (Array.isArray(p.team) ? p.team : [])
+        .map(Number)
+        .filter((id, i, a) => ids.has(id) && a.indexOf(id) === i)
+        .slice(0, 3);
+      p.evos = cleanMap(
+        p.evos,
+        (k) => S().has(+k),
+        () => 1,
+      );
+      for (const k of ["seen", "caught", "clues", "flags"]) {
+        const src = p[k] && typeof p[k] === "object" ? p[k] : {};
+        p[k] = {};
+        for (const d of Object.keys(src))
+          if (k === "flags" ? /^[a-z_]{1,24}$/.test(d) : S().has(+d))
+            p[k][d] = k === "clues" ? Math.min(3, num(src[d])) : 1;
+      }
+      p.stats = {
+        expeditions: num(p.stats && p.stats.expeditions),
+        catches: num(p.stats && p.stats.catches),
+        battles: num(p.stats && p.stats.battles),
+        evolutions: num(p.stats && p.stats.evolutions),
+        released: num(p.stats && p.stats.released),
+      };
+      cleanRelease(p);
+      D().clean(p, fromV < 7);
+      p.expedition = G.Park.Expedition
+        ? G.Park.Expedition.sanitize(p.expedition, p)
+        : null;
+      return p;
+    }
+
+    /** The park of the signed-in account, sanitized and caught up with elapsed time; null if not started. */
+    function load() {
+      const save = G.DB.save;
+      lastReturn = null;
+      if (!save || !save.park || !save.park.started) return null;
+      const p = sanitize(save.park);
+      if (!p) return null;
+      save.park = p;
+      lastReturn = catchUp(p);
+      return p;
+    }
+
+    /**
+     * Catch-up for time away: a few park days at most, and nothing harsh happens offline (unpayable
+     * upkeep just pauses a park). → the summary the UI shows as a welcome back, or null if hardly any time passed.
+     */
+    function catchUp(p, now = Date.now()) {
+      const away = Math.max(0, now - p.tickAt);
+      const due = Math.floor(away / TICK_MS);
+      if (due <= 0) return null;
+      const applied = Math.min(MAX_CATCHUP, due);
+      const before = { coins: p.coins, berries: p.berries, rep: p.rep };
+      const sum = tick(p, applied, { offline: true });
+      p.tickAt = now;
+      return {
+        away,
+        days: due,
+        applied,
+        paused: due - applied, // days that were NOT simulated (the cap): nothing is lost, nothing is punished
+        coins: Math.round((p.coins - before.coins) * 100) / 100,
+        berries: Math.round((p.berries - before.berries) * 100) / 100,
+        rep: Math.round((p.rep - before.rep) * 100) / 100,
+        upkeepCoins: sum.upkeepCoins,
+        upkeepBerries: sum.upkeepBerries,
+        pausedParks: sum.pausedParks,
+      };
+    }
+    let lastReturn = null;
+
+    /** Stores a brand new game in the save. */
+    function start(p) {
+      G.DB.save.park = p;
+      commit(p);
+      return p;
+    }
+
+    /** Persists locally (and marks the cloud copy pending, as everything else in G.DB). */
+    function commit(p) {
+      p.rev++;
+      D().collect(p); // Pokédex milestones met by what just happened are paid, once (dex.js)
+      G.DB.commit();
+    }
+
+    // ---------------- time ----------------
+
+    /**
+     * `n` park "days" (30 s each): for every park habitat upkeep, income, stamina and happiness.
+     * `o.offline` is the catch-up after being away (see Habitats.advance). The caller advances
+     * `tickAt` (load() after catching up, the UI loop while playing).
+     * → { coins, berries, upkeepCoins, upkeepBerries, pausedParks }
+     */
+    function tick(p, n = 1, o = {}) {
+      const sum = {
+        coins: 0,
+        berries: 0,
+        upkeepCoins: 0,
+        upkeepBerries: 0,
+        pausedParks: 0,
+      };
+      const paused = new Set();
+      const away = new Set(
+        G.Park.Expedition ? G.Park.Expedition.awayIds(p) : [],
+      );
+      for (let i = 0; i < n; i++) {
+        for (const pk of p.parks) {
+          const h = H().health(p, pk);
+          const r = H().advance(p, pk, { h, offline: o.offline });
+          sum.coins += r.coins;
+          sum.berries += r.berries;
+          sum.upkeepCoins += r.upkeep.coins;
+          sum.upkeepBerries += r.upkeep.berries;
+          if (r.paused) paused.add(pk.id);
+          for (const res of residentsIn(p, pk.id)) {
+            // Residents on duty rest at half speed (overwork slows recovery, it never hurts).
+            const regen =
+              (res.job ? 0.5 : 1) + h.fx.rest + (h.overall >= 75 ? 0.5 : 0);
+            // A team on the trail does not rest at home: its stamina is whatever the walk leaves it with.
+            if (!away.has(res.id))
+              res.stamina = Math.min(MAX_STAMINA, res.stamina + regen);
+            res.happy = Math.round(
+              res.happy + clamp(h.overall - res.happy, -6, 6),
+            );
+            if (h.overall >= 55) res.friend = Math.min(100, res.friend + 0.1);
+            if (res.job) gainXp(res, EC().XP.duty); // park work is slow, steady training
+          }
+        }
+      }
+      sum.pausedParks = paused.size;
+      for (const res of p.residents)
+        res.stamina = Math.round(res.stamina * 10) / 10;
+      return sum;
+    }
+
+    // ---------------- actions ----------------
+
+    const find = (p, id) => p.residents.find((r) => r.id === id) || null;
+
+    /** Adds experience; carries over into the next level(s). → levels gained. */
+    function gainXp(r, n) {
+      const ec = EC();
+      let up = 0;
+      if (r.lvl >= ec.MAX_LEVEL) return 0;
+      r.xp += Math.max(0, Math.floor(n));
+      while (r.lvl < ec.MAX_LEVEL && r.xp >= ec.xpToNext(r.lvl)) {
+        r.xp -= ec.xpToNext(r.lvl);
+        r.lvl++;
+        up++;
+      }
+      if (r.lvl >= ec.MAX_LEVEL) r.xp = 0;
+      return up;
+    }
+
+    /** Welcomes a new resident: record, discovery, reputation, and an automatic park job if a slot is free. */
+    function addResident(p, dex, opts) {
+      const r = makeResident(p, dex, opts);
+      p.residents.push(r);
+      D().own(p, dex);
+      E().add(p, "rep", E().REP.resident);
+      H().setDuty(p, r.id, true); // quietly fails when all duty slots are taken
+      return r;
+    }
+
+    /** Puts the team's first three picks in order (ids must be residents that are not already away). */
+    function setTeam(p, ids) {
+      p.team = ids.filter((id) => find(p, id)).slice(0, 3);
+    }
+
+    /** Resident names for messages. */
+    const nameOf = (r) => r.nick || S().name(r.dex);
+
+    /**
+     * May this species live in that park? Capacity (size units) and the species rule (guests that
+     * are out of place) are checked; a mismatch is allowed up to the guest limit, with a warning.
+     * `o.ignoreId` is a resident that is about to leave (a move), `o.skipGuests` skips the rule
+     * (repairs). → { ok, why?, fit, warn? }
+     */
+    function canHouse(p, dex, parkId, o = {}) {
+      const pk = parkOf(p, parkId);
+      if (!pk) return { ok: false, why: "That park does not exist." };
+      const used = H()
+        .residentsOf(p, pk)
+        .filter((r) => r.id !== o.ignoreId)
+        .reduce((t, r) => t + H().sizeOf(r), 0);
+      const size = S().get(dex).size;
+      const max = H().health(p, pk).capacity.max;
+      if (used + size > max)
+        return {
+          ok: false,
+          why: `${pk.name} is full (${used}/${max} space used, ${S().name(dex)} needs ${size}). Free some space first.`,
+        };
+      const fit = H().fitOf(pk, dex);
+      if (fit.level === "away" && !o.skipGuests) {
+        const g = H().guests(p, pk, o.ignoreId || 0);
+        if (g.n >= g.max) {
+          return {
+            ok: false,
+            fit,
+            why: `${pk.name} already hosts ${g.n} guest${g.n === 1 ? "" : "s"} that do not belong in the ${H().biomeOf(pk).name} (limit ${g.max}). ${fit.text}`,
+          };
+        }
+      }
+      return { ok: true, fit, warn: fit.level === "away" ? fit.text : "" };
+    }
+
+    /**
+     * What a trip between parks (or out of Storage into a park) costs a Pokémon: 2 stamina, or 8 coins when it is too
+     * tired to walk. → { ok, cost: { stamina } | { coins } } or { ok: false, why }
+     */
+    function travelCost(p, r) {
+      if (r.stamina >= MOVE_STAMINA) return { ok: true, cost: { stamina: MOVE_STAMINA } };
+      if (E().can(p, MOVE_COINS)) return { ok: true, cost: { coins: MOVE_COINS } };
+      return {
+        ok: false,
+        why: `${nameOf(r)} is too tired to travel (needs ${MOVE_STAMINA} stamina, or ${MOVE_COINS} coins to be carried).`,
+      };
+    }
+
+    /**
+     * Can this resident move to another park, and what will it cost? The cost is stamina; a Pokémon
+     * that is too tired to walk can be carried for coins instead. → { ok, why?, cost:{stamina|coins}, fit, warn }
+     */
+    function canMove(p, resId, toId) {
+      const r = find(p, resId);
+      if (!r) return { ok: false, why: "Unknown Pokémon." };
+      const to = parkOf(p, toId),
+        from = parkOf(p, r.park);
+      if (!to) return { ok: false, why: "That park does not exist." };
+      if (p.expedition && p.expedition.team.includes(r.id))
+        return { ok: false, why: `${nameOf(r)} is out on an expedition.` };
+      if (to.id === r.park)
+        return { ok: false, why: `${nameOf(r)} already lives in ${to.name}.` };
+      const room = canHouse(p, r.dex, toId, { ignoreId: r.id });
+      if (!room.ok) return room;
+      const t = travelCost(p, r);
+      if (!t.ok) return t;
+      return { ok: true, cost: t.cost, fit: room.fit, warn: room.warn, from, to };
+    }
+
+    /** Moves a resident to another park. It stops working, leaves the team and arrives at the gate. → { ok, why?, cost } */
+    function moveResident(p, resId, toId) {
+      const c = canMove(p, resId, toId);
+      if (!c.ok) return c;
+      const r = find(p, resId);
+      if (c.cost.stamina)
+        r.stamina = Math.max(
+          0,
+          Math.round((r.stamina - c.cost.stamina) * 10) / 10,
+        );
+      else E().add(p, "coins", -c.cost.coins);
+      r.park = toId;
+      r.job = null;
+      p.team = p.team.filter((id) => id !== r.id); // expeditions leave from one park: the team is rebuilt there
+      return { ok: true, cost: c.cost, warn: c.warn };
+    }
+
+    /** The next park's requirements and why it may be locked: see Economy.nextPark. */
+    function canUnlock(p, biomeId) {
+      const need = E().nextPark(p);
+      if (need.max) return { ok: false, why: need.reasons[0] };
+      const b = Bi().get(biomeId);
+      if (!b) return { ok: false, why: "Unknown biome." };
+      if (!b.enabled)
+        return { ok: false, why: `The ${b.name} is not open yet.` };
+      if (p.parks.some((x) => x.biome === biomeId))
+        return { ok: false, why: `You already run a ${b.name} park.` };
+      if (!need.ok) return { ok: false, why: need.reasons.join(" ") };
+      return { ok: true, cost: need.cost };
+    }
+
+    /** Opens a new park in a biome: pays the fee. `o.seed` / `o.name` are for tests and renaming. → { ok, why?, park } */
+    function unlockPark(p, biomeId, o = {}) {
+      const c = canUnlock(p, biomeId);
+      if (!c.ok) return c;
+      E().add(p, "coins", -c.cost);
+      const pk = makePark(biomeId, {
+        id: nextParkId(p),
+        seed: o.seed,
+        name: o.name,
+      });
+      p.parks.push(pk);
+      p.flags.second_park = 1;
+      return { ok: true, park: pk, cost: c.cost };
+    }
+
+    /** Renames a park; the name is sanitized (an empty result falls back to the default). */
+    function renamePark(p, id, name) {
+      const pk = parkOf(p, id);
+      if (!pk) return { ok: false, why: "That park does not exist." };
+      pk.name = cleanName(name, defaultName(pk.biome));
+      return { ok: true, name: pk.name };
+    }
+
+    /** A newcomer waiting for a home becomes a resident of the chosen park. → { ok, why?, resident } */
+    function placePending(p, pendingId, parkId) {
+      const w = p.pending.find((x) => x.id === pendingId);
+      if (!w) return { ok: false, why: "Nobody is waiting." };
+      if (p.residents.length >= MAX_RESIDENTS)
+        return { ok: false, why: "The parks are at the resident limit." };
+      const c = canHouse(p, w.dex, parkId);
+      if (!c.ok) return c;
+      p.pending.splice(p.pending.indexOf(w), 1);
+      const r = addResident(p, w.dex, {
+        seed: w.seed,
+        lvl: w.lvl,
+        from: w.from,
+        friend: 30,
+        park: parkId,
+      });
+      return { ok: true, resident: r, warn: c.warn };
+    }
+
+    // ---------------- conservation release ----------------
+
+    /** The local calendar day of a moment: the key of the daily research cap. */
+    const dayKey = (now) => {
+      const d = new Date(now);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+
+    /**
+     * What releasing `who` ({ dex, lvl, friend }) pays now, with the numbers behind it (table: Economy.RELEASE).
+     * Pure: nothing is changed. → { rp, raw, base, levelBonus, friendBonus, first, prior, mul, scaled, left, capped }
+     *   raw = base + levelBonus + friendBonus + first; scaled = raw after the repeat row of the species;
+     *   left = what the daily cap still allows today; rp = min(scaled, left).
+     */
+    function releaseReward(p, who, now = Date.now()) {
+      const R = E().RELEASE,
+        d = G.DEX_BY[who.dex] || { rarity: 1 };
+      const base =
+        R.base[clamp(Math.floor(d.rarity || 1), 1, R.base.length) - 1];
+      const levelBonus = Math.min(
+        R.level.max,
+        Math.floor(clamp(+who.lvl || 1, 1, 100) / R.level.per),
+      );
+      const friendBonus = Math.min(
+        R.friend.max,
+        Math.floor(clamp(+who.friend || 0, 0, 100) / R.friend.per),
+      );
+      const prior = p.conserve.species[who.dex] || 0;
+      const first = prior === 0 ? R.first : 0;
+      const raw = base + levelBonus + friendBonus + first;
+      const row = R.repeat[Math.min(prior, R.repeat.length - 1)];
+      const scaled =
+        row.mul === 0 ? 0 : Math.max(row.min, Math.round(raw * row.mul));
+      const spent = p.conserve.day === dayKey(now) ? p.conserve.rp : 0;
+      const left = Math.max(0, R.dailyCap - spent);
+      const rp = Math.min(scaled, left);
+      return {
+        rp,
+        raw,
+        base,
+        levelBonus,
+        friendBonus,
+        first,
+        prior,
+        mul: row.mul,
+        scaled,
+        left,
+        capped: rp < scaled,
+      };
+    }
+
+    /**
+     * Pays a release and writes it down (counters, the farewell log, stats): the one place every path uses
+     * (Storage's Release, and the last resort: a catch with no room in the parks, the waiting list or Storage). `o` = { parkId, name, now }.
+     * → the reward (see releaseReward).
+     */
+    function payRelease(p, who, o = {}) {
+      const now = o.now || Date.now();
+      const rw = releaseReward(p, who, now);
+      E().add(p, "rp", rw.rp);
+      if (p.conserve.day !== dayKey(now))
+        Object.assign(p.conserve, { day: dayKey(now), rp: 0 });
+      p.conserve.rp += rw.rp;
+      p.conserve.species[who.dex] = Math.min(999, rw.prior + 1);
+      p.released.push({
+        dex: who.dex,
+        name: o.name || S().name(who.dex),
+        at: now,
+        parkId: ID_RE.test(o.parkId) ? o.parkId : "",
+      });
+      p.released = p.released.slice(-E().RELEASE.logMax);
+      p.stats.released++;
+      return rw;
+    }
+
+    /**
+     * Release into the wild is possible ONLY from Storage (storage.js): a resident or a newcomer waiting for a home goes
+     * to Storage first (a deliberate step) and is released from there. These three keep their old names and refuse, with
+     * the way to do it, so no path can release a Pokémon around the Storage.
+     */
+    const STORAGE_FIRST =
+      "Pokémon are released from Storage: send it to Storage first, then release it there.";
+    function releasePending(p, pendingId) {
+      return { ok: false, why: STORAGE_FIRST };
+    }
+    function canRelease(p, resId, now) {
+      const r = find(p, resId);
+      return {
+        ok: false,
+        why: STORAGE_FIRST,
+        last: false,
+        reward: r ? releaseReward(p, r, now) : null,
+      };
+    }
+    function releaseResident(p, resId) {
+      return { ok: false, why: STORAGE_FIRST };
+    }
+
+    // ---------------- park size ----------------
+
+    /**
+     * The size of a park and what its next expansion would be (size-config.js). Pure.
+     * → { step, max, atMax, w, h, tiles, space: { base, size, cap }, next: null | { step, w, h, tiles, addTiles, space, land, duty,
+     *     guests, decor, price, rank, rankName, upkeep: { coins, berries } }, upkeep: { coins, berries } (what the steps add a day) }
+     */
+    function sizeInfo(p, parkId) {
+      const pk = parkOf(p, parkId);
+      if (!pk) return null;
+      const now = SZ().at(pk.biome, pk.size),
+        row = SZ().next(pk.biome, now.step),
+        base = Bi().get(pk.biome).habitat.capacity;
+      const after = row && SZ().at(pk.biome, now.step + 1);
+      return {
+        step: now.step,
+        max: now.max,
+        atMax: !row,
+        w: now.w,
+        h: now.h,
+        tiles: now.w * now.h,
+        space: { base, size: now.space, cap: base + SZ().at(pk.biome, now.max).space },
+        upkeep: now.upkeep,
+        next: row && {
+          step: now.step + 1,
+          w: after.w,
+          h: after.h,
+          tiles: after.w * after.h,
+          addTiles: after.w * after.h - now.w * now.h,
+          space: row.space,
+          land: row.land,
+          duty: row.duty,
+          guests: row.guests,
+          decor: row.decor,
+          price: row.price,
+          rank: row.rank,
+          rankName: E().rankName(row.rank),
+          upkeep: { coins: row.coins, berries: row.berries },
+        },
+      };
+    }
+
+    /**
+     * May this park grow one step now? Every reason it may not, in the order the card lists them (an expedition in progress is
+     * fine). → { ok, why (the first reason), reasons, cost, rank, haveRank, haveCoins, atMax, info }
+     */
+    function canExpand(p, parkId) {
+      const info = sizeInfo(p, parkId);
+      if (!info) return { ok: false, why: "That park does not exist.", reasons: ["That park does not exist."], atMax: false, info: null };
+      if (info.atMax) {
+        const why = `${parkOf(p, parkId).name} is at its largest size (${info.max}/${info.max}).`;
+        return { ok: false, why, reasons: [why], atMax: true, info };
+      }
+      const n = info.next,
+        haveRank = E().rank(p.rep) >= n.rank,
+        haveCoins = p.coins >= n.price;
+      const reasons = [];
+      if (!haveRank) reasons.push(`Needs reputation rank ${n.rank} (${n.rankName}); you are ${E().rankOf(p.rep)}.`);
+      if (!haveCoins) reasons.push(`Needs ${n.price} coins; you have ${Math.floor(p.coins)}.`);
+      return { ok: !reasons.length, why: reasons[0] || "", reasons, cost: n.price, rank: n.rank, haveRank, haveCoins, atMax: false, info };
+    }
+
+    /**
+     * Buys the next step: charges the coins and raises the park's size. What depends on it (resident space, land and duty slots,
+     * guests, decoration capacity, upkeep, the map) is read from the step, so nothing else has to be recomputed. A purchase: it
+     * is not undone. → { ok, why?, step, cost, info }
+     */
+    function expand(p, parkId) {
+      const c = canExpand(p, parkId);
+      if (!c.ok) return c;
+      E().add(p, "coins", -c.cost);
+      parkOf(p, parkId).size = c.info.next.step;
+      return { ok: true, step: c.info.next.step, cost: c.cost, info: sizeInfo(p, parkId), bought: c.info.next };
+    }
+
+    /** What the UI shows about one park at a glance (switcher chips). */
+    function summary(p, pk) {
+      const h = H().health(p, pk);
+      return {
+        park: pk,
+        biome: H().biomeOf(pk),
+        used: h.capacity.used,
+        max: h.capacity.max,
+        land: h.land,
+        size: { step: SZ().at(pk.biome, pk.size).step, max: SZ().at(pk.biome, pk.size).max },
+        upkeep: h.upkeep,
+        label: h.label,
+        overall: h.overall,
+      };
+    }
+
+    return {
+      VERSION,
+      MAX_STAMINA,
+      MAX_RESIDENTS,
+      MAX_PENDING,
+      MAX_CATCHUP,
+      MOVE_STAMINA,
+      MOVE_COINS,
+      TICK_MS,
+      NAME_MAX,
+      rand,
+      randInt,
+      newSeed,
+      makeParkRecord: makePark,
+      makeResident,
+      traitsOf,
+      gainXp,
+      create,
+      sanitize,
+      load,
+      catchUp,
+      /** The welcome-back summary of the last load() (null when hardly any time had passed). */
+      returnSummary: () => lastReturn,
+      clearReturn() {
+        lastReturn = null;
+      },
+      start,
+      commit,
+      tick,
+      find,
+      parkOf,
+      currentPark,
+      residentsIn,
+      addResident,
+      setTeam,
+      nameOf,
+      canHouse,
+      canMove,
+      travelCost,
+      cleanResident,
+      moveResident,
+      canUnlock,
+      unlockPark,
+      renamePark,
+      placePending,
+      releasePending,
+      releaseReward,
+      payRelease,
+      canRelease,
+      releaseResident,
+      dayKey,
+      summary,
+      sizeInfo,
+      canExpand,
+      expand,
+    };
+  })(),
+);

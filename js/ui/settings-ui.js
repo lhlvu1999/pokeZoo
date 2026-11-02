@@ -1,7 +1,7 @@
-/* ============ settings-ui.js — pantalla de Ajustes (PC y móvil) ============
- * Se abre por encima de lo que haya (menú o pausa) y al cerrar vuelve ahí.
- * Pestañas: Sonido · Gráficos · Controles · Accesibilidad · Cuenta · Acerca de.
- * Los ajustes son de este dispositivo (G.Settings / G.Audio en el navegador).
+/* ============ settings-ui.js — Settings screen (PC and mobile) ============
+ * Opens on top of whatever is showing (menu or pause) and returns there on close.
+ * Tabs: Sound · Graphics · Controls · Accessibility · Account · About.
+ * Settings are per device (G.Settings / G.Audio in the browser).
  */
 G.SettingsUI = (() => {
   const $ = G.UI.$;
@@ -12,15 +12,15 @@ G.SettingsUI = (() => {
 
   function init() {
     document.querySelectorAll('#set-tabs .gen-tab').forEach(b => { b.onclick = () => { tab = b.dataset.t; render(); }; });
-    // En el móvil no hay apuntado a mano (siempre apunta solo): fuera la pestaña, que sólo tenía eso.
+    // On mobile there's no manual aiming (it always auto-aims): drop the tab, which only had that.
     if (G.Settings.touch) document.querySelector('#set-tabs [data-t="a11y"]').classList.add('hidden');
-    // Al conectar o quitar un mando con Controles abierto, se ve al momento.
+    // Connecting or removing a gamepad while Controls is open is reflected immediately.
     for (const ev of ['gamepadconnected', 'gamepaddisconnected']) addEventListener(ev, () => { if (isOpen() && tab === 'ctl') render(); });
     $('set-close').onclick = close;
     $('btn-settings').innerHTML = G.Icons.html('gear', 20);
     $('btn-settings').onclick = () => open();
     $('btn-pause-settings').onclick = () => open('sound');
-    // Pantalla completa (si el navegador la permite; en iPhone, cómo conseguirla).
+    // Fullscreen (if the browser allows it; on iPhone, how to get it).
     if (canFull() || iosTip()) {
       $('btn-full').classList.remove('hidden');
       $('btn-full').innerHTML = G.Icons.html('full', 20);
@@ -36,33 +36,33 @@ G.SettingsUI = (() => {
   function close() { $('scr-settings').classList.add('hidden'); }
   const isOpen = () => !$('scr-settings').classList.contains('hidden');
 
-  // ---------------- pantalla completa ----------------
+  // ---------------- fullscreen ----------------
   function canFull() { return !!(document.fullscreenEnabled || document.webkitFullscreenEnabled); }
   function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
-  // iPhone: Safari no deja poner una web a pantalla completa (por eso a veces
-  // no salía la opción). Sí se puede abriéndola desde la pantalla de inicio.
+  // iPhone: Safari doesn't let a website go fullscreen (which is why the option
+  // sometimes didn't show up). It does work when opened from the home screen.
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const standalone = () => !!navigator.standalone || (window.matchMedia && matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches);
   function iosTip() { return IOS && !canFull() && !standalone(); }
-  const IOS_TIP = 'En iPhone, Safari no deja poner las webs a pantalla completa. Pulsa Compartir y luego "Añadir a pantalla de inicio": abriendo el juego desde ese icono se juega a pantalla completa.';
+  const IOS_TIP = 'On iPhone, Safari does not let websites go fullscreen. Tap Share and then "Add to Home Screen": opening the game from that icon plays it fullscreen.';
   function toggleFull() {
     if (!canFull()) { if (iosTip()) G.UI.toast(IOS_TIP, 9000); return; }
     if (isFull()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     else {
       const el = document.documentElement;
       const p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
-      // En móvil, además se intenta fijar la pantalla en horizontal.
-      if (p && p.then) p.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* nada */ } }).catch(() => {});
+      // On mobile, also try to lock the screen to landscape.
+      if (p && p.then) p.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* nothing */ } }).catch(() => {});
     }
     setTimeout(() => { if (isOpen()) render(); }, 300);
   }
 
-  // ---------------- piezas ----------------
+  // ---------------- building blocks ----------------
   function section(title, sub) { return `<h3 class="set-h">${esc(title)}</h3>${sub ? `<p class="sub">${sub}</p>` : ''}`; }
   function toggle(key, label, desc) {
     const on = !!G.Settings.get(key);
     return `<div class="set-row"><div class="grow"><b>${esc(label)}</b><small>${esc(desc)}</small></div>
-      <button class="btn small switch ${on ? 'gold' : ''}" data-k="${key}">${on ? 'Sí' : 'No'}</button></div>`;
+      <button class="btn small switch ${on ? 'gold' : ''}" data-k="${key}">${on ? 'Yes' : 'No'}</button></div>`;
   }
   function choice(key, opts) {
     const cur = G.Settings.get(key);
@@ -74,73 +74,73 @@ G.SettingsUI = (() => {
     const box = $('set-body');
     box.scrollTop = 0;
     if (tab === 'sound') {
-      box.innerHTML = section('Sonido') + '<div id="set-sound" class="sound-inline"></div>';
+      box.innerHTML = section('Sound') + '<div id="set-sound" class="sound-inline"></div>';
       G.UI.soundControls($('set-sound'));
     } else if (tab === 'gfx') {
-      const auto = ['baja', 'media', 'alta'][G.Settings.autoLevel];
-      box.innerHTML = section('Idioma', 'El juego se recarga al cambiarlo.')
+      const auto = ['low', 'medium', 'high'][G.Settings.autoLevel];
+      box.innerHTML = section('Language', 'The game reloads when you change it.')
         + `<div class="chips set-chips" translate="no">${G.I18n.choices.map(([v, l]) =>
              `<button class="chip ${G.I18n.lang === v ? 'on' : ''}" data-lang="${v}">${l}</button>`).join('')}</div>`
-        + section('Calidad', 'Cuántos efectos y partículas se dibujan. <b>Auto</b> la baja sola si el juego va a tirones (ahora: ' + auto + ').')
-        + choice('quality', [['auto', 'Auto'], ['high', 'Alta'], ['mid', 'Media'], ['low', 'Baja']])
-        + section('Pantalla')
-        + toggle('dmgNumbers', 'Números de daño', 'Los números que salen al golpear y al recibir daño.')
-        + toggle('calm', 'Menos sacudidas y destellos', 'La cámara tiembla menos y los fogonazos son suaves.')
-        + toggle('fps', 'Mostrar FPS', 'Fotogramas por segundo, en la esquina de abajo.')
-        + (canFull() ? `<div class="set-row"><div class="grow"><b>Pantalla completa</b><small>Sin barras del navegador.</small></div>
-             <button class="btn small" id="set-full">${isFull() ? 'Salir' : 'Activar'}</button></div>`
-           : iosTip() ? `<div class="set-row"><div class="grow"><b>Pantalla completa</b><small>${esc(IOS_TIP)}</small></div></div>` : '');
+        + section('Quality', 'How many effects and particles are drawn. <b>Auto</b> lowers it automatically if the game stutters (now: ' + auto + ').')
+        + choice('quality', [['auto', 'Auto'], ['high', 'High'], ['mid', 'Medium'], ['low', 'Low']])
+        + section('Display')
+        + toggle('dmgNumbers', 'Damage numbers', 'The numbers that pop up when you hit or get hit.')
+        + toggle('calm', 'Less shaking and flashing', 'The camera shakes less and flashes are softer.')
+        + toggle('fps', 'Show FPS', 'Frames per second, in the bottom corner.')
+        + (canFull() ? `<div class="set-row"><div class="grow"><b>Fullscreen</b><small>Without browser bars.</small></div>
+             <button class="btn small" id="set-full">${isFull() ? 'Exit' : 'Turn on'}</button></div>`
+           : iosTip() ? `<div class="set-row"><div class="grow"><b>Fullscreen</b><small>${esc(IOS_TIP)}</small></div></div>` : '');
     } else if (tab === 'ctl') {
       const pn = G.Pad.name;
-      box.innerHTML = section('Con mando', pn
-          ? 'Mando conectado: <b translate="no">' + esc(pn.replace(/\s*\(.*$/, '')) + '</b>'
-          : 'Xbox, PlayStation, Switch y la mayoría de mandos USB o Bluetooth. Conéctalo y pulsa cualquier botón.')
-        + toggle('gamepad', 'Usar mando', 'Moverte, cambiar de ataque y manejar los menús con el mando.')
-        + toggle('padRumble', 'Vibración', 'El mando vibra al recibir daño (si el mando y el navegador lo permiten).')
+      box.innerHTML = section('With a controller', pn
+          ? 'Controller connected: <b translate="no">' + esc(pn.replace(/\s*\(.*$/, '')) + '</b>'
+          : 'Xbox, PlayStation, Switch and most USB or Bluetooth controllers. Connect it and press any button.')
+        + toggle('gamepad', 'Use controller', 'Move, switch attacks and use the menus with a controller.')
+        + toggle('padRumble', 'Vibration', 'The controller vibrates when you take damage (if your controller and browser support it).')
         + `<div class="keys">
-             <div><span class="padkey">Stick izq.</span> o <span class="padkey">Cruceta</span></div><span>moverse · elegir en los menús</span>
-             <div><span class="padkey">LB</span> / <span class="padkey">RB</span></div><span>ataque anterior / siguiente</span>
-             <div><span class="padkey">Start</span></div><span>pausa</span>
-             <div><span class="padkey">A</span></div><span>pulsar (en los menús) · saltar la animación de Arceus</span>
-             <div><span class="padkey">B</span></div><span>atrás / cerrar</span>
-             <div><span class="padkey">Y</span></div><span>cambiar las cartas al subir de nivel</span>
-             <div><span class="padkey">Stick der.</span></div><span>desplazar las listas · apuntar (si activas Apuntar a mano en Accesibilidad)</span>
+             <div><span class="padkey">Left stick</span> or <span class="padkey">D-pad</span></div><span>move · choose in menus</span>
+             <div><span class="padkey">LB</span> / <span class="padkey">RB</span></div><span>previous / next move</span>
+             <div><span class="padkey">Start</span></div><span>pause</span>
+             <div><span class="padkey">A</span></div><span>press (in menus) · skip the Arceus cutscene</span>
+             <div><span class="padkey">B</span></div><span>back / close</span>
+             <div><span class="padkey">Y</span></div><span>reroll the cards when leveling up</span>
+             <div><span class="padkey">Right stick</span></div><span>scroll lists · aim (if you turn on Manual aim in Accessibility)</span>
            </div>`
-        + section('En móvil o tablet')
-        + `<p class="sub">Pon el dedo en cualquier parte y arrastra para moverte: el joystick aparece donde tocas. Toca un ataque de abajo para cambiarlo y el botón de arriba a la derecha para pausar. Se juega en horizontal.</p>`
-        + `<div class="set-row"><div class="grow"><b>Tamaño del joystick</b><small>Cuánto hay que arrastrar el dedo.</small></div></div>`
-        + choice('stick', [[0.8, 'Pequeño'], [1, 'Normal'], [1.25, 'Grande']])
-        + `<div class="set-row"><div class="grow"><b>Colocar los botones</b><small>Pon los ataques, la pausa y el joystick (fijo, si quieres) donde quieras de la pantalla.</small></div>
-             <button class="btn small" id="set-layout">Colocar</button></div>`
-        + section('En PC')
+        + section('On mobile or tablet')
+        + `<p class="sub">Put your finger anywhere and drag to move: the joystick appears where you touch. Tap a move at the bottom to switch to it and the top-right button to pause. Play in landscape.</p>`
+        + `<div class="set-row"><div class="grow"><b>Joystick size</b><small>How far you need to drag your finger.</small></div></div>`
+        + choice('stick', [[0.8, 'Small'], [1, 'Normal'], [1.25, 'Large']])
+        + `<div class="set-row"><div class="grow"><b>Place the buttons</b><small>Put the attacks, the pause button and the joystick (fixed, if you like) anywhere on the screen.</small></div>
+             <button class="btn small" id="set-layout">Place</button></div>`
+        + section('On PC')
         + `<div class="keys">
-             <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> o flechas</div><span>moverse</span>
-             <div><kbd>1</kbd>–<kbd>4</kbd> o clic en el icono</div><span>elegir ataque</span>
-             <div><kbd>Q</kbd> / <kbd>E</kbd></div><span>ataque anterior / siguiente</span>
-             <div><kbd>Esc</kbd> o <kbd>P</kbd></div><span>pausa</span>
-             <div><kbd>1</kbd>–<kbd>3</kbd></div><span>elegir carta al subir de nivel</span>
+             <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys</div><span>move</span>
+             <div><kbd>1</kbd>–<kbd>4</kbd> or click its icon</div><span>choose move</span>
+             <div><kbd>Q</kbd> / <kbd>E</kbd></div><span>previous / next move</span>
+             <div><kbd>Esc</kbd> or <kbd>P</kbd></div><span>pause</span>
+             <div><kbd>1</kbd>–<kbd>3</kbd></div><span>choose a card when leveling up</span>
            </div>`;
     } else if (tab === 'a11y') {
-      box.innerHTML = section('Apuntado')
-        + toggle('aimManual', 'Apuntar a mano', 'Tus ataques van hacia el ratón (o hacia donde empujes el stick derecho del mando) en vez de al enemigo más cercano. Si sueltas el stick y no mueves el ratón, vuelve a apuntar solo. La cadena y los meteoros siguen buscando a los enemigos solos.');
+      box.innerHTML = section('Aiming')
+        + toggle('aimManual', 'Manual aim', 'Your attacks go towards the mouse (or wherever you push the controller’s right stick) instead of the nearest enemy. If you let go of the stick and don’t move the mouse, it aims by itself again. Chain and meteor moves still find enemies by themselves.');
     } else if (tab === 'acc') {
       renderAccount(box);
     } else {
-      box.innerHTML = `<div class="about-logo">PokéSurvivor</div><p class="sub center">Versión ${esc(VERSION)}</p>`
-        + `<p class="sub">Juego de fans <b>gratuito y sin ánimo de lucro</b>: sin anuncios ni compras. Pokémon y sus personajes son propiedad de Nintendo, Creatures y GAME FREAK; este proyecto no está afiliado a ellos.</p>`
-        + section('Créditos')
+      box.innerHTML = `<div class="about-logo">PokéSurvivor</div><p class="sub center">Version ${esc(VERSION)}</p>`
+        + `<p class="sub">Fan game <b>free and non-profit</b>: no ads or payments. Pokémon and its characters are owned by Nintendo, Creatures and GAME FREAK; this project is not affiliated with them.</p>`
+        + section('Credits')
         + `<ul class="credits">
-             <li><b>Sprites:</b> PMD SpriteCollab y sus artistas (CC BY-NC 4.0).</li>
-             <li><b>Datos de los Pokémon:</b> PokéAPI.</li>
-             <li><b>Música y sonidos:</b> originales, generados por el propio juego.</li>
-             <li><b>Fuente:</b> Pixelify Sans (OFL).</li>
+             <li><b>Sprites:</b> PMD SpriteCollab and its artists (CC BY-NC 4.0).</li>
+             <li><b>Pokémon data:</b> PokéAPI.</li>
+             <li><b>Music and sounds:</b> original, generated by the game itself.</li>
+             <li><b>Font:</b> Pixelify Sans (OFL).</li>
            </ul>`
         + `<div class="row wrap" style="justify-content:center;gap:8px">
-             ${window.PS_PAGES ? `<a class="btn small" href="${G.I18n.lang === 'en' ? 'en/guide/' : 'guia/'}" target="_blank">Guía y preguntas</a>
-             <a class="btn small" href="${G.I18n.lang === 'en' ? 'en/pokedex/' : 'pokedex/'}" target="_blank">Pokédex</a>` : ''}
-             <button class="btn small" data-legal>Aviso legal y privacidad</button>
-             <a class="btn small" href="contacto/" target="_blank" rel="noopener">Contacto</a>
-             <a class="btn small" href="${REPO}" target="_blank" rel="noopener">Código (GitHub)</a>
+             ${window.PS_PAGES ? `<a class="btn small" href="guide/" target="_blank">Guide & FAQ</a>
+             <a class="btn small" href="pokedex/" target="_blank">Pokédex</a>` : ''}
+             <button class="btn small" data-legal>Legal notice & privacy</button>
+             <a class="btn small" href="contact/" target="_blank" rel="noopener">Contact</a>
+             <a class="btn small" href="${REPO}" target="_blank" rel="noopener">Code (GitHub)</a>
            </div>`;
     }
     wire(box);
@@ -148,22 +148,22 @@ G.SettingsUI = (() => {
 
   function renderAccount(box) {
     const st = G.DB.guest ? 'guest' : G.DB.syncState;
-    const SYNC = { ok: 'Guardado en la nube', syncing: 'Guardando…', pending: 'Pendiente de subir (se sube al salir del juego)',
-                   offline: 'Sin conexión: se subirá al volver', local: 'Guardado sólo en este navegador', guest: 'Invitado: no se guarda' };
+    const SYNC = { ok: 'Saved in the cloud', syncing: 'Saving…', pending: 'Waiting to upload (uploads when you leave the game)',
+                   offline: 'Offline: it will upload when you\'re back', local: 'Saved only in this browser', guest: 'Guest: not saved' };
     if (G.DB.guest) {
-      box.innerHTML = section('Cuenta', 'Estás jugando como <b>invitado</b>: tu progreso no se guarda al salir.')
-        + `<button class="btn gold" id="set-login">Crear cuenta o entrar</button>`;
+      box.innerHTML = section('Account', 'You\'re playing as <b>guest</b>: your progress isn\'t saved when you leave.')
+        + `<button class="btn gold" id="set-login">Sign up or log in</button>`;
       return;
     }
     const nick = G.Social.me ? G.Social.me.name : (G.DB.user || '');
-    const kind = G.DB.mode === 'local' ? 'Cuenta de este navegador' : G.DB.nameAccount ? 'Nombre y contraseña' : 'Google';
-    box.innerHTML = section('Cuenta')
-      + `<div class="set-row"><div class="grow"><b>Apodo</b><small>Es único y no se puede cambiar.</small></div><span class="gold" translate="no">${esc(nick)}</span></div>`
-      + `<div class="set-row"><div class="grow"><b>Tipo de cuenta</b></div><span>${esc(kind)}</span></div>`
-      + `<div class="set-row"><div class="grow"><b>Partida</b></div><span>${esc(SYNC[st] || st)}</span></div>`
+    const kind = G.DB.mode === 'local' ? 'This browser\'s account' : G.DB.nameAccount ? 'Name and password' : 'Google';
+    box.innerHTML = section('Account')
+      + `<div class="set-row"><div class="grow"><b>Nickname</b><small>It's unique and can't be changed.</small></div><span class="gold" translate="no">${esc(nick)}</span></div>`
+      + `<div class="set-row"><div class="grow"><b>Account type</b></div><span>${esc(kind)}</span></div>`
+      + `<div class="set-row"><div class="grow"><b>Save data</b></div><span>${esc(SYNC[st] || st)}</span></div>`
       + `<div class="row wrap" style="gap:8px;margin-top:12px">
-           <button class="btn" id="set-logout">Cerrar sesión</button>
-           <button class="btn danger" id="set-delete">Borrar cuenta</button>
+           <button class="btn" id="set-logout">Log out</button>
+           <button class="btn danger" id="set-delete">Delete account</button>
          </div><p class="note" id="set-msg"></p>`;
   }
 
@@ -185,15 +185,15 @@ G.SettingsUI = (() => {
       const r = await G.DB.deleteAccount(ok.pass);
       if (!r.ok) { $('set-msg').textContent = r.error; del.disabled = false; return; }
       close();
-      G.UI.toast('Cuenta borrada');
+      G.UI.toast('Account deleted');
       G.Audio.music(null);
       G.Flow.toLogin();
     };
   }
 
-  /** Cerrar sesión (si estás en una partida, se abandona). */
+  /** Sign out (if you're in a run, it's abandoned). */
   function leave() {
-    if (G.DB.guest && !confirm('Eres invitado: se perderá todo el progreso. ¿Salir?')) return;
+    if (G.DB.guest && !confirm('You\'re a guest: all your progress will be lost. Log out?')) return;
     if (G.Game.state !== 'ui') G.Game.quit && G.Game.quit();
     G.Audio.music(null);
     G.DB.logout().then(() => G.Flow.toLogin());

@@ -1,29 +1,29 @@
-/* ============ spawner.js — oleadas, jefes y shinies ============
- * Los enemigos aparecen en un anillo justo fuera de la vista, así que nunca
- * se materializan en pantalla. Cada ~45 s hay una "marea": una avalancha
- * concentrada desde un lado concreto, para romper el ritmo.
+/* ============ spawner.js — waves, bosses and shinies ============
+ * Enemies spawn in a ring just outside the view, so they never
+ * materialize on screen. Every ~45 s there's a "surge": a concentrated
+ * rush from one specific side, to break the rhythm.
  *
- * Cada enemigo tiene 1/4096 de salir shiny (como en los juegos clásicos).
- * Una run mata 1.500–4.000, así que sale uno cada 1–3 partidas.
+ * Each enemy has a 1/4096 chance of being shiny (as in the classic games).
+ * A run kills 1,500–4,000, so one shows up every 1–3 runs.
  *
- * Cooperativo (sólo en el anfitrión): aparecen alrededor de un jugador vivo
- * al azar, fuera de la vista de TODOS, y hay más y más fuertes según cuántos
- * jugáis (ver G.Coop.scaleRate / scaleHp).
+ * Co-op (host only): they spawn around a random living player,
+ * out of view of EVERYONE, and there are more and stronger ones depending on how many
+ * of you are playing (see G.Coop.scaleRate / scaleHp).
  */
 G.Spawner = (() => {
-  // Tope de enemigos a la vez (antes 420: con tantos se ralentizaba). Cuando
-  // se llega al tope, los que siguen saliendo son "élite" (más vida, daño y
-  // experiencia), así la dificultad no baja.
+  // Cap on simultaneous enemies (previously 420: with that many it slowed down). When
+  // the cap is reached, further spawns are "elite" (more HP, damage and
+  // experience), so the difficulty doesn't drop.
   const CAP = 64, ELITE_FROM = 0.85;
-  // Menos Pokémon pero más fuertes (la pantalla no se satura): salen ~24% de
-  // los de antes, cada uno con más vida, daño y experiencia.
+  // Fewer but stronger Pokémon (the screen doesn't get cluttered): ~24% of
+  // the previous amount spawn, each with more HP, damage and experience.
   const DENSITY = 0.24, DMG_K = 2.4, XP_K = 5.6;
-  // La resistencia extra crece con la run: al principio ×3,3 y hasta ×5
-  // hacia el minuto 6, cuando ya tienes ataques para tumbarlos.
+  // The extra toughness grows with the run: ×3.3 at the start, up to ×5
+  // around minute 6, when you already have attacks to take them down.
   const hpK = t => 3.3 + Math.min(1.7, t / 210);
   const SHINY_RATE = 1 / 4096;
   let acc = 0, bossIdx = 0, surgeT = 32, announce = null, announceT = 0, preloadT = 0;
-  let forceShiny = 0;           // para pruebas: los N próximos salen shiny
+  let forceShiny = 0;           // for testing: the next N spawn shiny
 
   function reset() {
     acc = 0; bossIdx = 0; surgeT = 32; announce = null; announceT = 0; preloadT = 0;
@@ -31,7 +31,7 @@ G.Spawner = (() => {
     G.Sprites.preload(G.Enemies.upcomingDex(0, 80));
   }
 
-  /** Enemigos por segundo según el minuto de la run. */
+  /** Enemies per second based on the run's minute. */
   function rate(t) {
     return (1.6 + t * 0.028 + Math.pow(t / 60, 1.6) * 0.5) * DENSITY;
   }
@@ -43,13 +43,13 @@ G.Spawner = (() => {
 
   let players = [];
 
-  /** ¿Lo vería algún jugador? (para no aparecer delante de nadie) */
+  /** Would any player see it? (to avoid spawning in front of anyone) */
   function seenByAnyone(x, y) {
     const r = G.Camera.outerRadius() - 30;
     return players.some(o => G.U.dist2(o.x, o.y, x, y) < r * r);
   }
 
-  /** Punto del anillo donde quepa: no dentro de paredes ni en el agua. */
+  /** A point on the ring where it fits: not inside walls nor in water. */
   function freePoint(pl, angle, flying) {
     for (let i = 0; i < 8; i++) {
       const a = angle + (i === 0 ? 0 : G.U.rand(-0.9, 0.9));
@@ -60,7 +60,7 @@ G.Spawner = (() => {
     return null;
   }
 
-  /** Jugador alrededor del que sale el siguiente enemigo (nunca uno que aún vuelve de la grieta). */
+  /** Player around whom the next enemy spawns (never one still returning from the rift). */
   function anchor() {
     const alive = players.filter(o => !o.dead && !G.Rift.leftBehind(o));
     return alive.length ? G.U.pick(alive) : players[0];
@@ -76,11 +76,11 @@ G.Spawner = (() => {
     return Math.random() < SHINY_RATE;
   }
 
-  // Como mucho 3 curanderos, 3 escuderos y 3 invocadores vivos a la vez
-  // (18-10-2026: juntos dejaban a la horda, y a los jefes, casi inmortales).
-  // Si ya hay 3 de uno, sale otro del elenco.
+  // At most 3 healers, 3 shielders and 3 summoners alive at once
+  // (18-10-2026: together they made the horde, and the bosses, nearly immortal).
+  // If there are already 3 of one, another from the roster spawns instead.
   const SUPPORT_MAX = 3, SUPPORT = new Set(['healer', 'shielder', 'summoner']);
-  /** Tipos de apoyo que ya tienen 3 vivos. */
+  /** Support types that already have 3 alive. */
   function supportFull() {
     const n = {}, full = new Set();
     for (const e of G.EnemyMgr.all()) {
@@ -110,7 +110,7 @@ G.Spawner = (() => {
     if (G.Events.golden) e.makeGolden();
     G.EnemyMgr.add(e);
     if (shiny) {
-      say('¡Un ' + e.name + ' shiny anda cerca!', 3.4);
+      say(`A shiny ${e.name} is nearby!`, 3.4);
       G.Audio.sfx('shiny');
     }
     return e;
@@ -121,33 +121,33 @@ G.Spawner = (() => {
     const e = new G.Enemy(b, x, y, scaled(G.Enemies.bossScale(t), G.Coop.scaleHp(players.length) * (players.length > 1 ? 1.4 : 1)), true);
     if (rollShiny(b.dex)) e.makeShiny();
     G.EnemyMgr.add(e);
-    say('¡' + e.name + (e.shiny ? ' shiny' : '') + ' salvaje apareció!', 3.2);
+    say(e.shiny ? `A wild shiny ${e.name} appeared!` : `A wild ${e.name} appeared!`, 3.2);
     G.Camera.kick(1.1);
     G.Audio.sfx('boss');
     return e;
   }
 
-  /** @param who  el jugador o la lista de jugadores (cooperativo) */
+  /** @param who  the player or the list of players (co-op) */
   function update(dt, who, t) {
     players = Array.isArray(who) ? who : [who];
     if (announceT > 0) announceT -= dt;
-    // En la arena de la grieta no sale nada más (y el reloj de jefes espera).
-    // En la Sentencia de Arceus, sólo sus legendarios (systems/judgment.js).
+    // Nothing else spawns in the rift arena (and the boss timer waits).
+    // During Arceus's Judgment, only its legendaries (systems/judgment.js).
     if (G.Rift.inArena || G.Judgment.active) return;
 
-    // Precarga lo que va a salir en el próximo minuto.
+    // Preloads what will spawn in the next minute.
     preloadT -= dt;
     if (preloadT <= 0) { preloadT = 10; G.Sprites.preload(G.Enemies.upcomingDex(t, 60)); }
 
-    // --- jefes ---
+    // --- bosses ---
     const b = G.Enemies.BOSSES[bossIdx];
     if (b && t >= b.at) { spawnBoss(anchor(), t, b); bossIdx++; }
 
-    // Combate de jefe: las oleadas bajan al 25% y no hay mareas, para que el
-    // jefe sea un momento propio y se le pueda apuntar entre la multitud.
+    // Boss fight: waves drop to 25% and there are no surges, so the
+    // boss gets its own moment and can be targeted among the crowd.
     const bossFight = G.EnemyMgr.bossAlive();
 
-    // --- goteo normal ---
+    // --- normal trickle ---
     if (G.EnemyMgr.count < CAP) {
       acc += rate(t) * G.Coop.scaleRate(players.length) * (bossFight ? 0.25 : 1) * dt;
       let n = Math.floor(acc);
@@ -155,7 +155,7 @@ G.Spawner = (() => {
       while (n-- > 0 && G.EnemyMgr.count < CAP) spawnOne(anchor(), t);
     }
 
-    // --- marea ---
+    // --- surge ---
     if (!bossFight) surgeT -= dt;
     if (surgeT <= 0) {
       surgeT = G.U.rand(38, 56);
@@ -163,20 +163,20 @@ G.Spawner = (() => {
       const target = anchor();
       const n = Math.min(CAP - G.EnemyMgr.count, Math.round((14 + Math.floor(t / 22)) * G.Coop.scaleRate(players.length) * 0.4));
       for (let i = 0; i < n; i++) spawnOne(target, t, base + G.U.rand(-0.55, 0.55));
-      say('¡Marea de Pokémon!', 2.2);
+      say('Pokémon swarm!', 2.2);
       G.Audio.sfx('surge');
     }
   }
 
-  /** Unos cuantos de golpe desde un lado (al empezar una horda). */
+  /** A bunch at once from one side (when a horde starts). */
   function burst(n) {
     const base = Math.random() * 6.2832, target = anchor() || G.Game.player, t = G.Game.st.time;
     for (let i = 0; i < n && G.EnemyMgr.count < CAP + 10; i++) spawnOne(target, t, base + G.U.rand(-0.6, 0.6));
   }
 
   /**
-   * Un rezagado vuelve a salir por delante del jugador (hacia donde corre),
-   * fuera de la vista. Devuelve false si no hay sitio (entonces se quita).
+   * A straggler respawns ahead of the player (in the direction they're running),
+   * out of view. Returns false if there's no room (it's removed then).
    */
   function ahead(e, pl) {
     if (!players.length) players = [pl];
@@ -189,8 +189,8 @@ G.Spawner = (() => {
     return true;
   }
 
-  /** Aviso grande en pantalla (también lo usan el bioma y los shinies). */
-  /** @param local  sólo en este ordenador (no se manda a los compañeros) */
+  /** Big on-screen notice (also used by biomes and shinies). */
+  /** @param local  only on this computer (not sent to teammates) */
   function say(text, secs = 2.6, local = false) {
     announce = text; announceT = secs;
     if (G.Coop.isHost && !local) G.Coop.say(text, secs);
@@ -198,7 +198,7 @@ G.Spawner = (() => {
 
   function banner() { return announceT > 0 ? { text: announce, t: announceT } : null; }
 
-  /** Invitado en cooperativo: sólo corre el reloj del aviso. */
+  /** Co-op guest: only the notice timer runs. */
   function tickBanner(dt) { if (announceT > 0) announceT -= dt; }
 
   return { reset, update, ahead, burst, tickBanner, banner, say, rate, SHINY_RATE, CAP,

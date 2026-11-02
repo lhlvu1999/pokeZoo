@@ -1,19 +1,19 @@
-/* ============ goals-ui.js — misiones, logros y perfil ============
- * Una pantalla con tres pestañas:
- *   Misiones  3 diarias + 2 semanales, con barra, premio y botón de recoger
- *   Logros    medallas por categoría; los legendarios, uno a uno con su sprite
- *   Perfil    tus 3 favoritos y tu título; vista previa del perfil público
- * y la ventana del perfil público de cualquier jugador (G.ProfileUI.show).
+/* ============ goals-ui.js — missions, achievements and profile ============
+ * One screen with three tabs:
+ *   Missions      3 daily + 2 weekly, with progress bar, reward and claim button
+ *   Achievements  medals by category; legendaries one by one with their sprite
+ *   Profile       your 3 favorites and your title; public profile preview
+ * plus the public profile window for any player (G.ProfileUI.show).
  */
 (() => {
   const $ = G.UI.$;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = t => (t >= 3600 ? Math.floor(t / 3600) + ':' + G.U.mmss(t % 3600).padStart(5, '0') : G.U.mmss(t));
 
-  // ======================= PANTALLA =======================
+  // ======================= SCREEN =======================
 
   G.GoalsUI = (() => {
-    let tab = 'missions', cat = 'coleccion';
+    let tab = 'missions', cat = 'collection';
 
     function init() {
       document.querySelectorAll('#goals-tabs .tab').forEach(t => {
@@ -38,11 +38,11 @@
       else profile(box);
     }
 
-    // ---------------- misiones ----------------
+    // ---------------- missions ----------------
 
     function untilText(kind) {
       const now = new Date();
-      // Medianoche (diarias) o lunes (semanales), hora de España aproximada por la del navegador.
+      // Midnight (daily) or Monday (weekly), Spain time approximated by the browser's.
       const end = new Date(now);
       end.setHours(24, 0, 0, 0);
       if (kind === 'w') { const add = (8 - (now.getDay() || 7)) % 7; end.setDate(end.getDate() + add); }
@@ -55,7 +55,7 @@
       const M = G.DB.save.missions;
       const section = (title, list, weekly) => {
         box.insertAdjacentHTML('beforeend', `<div class="row between goals-h"><h3>${title}</h3>
-          <span class="sub">Se renuevan en ${untilText(weekly ? 'w' : 'd')}</span></div>`);
+          <span class="sub">Refreshes in ${untilText(weekly ? 'w' : 'd')}</span></div>`);
         list.forEach((m, i) => {
           const d = G.MissionDefs.BY[m.id];
           const done = G.Progress.done(m);
@@ -68,24 +68,24 @@
               <small>${Math.min(m.prog, m.goal).toLocaleString(G.I18n.locale)} / ${m.goal.toLocaleString(G.I18n.locale)}</small></div>
             <div class="m-rw">${G.Progress.rewardText(d.reward)}</div>`;
           const btn = document.createElement('button');
-          if (m.claimed) { btn.className = 'btn small'; btn.disabled = true; btn.textContent = 'Recogido'; }
+          if (m.claimed) { btn.className = 'btn small'; btn.disabled = true; btn.textContent = 'Claimed'; }
           else if (done) {
-            btn.className = 'btn small gold'; btn.textContent = 'Recoger'; btn.dataset.sfx = 'none';
-            btn.onclick = () => { if (G.Progress.claim(m, weekly)) { G.Audio.sfx('buy'); G.UI.toast('¡Premio recogido!'); render(); } };
+            btn.className = 'btn small gold'; btn.textContent = 'Claim'; btn.dataset.sfx = 'none';
+            btn.onclick = () => { if (G.Progress.claim(m, weekly)) { G.Audio.sfx('buy'); G.UI.toast('Reward claimed!'); render(); } };
           } else if (!weekly && !M.rerolled) {
-            btn.className = 'btn small ghost'; btn.textContent = 'Cambiar';
-            btn.title = 'Cambia esta misión por otra (una vez al día)';
+            btn.className = 'btn small ghost'; btn.textContent = 'Swap';
+            btn.title = 'Swap this mission for another (once a day)';
             btn.onclick = () => { if (G.Progress.reroll(i)) render(); };
-          } else { btn.className = 'btn small ghost'; btn.disabled = true; btn.textContent = 'En curso'; }
+          } else { btn.className = 'btn small ghost'; btn.disabled = true; btn.textContent = 'In progress'; }
           el.appendChild(btn);
           box.appendChild(el);
         });
       };
-      section('Diarias', M.daily, false);
-      section('Semanales', M.weekly, true);
+      section('Daily', M.daily, false);
+      section('Weekly', M.weekly, true);
     }
 
-    // ---------------- logros ----------------
+    // ---------------- achievements ----------------
 
     function achievements(box) {
       const s = G.DB.save;
@@ -102,7 +102,7 @@
         b.onclick = () => { cat = k; render(); };
         chips.appendChild(b);
       }
-      box.insertAdjacentHTML('beforeend', `<p class="sub">${got} de ${all.length} logros · títulos: ${G.Progress.titles().length}</p>`);
+      box.insertAdjacentHTML('beforeend', `<p class="sub">${got} of ${all.length} achievements · titles: ${G.Progress.titles().length}</p>`);
       box.appendChild(chips);
 
       const list = all.filter(a => a.cat === cat && !a.dex);
@@ -111,18 +111,18 @@
       for (const a of list) grid.appendChild(achCard(a, s));
       box.appendChild(grid);
 
-      // Legendarios: uno a uno, con su sprite (en sombra si aún no le has vencido).
-      if (cat === 'legendarios') {
+      // Legendaries: one by one, with their sprite (shadowed if you haven't beaten it yet).
+      if (cat === 'legendaries') {
         const legs = all.filter(a => a.dex);
         const beaten = legs.filter(a => s.legends && s.legends[a.dex]).length;
-        box.insertAdjacentHTML('beforeend', `<h3 style="margin:14px 0 6px">Legendarios vencidos ${beaten} / ${legs.length}</h3>`);
+        box.insertAdjacentHTML('beforeend', `<h3 style="margin:14px 0 6px">Legendaries defeated ${beaten} / ${legs.length}</h3>`);
         const lg = document.createElement('div');
         lg.className = 'leg-grid';
         for (const a of legs) {
           const ok = !!(s.legends && s.legends[a.dex]);
           const c = document.createElement('div');
           c.className = 'leg-cell' + (ok ? ' ok' : '');
-          c.title = a.name + (ok ? ' · ¡vencido!' : '');
+          c.title = a.name + (ok ? ' · defeated!' : '');
           c.appendChild(G.UI.spriteCanvas(a.dex, 64, 56, { scale: 1, silhouette: !ok, shadow: ok }));
           c.insertAdjacentHTML('beforeend', `<small>${ok ? esc(G.DEX_BY[a.dex].name) : '???'}</small>`);
           lg.appendChild(c);
@@ -139,20 +139,21 @@
       el.innerHTML = `${G.Icons.html(ok ? 'medal' + a.tier : 'medalOff', 36)}
         <div class="a-txt"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small>
           ${ok ? '' : `<div class="bar"><i style="width:${v / a.goal * 100}%"></i></div>`}
-          <div class="a-rw">${ok ? '¡Conseguido!' : v.toLocaleString(G.I18n.locale) + ' / ' + a.goal.toLocaleString(G.I18n.locale)} · ${G.Progress.rewardText(a.reward)}
-          ${a.title ? ` · <span class="gold">Título: ${esc(a.title)}</span>` : ''}</div></div>`;
+          <div class="a-rw">${ok ? 'Unlocked!' : v.toLocaleString(G.I18n.locale) + ' / ' + a.goal.toLocaleString(G.I18n.locale)} · ${G.Progress.rewardText(a.reward)}
+          ${a.title ? ` · <span class="gold">Title: ${esc(a.title)}</span>` : ''}</div></div>`;
       return el;
     }
 
-    // ---------------- perfil (editar) ----------------
+    // ---------------- profile (edit) ----------------
 
     function profile(box) {
       const s = G.DB.save;
       s.profile = s.profile || { favs: [], title: '' };
       const P = s.profile;
-      box.insertAdjacentHTML('beforeend', `<p class="sub">${G.DB.online ? 'Así te ven los demás jugadores (desde el ranking y la lista de amigos).'
-        : 'Tu perfil se publica cuando juegas con una cuenta online.'}</p>
-        <h3>Tus 3 Pokémon favoritos</h3>`);
+      P.title = G.Progress.modernTitle(P.title);
+      box.insertAdjacentHTML('beforeend', `<p class="sub">${G.DB.online ? 'This is how other players see you (from the leaderboard and friends list).'
+        : 'Your profile is published when you play with an online account.'}</p>
+        <h3>Your 3 favorite Pokémon</h3>`);
       const favs = document.createElement('div');
       favs.className = 'fav-slots';
       for (let i = 0; i < 3; i++) {
@@ -162,25 +163,25 @@
         if (f && G.DEX_BY[f.dex]) {
           slot.appendChild(G.UI.spriteCanvas(f.dex, 120, 100, { scale: 2, lively: true, shiny: !!f.shiny }));
           slot.insertAdjacentHTML('beforeend', `<b>${f.shiny ? G.Icons.html('shiny', 12) + ' ' : ''}${esc(G.DEX_BY[f.dex].name)}</b>`);
-        } else slot.innerHTML = '<span>Elegir</span>';
+        } else slot.innerHTML = '<span>Choose</span>';
         slot.onclick = () => pickFav(i);
         favs.appendChild(slot);
       }
       box.appendChild(favs);
 
       const titles = G.Progress.titles();
-      box.insertAdjacentHTML('beforeend', `<h3 style="margin-top:14px">Título</h3>`);
+      box.insertAdjacentHTML('beforeend', `<h3 style="margin-top:14px">Title</h3>`);
       const sel = document.createElement('select');
       sel.className = 'field';
       sel.style.maxWidth = '320px';
-      sel.innerHTML = `<option value="">(sin título)</option>` + titles.map(t => `<option value="${esc(t)}" ${t === P.title ? 'selected' : ''}>${esc(t)}</option>`).join('');
+      sel.innerHTML = `<option value="">(no title)</option>` + titles.map(t => `<option value="${esc(t)}" ${t === P.title ? 'selected' : ''}>${esc(t)}</option>`).join('');
       sel.onchange = () => { P.title = sel.value; save(); };
       box.appendChild(sel);
-      if (!titles.length) box.insertAdjacentHTML('beforeend', '<p class="note">Consigue logros para desbloquear títulos.</p>');
+      if (!titles.length) box.insertAdjacentHTML('beforeend', '<p class="note">Unlock achievements to earn titles.</p>');
 
       const prev = document.createElement('button');
       prev.className = 'btn gold'; prev.style.marginTop = '16px';
-      prev.textContent = 'Ver mi perfil público';
+      prev.textContent = 'View my public profile';
       prev.onclick = () => G.ProfileUI.showData(G.Social.profileData());
       box.appendChild(prev);
     }
@@ -188,9 +189,9 @@
     function pickFav(i) {
       const s = G.DB.save;
       const box = $('goals-body');
-      box.innerHTML = `<div class="row between"><h3>Elige el favorito ${i + 1}</h3>
-        <button class="btn small ghost" id="fav-back">Volver</button></div>
-        <input class="field" id="fav-q" placeholder="Buscar por nombre" style="max-width:320px;margin:6px 0 10px">
+      box.innerHTML = `<div class="row between"><h3>Choose favorite ${i + 1}</h3>
+        <button class="btn small ghost" id="fav-back">Back</button></div>
+        <input class="field" id="fav-q" placeholder="Search by name" style="max-width:320px;margin:6px 0 10px">
         <div class="grid" id="fav-grid"></div>`;
       $('fav-back').onclick = () => { tab = 'profile'; render(); };
       const fill = q => {
@@ -226,7 +227,7 @@
     return { init, open, render };
   })();
 
-  // ======================= PERFIL PÚBLICO =======================
+  // ======================= PUBLIC PROFILE =======================
 
   G.ProfileUI = (() => {
     function init() {
@@ -235,14 +236,14 @@
     }
     function close() { $('scr-profile').classList.add('hidden'); }
 
-    /** Abre el perfil de otro jugador por su uid. */
+    /** Opens another player's profile by uid. */
     async function show(uid) {
       if (!uid) return;
       if (uid === G.Social.uid) { showData(G.Social.profileData()); return; }
-      $('prof-body').innerHTML = '<p class="sub">Cargando…</p>';
+      $('prof-body').innerHTML = '<p class="sub">Loading…</p>';
       $('scr-profile').classList.remove('hidden');
       const d = await G.Social.getProfile(uid);
-      if (!d) { $('prof-body').innerHTML = '<p class="sub">Este jugador aún no tiene perfil.</p>'; return; }
+      if (!d) { $('prof-body').innerHTML = '<p class="sub">This player has no profile yet.</p>'; return; }
       showData(d);
     }
 
@@ -253,14 +254,14 @@
         <div class="prof-head"><h2 translate="no">${esc(d.name || '???')}</h2>${d.title ? `<span class="prof-title">${esc(d.title)}</span>` : ''}</div>
         <div class="fav-slots view" id="prof-favs"></div>
         <div class="prof-marks">
-          <div><span>Mejor tiempo</span><b>${fmt(b.solo || 0)}</b></div>
-          <div><span>En grupo</span><b>${fmt(b.group || 0)}</b></div>
-          <div><span>Nivel máximo</span><b>${b.level || 0}</b></div>
-          <div><span>Jefes</span><b>${(b.bosses || 0).toLocaleString(G.I18n.locale)}</b></div>
-          <div><span>Legendarios</span><b>${b.legends || 0}</b></div>
-          <div><span>Derrotados</span><b>${(b.kills || 0).toLocaleString(G.I18n.locale)}</b></div>
+          <div><span>Best time</span><b>${fmt(b.solo || 0)}</b></div>
+          <div><span>In a group</span><b>${fmt(b.group || 0)}</b></div>
+          <div><span>Max level</span><b>${b.level || 0}</b></div>
+          <div><span>Bosses</span><b>${(b.bosses || 0).toLocaleString(G.I18n.locale)}</b></div>
+          <div><span>Legendaries</span><b>${b.legends || 0}</b></div>
+          <div><span>Defeated</span><b>${(b.kills || 0).toLocaleString(G.I18n.locale)}</b></div>
         </div>
-        <h3>Medallas <span class="sub">${b.medals || 0}</span></h3>
+        <h3>Medals <span class="sub">${b.medals || 0}</span></h3>
         <div class="prof-medals" id="prof-medals"></div>`;
       const favs = $('prof-favs');
       for (const f of (d.favs || []).slice(0, 3)) {
@@ -271,7 +272,7 @@
         slot.insertAdjacentHTML('beforeend', `<b>${f.shiny ? G.Icons.html('shiny', 12) + ' ' : ''}${esc(G.DEX_BY[f.dex].name)}</b>`);
         favs.appendChild(slot);
       }
-      if (!favs.children.length) favs.innerHTML = '<p class="sub">Sin favoritos todavía.</p>';
+      if (!favs.children.length) favs.innerHTML = '<p class="sub">No favorites yet.</p>';
       const med = $('prof-medals');
       for (const id of d.medals || []) {
         const a = G.AchDefs.BY[id];
@@ -284,7 +285,7 @@
         m.insertAdjacentHTML('beforeend', `<small>${esc(a.name)}</small>`);
         med.appendChild(m);
       }
-      if (!med.children.length) med.innerHTML = '<p class="sub">Aún sin medallas.</p>';
+      if (!med.children.length) med.innerHTML = '<p class="sub">No medals yet.</p>';
       $('scr-profile').classList.remove('hidden');
     }
 

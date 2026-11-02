@@ -1,6 +1,6 @@
-/* ============ news-ui.js — "Novedades" ============
- * Botón en la barra de arriba que abre la lista de cambios del juego
- * (js/data/changelog.js). Lleva un punto mientras haya algo que no has visto.
+/* ============ news-ui.js — "News" ============
+ * Button in the top bar that opens the game's changelog
+ * (js/data/changelog.js). Shows a dot while there's something you haven't seen.
  */
 G.NewsUI = (() => {
   const $ = G.UI.$;
@@ -11,7 +11,7 @@ G.NewsUI = (() => {
 
   function init() {
     const b = $('btn-news');
-    b.innerHTML = G.Icons.html('book', 18) + ' <span>Novedades</span><i class="dot"></i>';
+    b.innerHTML = G.Icons.html('book', 18) + ' <span>What\'s new</span><i class="dot"></i>';
     b.onclick = open;
     $('news-close').onclick = close;
     refresh();
@@ -24,12 +24,11 @@ G.NewsUI = (() => {
   }
 
   function open() {
-    // Historical notes without a complete translation use the existing English
-    // version, never a sentence assembled from partially translated fragments.
-    const text = pair => G.I18n.lang === 'es' ? pair[0]
-      : G.I18n.lang === 'en' || !G.I18n.has(pair[0]) ? pair[1] : G.T(pair[0]);
-    // Cada texto ya va en su idioma: translate="no" para que no lo toque i18n.
-    const PARTS = [['new', ['Nuevo', 'New']], ['chg', ['Cambios', 'Changes']], ['fix', ['Arreglos', 'Fixes']]];
+    // Historical notes without a complete translation use the English text,
+    // never a sentence assembled from partially translated fragments.
+    const text = s => G.I18n.lang === 'en' || !G.I18n.has(s) ? s : G.T(s);
+    // Each text is already in its language: translate="no" so i18n leaves it alone.
+    const PARTS = [['new', 'New'], ['chg', 'Changes'], ['fix', 'Fixes']];
     $('news-body').innerHTML = G.CHANGELOG.map(v =>
       `<div class="news-day" translate="no"><h3>${esc(v.title ? text(v.title) : '')}<small>${fmt(v.d)}</small></h3>` +
       PARTS.filter(([k]) => v[k] && v[k].length).map(([k, lbl]) =>
@@ -37,7 +36,7 @@ G.NewsUI = (() => {
       '</div>').join('');
     $('news-body').scrollTop = 0;
     $('scr-news').classList.remove('hidden');
-    try { localStorage.setItem(KEY, latest()); } catch (e) { /* nada */ }
+    try { localStorage.setItem(KEY, latest()); } catch (e) { /* nothing */ }
     refresh();
   }
   function close() { $('scr-news').classList.add('hidden'); }

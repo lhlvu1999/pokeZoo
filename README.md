@@ -1,28 +1,20 @@
-# PokéSurvivor · Mundo Misterioso
+# PokéSurvivor · Mystery Dungeon
 
-Bullet-heaven con Pokémon al estilo de Survivor.io y Megabonk, con sprites de
-*Pokémon Mundo Misterioso*, capa roguelike, **966 Pokémon de las 9 generaciones**,
-shinies y gacha por región. Música y efectos compuestos para el juego.
+A Pokémon bullet-heaven in the style of Survivor.io and Megabonk, with
+_Pokémon Mystery Dungeon_ sprites, a roguelike layer, **967 Pokémon from all 9 generations**,
+shinies, and a gacha by region. Music and sound effects composed for the game.
 
-HTML + CSS + JavaScript vanilla sobre Canvas 2D. Sin build, sin dependencias y
-**todo local**: no necesita internet para jugar.
+Vanilla HTML + CSS + JavaScript on Canvas 2D. No build step, no dependencies, and
+**fully local**: it does not need the internet to play.
 
-> **Autoría / Authorship**
+> **Authorship**
 >
-> PokéSurvivor (su código y su música original) lo ha escrito y es de
-> **Jonathan Piera Torregrosa**, dueño de esta cuenta (JPTER78) y de pokesurvivor.com.
 > The source code and original music of PokéSurvivor are written and owned by
 > **Jonathan Piera Torregrosa**, owner of this GitHub account (JPTER78) and of
 > pokesurvivor.com. Google copyright removal request **4-2352000042234**
 > (against pokesurvivor.co) was submitted by me.
 
-> **Aviso sobre criptomonedas / Crypto disclaimer**
->
-> PokéSurvivor **no tiene ninguna criptomoneda, token ni NFT oficial**, y yo no
-> he creado ninguno. Cualquier token que use el nombre del juego lo han creado
-> terceros. **No me hago cargo de ninguna compra, venta o inversión** que hagas
-> con ellos y nada de lo que hay aquí es una recomendación de inversión. El
-> juego es gratis y lo seguirá siendo.
+> **Crypto disclaimer**
 >
 > PokéSurvivor has **no official cryptocurrency, token or NFT**, and I have not
 > created any. Any token using the game's name was created by third parties.
@@ -30,154 +22,151 @@ HTML + CSS + JavaScript vanilla sobre Canvas 2D. Sin build, sin dependencias y
 > with them, and nothing here is investment advice. The game is free and will
 > stay free.
 
-## Jugar
+## Play
 
-Doble clic en `index.html`. Crea una cuenta o entra como invitado, haz el test
-de personalidad y a la mazmorra.
+Double-click `index.html`. Create an account or enter as a guest, take the
+personality quiz, and head into the dungeon.
 
-| Tecla | Acción |
-|---|---|
-| `W` `A` `S` `D` / flechas | Moverse |
-| `1` `2` `3` `4` | Elegir el movimiento activo |
-| `Q` / `E` | Ciclar movimientos |
-| `Esc` / `P` | Pausa |
+| Key                      | Action                 |
+| ------------------------ | ---------------------- |
+| `W` `A` `S` `D` / arrows | Move                   |
+| `1` `2` `3` `4`          | Choose the active move |
+| `Q` / `E`                | Cycle moves            |
+| `Esc` / `P`              | Pause                  |
 
-**En móvil o tablet** (en horizontal): pon el dedo en cualquier sitio y arrastra
-para moverte (el joystick aparece donde tocas), toca un ataque de abajo para
-cambiarlo y el botón de arriba a la derecha para pausar. Se puede instalar como
-app ("Añadir a pantalla de inicio"). En **Ajustes** hay sonido, calidad gráfica
-(con modo automático), números de daño, menos sacudidas, FPS y la cuenta.
+**On a phone or tablet** (in landscape): put your finger anywhere and drag
+to move (the joystick appears where you touch), tap an attack at the bottom to
+switch it, and use the button at the top right to pause. It can be installed as
+an app ("Add to Home Screen"). **Settings** has sound, graphics quality
+(including an automatic mode), damage numbers, less screen shake, FPS, and the account.
 
-El Pokémon ataca solo con el movimiento activo (o con todos los de un
-**vínculo**: cada legendario vencido deja fusionar movimientos para lanzarlos a
-la vez desde un solo hueco, hasta 4). Las rocas, cofres y la hierba
-alta se rompen; las paredes y los árboles bloquean los disparos enemigos; el
-agua frena y la lava quema (también a los enemigos).
+The Pokémon attacks on its own with the active move (or with every move in a
+**link**: each legendary you defeat lets you fuse moves so they fire
+together from a single slot, up to 4). Rocks, chests, and tall
+grass break; walls and trees block enemy shots; water slows you and lava burns
+(enemies too).
 
-En el mapa hay **altares de poder**, **manantiales** que curan, **cofres con
-candado** (quédate a su lado unos segundos) y **trampas** que también dañan a
-los enemigos. A veces se abre una **grieta**: entra y lucharás contra un
-**legendario** en una arena aparte.
+The map has **power altars**, **springs** that heal, **locked chests** (stand
+beside one for a few seconds), and **traps** that also damage enemies. Sometimes
+a **rift** opens: go in and you fight a **legendary** in a separate arena.
 
-Hay **tabla de tipos** (un Rayo Burbuja le quita más a un Charmander) y,
-de vez en cuando, **climas** (sol, lluvia, arena, nieve, niebla) que potencian
-unos tipos y debilitan otros.
+There is a **type chart** (Bubble Beam hits a Charmander harder) and,
+now and then, **weather** (sun, rain, sand, snow, fog) that boosts some types
+and weakens others.
 
-Cada día hay **misiones** (y semanales) que dan tickets y monedas; los
-**logros** dan medallas y títulos, y tu **perfil** enseña tus 3 Pokémon
-favoritos, tus marcas y tus medallas. En las runs encuentras **objetos** (Restos,
-Cinta Elección...) y tus movimientos **evolucionan** al máximo nivel. Los
-enemigos tienen personalidad: curan, ponen escudos, llaman a su manada o atacan
-con aviso en el suelo.
+Each day there are **missions** (and weekly ones) that give tickets and coins;
+**achievements** give medals and titles, and your **profile** shows your 3 favorite
+Pokémon, your records, and your medals. During runs you find **items** (Leftovers,
+Choice Scarf...) and your moves **evolve** at max level. Enemies have personalities:
+they heal, put up shields, call their pack, or attack with a warning on the ground.
 
-Las **mejoras** son de cada Pokémon. El **gacha** va con **tickets** que se
-ganan jugando (×1 de algunos Pokémon, ×10 de jefes y legendarios), y se tira
-en una tragaperras pixel art.
+**Upgrades** belong to each Pokémon. The **gacha** uses **tickets** earned by
+playing (×1 from some Pokémon, ×10 from bosses and legendaries), and you pull
+on a pixel-art slot machine.
 
-Cada enemigo tiene 1/4096 de salir **shiny**: brilla, una flecha en el borde de
-la pantalla te dice dónde está, y si lo derrotas te lo quedas. En el gacha sale
-shiny 1 de cada 100 tiradas. En la colección eliges tu compañero en versión
-normal o shiny.
+Each enemy has a 1/4096 chance to be **shiny**: it sparkles, an arrow at the edge
+of the screen tells you where it is, and if you defeat it you keep it. In the gacha
+a shiny appears once every 100 pulls. In the collection you choose your partner in
+its normal or shiny form.
 
-La música suena tras el primer clic (los navegadores no dejan reproducir sonido
-antes). Volumen y silencio: botón del altavoz arriba a la derecha, o en la pausa.
+Music starts after the first click (browsers will not play sound before that).
+Volume and mute: the speaker button at the top right, or in the pause menu.
 
-El guardado vive en el `localStorage` del navegador: si borras los datos del
-sitio, se pierde.
+The save lives in the browser's `localStorage`: if you clear the site's data,
+it is gone.
 
-En `videos/` hay grabaciones del juego (con su música): un combate contra un
-jefe, la captura de un shiny salvaje y un shiny en el gacha.
+`videos/` has recordings of the game (with its music): a boss fight, catching a
+wild shiny, and a shiny in the gacha.
 
-## Guardado en la nube y publicación
+## Cloud save and publishing
 
-- **Base de datos (Firebase):** cuentas con nombre + contraseña o Google, y la
-  partida se sigue en cualquier ordenador. Pasos en [docs/FIREBASE.md](docs/FIREBASE.md).
-  Sin configurar, el juego guarda sólo en el navegador, como antes.
-- **Jugar con amigos (hasta 4) y ranking:** con cuenta en la nube, menú
-  **Amigos** (añadir por apodo, invitar a tu sala) y **Ranking** (tiempo
-  aguantado: solo o grupo, de hoy a histórico, amigos, por Pokémon).
-- **Publicar gratis en GitHub Pages:** [docs/PUBLICAR.md](docs/PUBLICAR.md).
-- Si se juega en dos ordenadores a la vez o sin conexión, las partidas se
-  **fusionan**: las colecciones se unen (nunca se pierde un Pokémon ni un
-  shiny), mejoras y estadísticas se quedan con el máximo, y monedas y
-  compañero con la versión más reciente. Los cambios de otro ordenador llegan
-  en directo.
+- **Database (Firebase):** accounts with a name + password or Google, and the
+  save follows you to any computer. Steps in [docs/FIREBASE.md](docs/FIREBASE.md).
+  If it is not configured, the game saves only in the browser, as before.
+- **Play with friends (up to 4) and ranking:** with a cloud account, the
+  **Friends** menu (add by nickname, invite them to your room) and **Ranking**
+  (time survived: solo or group, from today to all-time, friends, by Pokémon).
+- **Publish for free on GitHub Pages:** [docs/PUBLICAR.md](docs/PUBLICAR.md).
+- If you play on two computers at once, or offline, the saves **merge**:
+  collections combine (a Pokémon or a shiny is never lost), upgrades and stats
+  keep the maximum, and coins and partner keep the most recent version. Changes
+  from another computer arrive live.
 
-## Licencia
+## License
 
-Código bajo [PolyForm Noncommercial 1.0.0](LICENSE-NONCOMMERCIAL.md) desde el
-14-10-2026: se puede usar, estudiar y modificar, pero **no con fines
-comerciales** (ni vender el juego ni cobrar nada dentro de él). Las versiones
-hasta el commit `b297089` se publicaron bajo MIT. Los sprites (CC BY-NC 4.0),
-la fuente (OFL) y las marcas de Pokémon tienen sus propias condiciones: ver
-[LICENSE](LICENSE) y [CREDITS.md](CREDITS.md). Proyecto de fan sin ánimo de
-lucro.
+Code under [PolyForm Noncommercial 1.0.0](LICENSE-NONCOMMERCIAL.md) since
+14-10-2026: you may use, study, and modify it, but **not for commercial
+purposes** (neither sell the game nor charge for anything inside it). Versions
+up to commit `b297089` were published under MIT. The sprites (CC BY-NC 4.0),
+the font (OFL), and the Pokémon trademarks have their own terms: see
+[LICENSE](LICENSE) and [CREDITS.md](CREDITS.md). A non-profit fan project.
 
-**La única web oficial es [pokesurvivor.com](https://pokesurvivor.com).** El
-juego es y será gratis: si alguien te pide pagar, no somos nosotros.
+**The only official website is [pokesurvivor.com](https://pokesurvivor.com).**
+The game is and will stay free: if someone asks you to pay, it isn't us.
 
-## Estructura
+## Structure
 
 ```
-index.html              pantallas + orden de carga
-css/style.css           interfaz estilo Mundo Misterioso
-assets/pokemon/{dex}/   hojas de sprites PMD (Idle, Walk, Attack, Shoot, Charge, Hurt, Faint)
-assets/pokemon/{dex}/s/ las mismas en versión shiny
-assets/fonts/           Pixelify Sans (OFL) y su versión con números redibujados (tools/make_font.py)
+index.html              screens + load order
+css/style.css           Mystery Dungeon style interface
+assets/pokemon/{dex}/   PMD sprite sheets (Idle, Walk, Attack, Shoot, Charge, Hurt, Faint)
+assets/pokemon/{dex}/s/ the same sheets, shiny
+assets/fonts/           Pixelify Sans (OFL) and a version with redrawn digits (tools/make_font.py)
 js/
-  net/      social (apodo, amigos, salas), net (WebRTC + relé),
-            coop (partida en grupo), ranking
-  core/     util, db (guardado), audio (sintetizador + efectos), input,
-            sprites (animador PMD), camera
-  data/     pokedex*, sprites-meta*, moves, starters (+ test), enemies,
-            upgrades, music (partituras)
-  world/    tiles (pixel art en código), world (terreno, objetos, colisiones)
+  net/      social (nickname, friends, rooms), net (WebRTC + relay),
+            coop (group run), ranking
+  core/     util, db (save), audio (synth + effects), input,
+            sprites (PMD animator), camera
+  data/     pokedex*, sprites-meta*, moves, starters (+ quiz), enemies,
+            upgrades, music (scores)
+  world/    tiles (pixel art in code), world (terrain, objects, collisions)
   entities/ player, enemy, projectile, pickup, fx
   systems/  combat, spawner, levelup, gacha
   ui/       icons (pixel art), ui, hud, login, test, menu, gacha-ui, run-ui,
             social-ui, ranking-ui
-  game.js   flujo y bucle principal
-tools/      scripts que regeneran los ficheros marcados con *
+  game.js   flow and main loop
+tools/      scripts that regenerate the files marked with *
 ```
 
-`*` = generado. Para rehacerlos (necesita Python 3 + Pillow e internet, sólo esa vez):
+Pokémon Park test pages: `dev-park.html` (the park; add `?dev` for **Dev mode**, a sandbox save with a DEV popup, never shipped in `park.html`: see section 18 of `docs/Pokemon_Park_Game_Design_Document.md`) and `dev-explore.html` (the expedition walk).
+
+`*` = generated. To rebuild them (needs Python 3 + Pillow and the internet, only that once):
 
 ```
-python tools/fetch_sprites.py    # sprites normal y shiny + js/data/sprites-meta.js
-                                 # (~20 min; se puede cortar y relanzar: usa tools/cache/)
+python tools/fetch_sprites.py    # normal and shiny sprites + js/data/sprites-meta.js
+                                 # (~20 min; you can stop and resume: it uses tools/cache/)
 python tools/fetch_pokedex.py    # js/data/pokedex.js
 python tools/fetch_credits.py    # CREDITS.md
 ```
 
-## Notas de implementación
+## Implementation notes
 
-- **Sprites PMD.** Columnas = fotogramas, filas = 8 direcciones (Down, DownRight,
-  Right, UpRight, Up, UpLeft, Left, DownLeft — verificado con los `-Offsets.png`).
-  Cada animación tiene su propio tamaño de fotograma, así que se alinean por el
-  **ancla al suelo** sacada del `-Shadow.png`; sin eso el sprite saltaría al atacar.
-- **Coordenadas.** `(x, y)` de una entidad son sus **pies**. Las colisiones
-  ocurren en el plano del suelo; los proyectiles vuelan en ese plano y se dibujan
-  elevados con su sombra debajo.
-- **Mundo.** Chunks de 16×16 tiles: los *datos* (terreno, objetos) son baratos y
-  se generan siempre; la *imagen* se hornea a resolución de arte escribiendo en un
-  `ImageData` (~4 ms por chunk en Chrome) y sólo para los visibles.
-- **Rendimiento.** Rejilla espacial de enemigos reconstruida cada frame. Con 420
-  enemigos, simulación + render completo ≈ 3 ms por frame en Chrome.
-- **Metadatos en `.js`, no `.json`**, porque `fetch()` está bloqueado en `file://`.
-- **Shiny.** Los shiny de SpriteCollab son el mismo dibujo con otra paleta; están
-  en `s/` y sólo 30 tienen geometría distinta (campo `sa` en los metadatos).
-  Las hojas se guardan como PNG con paleta exacta: misma imagen, la mitad de peso.
-- **Audio.** Sintetizador Web Audio con planificador anticipado (programa las
-  notas 150 ms por delante) y reverb por convolución con un impulso generado.
-  Las partituras están en `js/data/music.js` en un formato de texto propio.
-  Los efectos tienen separación mínima entre repeticiones y un tope de voces,
-  para que 400 enemigos golpeados a la vez no saturen.
-- **Iconos.** Mapas de caracteres convertidos a canvas y data URLs; siempre a
-  múltiplos enteros de su tamaño para que el píxel quede limpio.
+- **PMD sprites.** Columns = frames, rows = 8 directions (Down, DownRight,
+  Right, UpRight, Up, UpLeft, Left, DownLeft — checked against the `-Offsets.png` files).
+  Each animation has its own frame size, so they are aligned by the
+  **ground anchor** taken from the `-Shadow.png`; without that the sprite would jump when attacking.
+- **Coordinates.** An entity's `(x, y)` is its **feet**. Collisions happen on the
+  ground plane; projectiles fly on that plane and are drawn raised, with their shadow underneath.
+- **World.** Chunks of 16×16 tiles: the _data_ (terrain, objects) is cheap and
+  always generated; the _image_ is baked at art resolution by writing into an
+  `ImageData` (~4 ms per chunk in Chrome) and only for the visible ones.
+- **Performance.** A spatial grid of enemies rebuilt every frame. With 420
+  enemies, full simulation + render ≈ 3 ms per frame in Chrome.
+- **Metadata in `.js`, not `.json`**, because `fetch()` is blocked on `file://`.
+- **Shiny.** SpriteCollab shinies are the same drawing with another palette; they live
+  in `s/` and only 30 have different geometry (`sa` field in the metadata).
+  Sheets are stored as palette PNGs: the same image, half the weight.
+- **Audio.** A Web Audio synth with a lookahead scheduler (notes are queued
+  150 ms ahead) and convolution reverb from a generated impulse.
+  Scores live in `js/data/music.js` in a custom text format.
+  Effects have a minimum gap between repeats and a voice cap,
+  so 400 enemies hit at once do not overload it.
+- **Icons.** Character maps turned into canvases and data URLs; always at
+  integer multiples of their size so the pixels stay clean.
 
-## Créditos y licencia
+## Credits and license
 
-Sprites de [SpriteCollab](https://github.com/PMDCollab/SpriteCollab) bajo
-**CC BY-NC 4.0** — uso **no comercial** y con atribución; la lista de artistas
-está en [`CREDITS.md`](CREDITS.md). Pokémon es propiedad de Nintendo, Creatures
-Inc. y GAME FREAK. Proyecto de fan sin ánimo de lucro.
+Sprites from [SpriteCollab](https://github.com/PMDCollab/SpriteCollab) under
+**CC BY-NC 4.0** — **non-commercial** use, with attribution; the artist list
+is in [`CREDITS.md`](CREDITS.md). Pokémon is owned by Nintendo, Creatures
+Inc., and GAME FREAK. A non-profit fan project.

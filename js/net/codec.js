@@ -1,10 +1,10 @@
-/* Mensajes de la partida en binario, sin perder nada (PR #221 de aaronariasperez).
- * Cada paquete va solo: sin diccionario compartido ni diferencias con el anterior.
- * 'PS' + versión 1; etiquetas null/bool/entero/negativo/float64/centésimas/texto/lista/objeto.
- * Etiquetas 32..127 = enteros 0..95; 128..223 = enteros -1..-96.
- * Sólo se usa si el otro lo ha aceptado; lo que no se pueda codificar va en JSON.
- * Llega lo mismo que con JSON.parse(JSON.stringify(x)): -0 es 0, NaN/Infinity son null
- * y lo undefined es null en una lista o no se manda en un objeto.
+/* Lossless binary encoding of game messages (PR #221 by aaronariasperez).
+ * Each packet is self-contained: no shared dictionary and no deltas against the previous one.
+ * 'PS' + version 1; tags null/bool/integer/negative/float64/hundredths/string/array/object.
+ * Tags 32..127 = integers 0..95; 128..223 = integers -1..-96.
+ * Only used if the peer has accepted it; anything that can't be encoded is sent as JSON.
+ * The result matches JSON.parse(JSON.stringify(x)): -0 becomes 0, NaN/Infinity become null,
+ * and undefined becomes null in an array or is omitted from an object.
  */
 G.NetCodec = (() => {
   const MAX_BYTES = 1024 * 1024, MAX_NODES = 100000, MAX_DEPTH = 32;
@@ -27,7 +27,7 @@ G.NetCodec = (() => {
       }
       function string(s) {
         if (s.length > MAX_BYTES) throw Error('string size');
-        // UTF-8 cambiaría una mitad suelta de un carácter: mejor JSON que tocar un nombre.
+        // UTF-8 would alter a lone surrogate half: better to fall back to JSON than mangle a name.
         for (let i = 0; i < s.length; i++) {
           const c = s.charCodeAt(i);
           if (c >= 0xd800 && c <= 0xdbff) {
@@ -44,7 +44,7 @@ G.NetCodec = (() => {
         if (v === false) { byte(1); return; }
         if (v === true) { byte(2); return; }
         if (typeof v === 'number') {
-          if (v === 0) { byte(32); return; }          // también -0, como en JSON
+          if (v === 0) { byte(32); return; }          // also -0, as in JSON
           if (Number.isSafeInteger(v)) {
             if (v >= 0 && v <= 95) { byte(32 + v); return; }
             if (v < 0 && v >= -96) { byte(127 - v); return; }

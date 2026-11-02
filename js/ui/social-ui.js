@@ -1,17 +1,17 @@
-/* ============ social-ui.js — apodo, amigos, sala e invitaciones ============ */
+/* ============ social-ui.js — nickname, friends, lobby and invitations ============ */
 (() => {
   const $ = G.UI.$;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  /** ¿Se puede usar lo online? Si no, explica por qué. */
+  /** Can online features be used? If not, explains why. */
   function needOnline() {
     if (G.DB.online) return true;
-    G.UI.toast(G.DB.guest ? 'Crea una cuenta para jugar con amigos y salir en el ranking.'
-      : 'Esto necesita la versión online del juego (con la nube).', 3200);
+    G.UI.toast(G.DB.guest ? 'Create an account to play with friends and appear on the leaderboard.'
+      : 'This needs the online version of the game (with the cloud).', 3200);
     return false;
   }
 
-  // ======================= APODO =======================
+  // ======================= NICKNAME =======================
 
   G.NickUI = (() => {
     let then = null, skipped = false;
@@ -25,14 +25,14 @@
         $('nick-ok').disabled = false;
         if (!r.ok) { $('nick-err').textContent = r.error; G.Audio.sfx('error'); return; }
         G.Audio.sfx('confirm');
-        G.UI.toast('Tu apodo es ' + G.Social.me.name);
+        G.UI.toast('Your nickname is ' + G.Social.me.name);
         const cb = then; then = null;
         if (cb) cb(); else G.MenuUI.open();
       };
       $('nick-later').onclick = () => { skipped = true; then = null; G.MenuUI.open(); };
     }
 
-    /** @param next  qué abrir después de elegirlo */
+    /** @param next  what to open after choosing it */
     function open(next) {
       then = next || null;
       G.UI.show('scr-nick');
@@ -44,14 +44,14 @@
     return { init, open, get skipped() { return skipped; } };
   })();
 
-  /** Abre `fn` si tienes apodo; si no, pide el apodo primero. */
+  /** Opens `fn` if you have a nickname; otherwise asks for the nickname first. */
   function withNick(fn) {
     if (!needOnline()) return;
     if (G.Social.me) { fn(); return; }
     G.Social.start().then(r => { if (r === 'ok') fn(); else G.NickUI.open(fn); });
   }
 
-  // ======================= AMIGOS =======================
+  // ======================= FRIENDS =======================
 
   G.FriendsUI = (() => {
     function init() {
@@ -80,16 +80,16 @@
       });
     }
 
-    // (Sin "en línea" desde el 20-10-2026: costaba 1/4 de las escrituras de Firestore.)
+    // (No "online" status since 20-10-2026: it cost 1/4 of Firestore writes.)
     function stateText(f) {
-      if (f.status === 'in') return 'Quiere ser tu amigo';
-      if (f.status === 'out') return 'Solicitud enviada';
+      if (f.status === 'in') return 'Wants to be your friend';
+      if (f.status === 'out') return 'Request sent';
       return '';
     }
 
     function render() {
       const room = G.Social.room;
-      $('fr-me').innerHTML = 'Tu apodo: <b class="gold" translate="no">' + esc(G.Social.me ? G.Social.me.name : '') + '</b> · dáselo a tus amigos para que te añadan.';
+      $('fr-me').innerHTML = 'Your nickname: <b class="gold" translate="no">' + esc(G.Social.me ? G.Social.me.name : '') + '</b> · give it to your friends so they can add you.';
       $('fr-room').classList.toggle('hidden', !room);
       const list = G.Social.friends.sort((a, b) => {
         const rank = f => f.status === 'in' ? 0 : f.status === 'ok' ? 1 : 2;
@@ -98,7 +98,7 @@
       const box = $('fr-list');
       box.innerHTML = '';
       if (!list.length) {
-        box.innerHTML = '<p class="sub">Aún no tienes amigos añadidos. Escribe arriba el apodo de un amigo.</p>';
+        box.innerHTML = '<p class="sub">You haven\'t added any friends yet. Type a friend\'s nickname above.</p>';
         return;
       }
       for (const f of list) {
@@ -106,7 +106,7 @@
         el.className = 'fr-row';
         const dot = f.status !== 'ok' ? 'pend' : 'on';
         const inRoom = room && room.members.some(m => m.uid === f.uid);
-        el.innerHTML = `<i class="dot ${dot}"></i><b translate="no"><a href="#" class="plink" title="Ver su perfil">${esc(f.name)}</a></b><span class="st">${inRoom ? 'En tu sala' : stateText(f)}</span><span class="grow"></span>`;
+        el.innerHTML = `<i class="dot ${dot}"></i><b translate="no"><a href="#" class="plink" title="View profile">${esc(f.name)}</a></b><span class="st">${inRoom ? 'In your room' : stateText(f)}</span><span class="grow"></span>`;
         if (f.status === 'ok') el.querySelector('.plink').onclick = e => { e.preventDefault(); G.ProfileUI.show(f.uid); };
         else el.querySelector('.plink').onclick = e => e.preventDefault();
         const btn = (txt, cls, fn) => {
@@ -114,19 +114,19 @@
           b.className = 'btn small ' + cls; b.textContent = txt; b.onclick = fn; el.appendChild(b); return b;
         };
         if (f.status === 'in') {
-          btn('Aceptar', 'gold', async () => { const r = await G.Social.accept(f.uid); msg(r.ok ? r.msg : r.error, !r.ok); });
-          btn('Rechazar', 'ghost', () => G.Social.remove(f.uid));
+          btn('Accept', 'gold', async () => { const r = await G.Social.accept(f.uid); msg(r.ok ? r.msg : r.error, !r.ok); });
+          btn('Decline', 'ghost', () => G.Social.remove(f.uid));
         } else if (f.status === 'out') {
-          btn('Cancelar', 'ghost', () => G.Social.remove(f.uid));
+          btn('Cancel', 'ghost', () => G.Social.remove(f.uid));
         } else {
           if (!inRoom && (!room || room.isHost)) {
-            btn('Invitar', 'gold', async () => {
+            btn('Invite', 'gold', async () => {
               const r = await G.Social.invite(f.uid);
               msg(r.ok ? r.msg : r.error, !r.ok);
               if (r.ok) G.LobbyUI.open();
             });
           }
-          btn('Quitar', 'ghost', () => { if (confirm('¿Quitar a ' + f.name + ' de tus amigos?')) G.Social.remove(f.uid); });
+          btn('Remove', 'ghost', () => { if (confirm('Remove ' + f.name + ' from your friends?')) G.Social.remove(f.uid); });
         }
         box.appendChild(el);
       }
@@ -135,7 +135,7 @@
     return { init, open, render };
   })();
 
-  // ======================= SALA =======================
+  // ======================= LOBBY =======================
 
   G.LobbyUI = (() => {
     let membersKey = '';
@@ -149,7 +149,7 @@
       $('lobby-menu').onclick = () => G.MenuUI.open();
       $('lobby-start').onclick = start;
       $('lobby-start').dataset.sfx = 'confirm';
-      // Conecta / desconecta la red al entrar o salir de una sala.
+      // Connects / disconnects the network when entering or leaving a lobby.
       G.Social.on(what => {
         const room = G.Social.room;
         if (room) {
@@ -157,7 +157,7 @@
           G.Net.syncMembers(room.members.map(m => m.uid));
         } else if (G.Net.open_) G.Net.close();
         if (what === 'room-closed') {
-          G.UI.toast('La sala se ha cerrado', 2600);
+          G.UI.toast('The room has been closed', 2600);
           if (G.UI.isOpen('scr-lobby')) G.MenuUI.open();
         }
         if (G.UI.isOpen('scr-lobby')) render();
@@ -177,10 +177,10 @@
     function close() { G.UI.hide('scr-lobby'); }
 
     function connText(m, room) {
-      if (m.uid === room.host) return 'Anfitrión';
-      if (!room.isHost) return m.uid === G.Social.uid ? 'Tú' : 'En la sala';
+      if (m.uid === room.host) return 'Host';
+      if (!room.isHost) return m.uid === G.Social.uid ? 'You' : 'In the room';
       const mode = G.Net.mode(m.uid);
-      return mode === 'direct' ? 'Conectado' : mode === 'relay' ? 'Conectado (por servidor)' : mode === 'failed' ? 'No se pudo conectar (reintentando…)' : 'Conectando…';
+      return mode === 'direct' ? 'Connected' : mode === 'relay' ? 'Connected (via server)' : mode === 'failed' ? 'Could not connect (retrying…)' : 'Connecting…';
     }
 
     function render() {
@@ -188,10 +188,10 @@
       if (!room) return;
       const ms = room.members;
       $('lobby-sub').textContent = room.isHost
-        ? 'Eres el anfitrión. Invita a tus amigos (hasta ' + G.Social.MAX_PLAYERS + ') y empezad cuando estéis.'
-        : 'Estás en la sala de ' + ((ms.find(m => m.uid === room.host) || {}).name || '…') + '. El anfitrión empezará la partida.';
+        ? `You're the host. Invite your friends (up to ${G.Social.MAX_PLAYERS}) and start when you're ready.`
+        : `You're in ${(ms.find(m => m.uid === room.host) || {}).name || '…'}'s room. The host will start the game.`;
 
-      // Las tarjetas sólo se rehacen si cambian los miembros (los sprites no parpadean).
+      // Cards are only rebuilt when the members change (so sprites don't flicker).
       const key = ms.map(m => m.uid + ':' + m.dex + ':' + (m.shiny ? 1 : 0)).join('|');
       const box = $('lobby-members');
       if (key !== membersKey) {
@@ -205,7 +205,7 @@
             c.style.setProperty('--pc', G.Coop.COLORS[i]);
             c.appendChild(G.UI.spriteCanvas(m.dex, 120, 96, { scale: 2, lively: true, shiny: !!m.shiny }));
             c.insertAdjacentHTML('beforeend', `<b translate="no">${esc(m.name)}</b><small>${esc((G.DEX_BY[m.dex] || {}).name || '')}</small><span class="conn" data-u="${m.uid}"></span>`);
-          } else c.innerHTML = '<span>Libre</span>';
+          } else c.innerHTML = '<span>Free</span>';
           box.appendChild(c);
         }
       }
@@ -214,10 +214,10 @@
         if (!m) return;
         const t = connText(m, room);
         el.textContent = t;
-        el.className = 'conn' + (t === 'Conectando…' ? ' wait' : '');
+        el.className = 'conn' + (t === 'Connecting…' ? ' wait' : '');
       });
 
-      // Invitar (sólo el anfitrión y si queda sitio).
+      // Invite (host only, and only if there's room).
       const canInvite = room.isHost && ms.length < G.Social.MAX_PLAYERS;
       $('lobby-inv-title').classList.toggle('hidden', !canInvite);
       const inv = $('lobby-invite');
@@ -225,13 +225,13 @@
       if (canInvite) {
         inv.innerHTML = '';
         const free = G.Social.friends.filter(f => f.status === 'ok' && !ms.some(m => m.uid === f.uid));
-        if (!free.length) inv.innerHTML = '<p class="sub" style="margin:0">Aún no tienes amigos añadidos.</p>';
+        if (!free.length) inv.innerHTML = '<p class="sub" style="margin:0">You haven\'t added any friends yet.</p>';
         for (const f of free) {
           const el = document.createElement('div');
           el.className = 'fr-row';
           el.innerHTML = `<i class="dot on"></i><b translate="no">${esc(f.name)}</b><span class="grow"></span>`;
           const b = document.createElement('button');
-          b.className = 'btn small gold'; b.textContent = 'Invitar';
+          b.className = 'btn small gold'; b.textContent = 'Invite';
           b.onclick = async () => { const r = await G.Social.invite(f.uid); G.UI.toast(r.ok ? r.msg : r.error); };
           el.appendChild(b);
           inv.appendChild(el);
@@ -243,11 +243,11 @@
       const connecting = ms.some(m => m.uid !== room.host && G.Net.mode(m.uid) === 'connecting');
       const failed = ms.some(m => m.uid !== room.host && G.Net.mode(m.uid) === 'failed');
       btn.disabled = !room.isHost || ms.length < 2 || connecting || failed;
-      btn.textContent = 'Empezar partida (' + ms.length + '/' + G.Social.MAX_PLAYERS + ')';
-      $('lobby-note').textContent = !room.isHost ? 'Cuando el anfitrión empiece, entraréis todos a la vez.'
-        : ms.length < 2 ? 'Necesitas al menos un amigo en la sala.'
-        : failed ? 'No se puede conectar con algún amigo: su red (o la tuya) no deja jugar en grupo. Probad con otra wifi o datos móviles; se reintenta solo.'
-        : connecting ? 'Conectando con tus amigos…' : 'La partida empieza para todos a la vez.';
+      btn.textContent = 'Start game (' + ms.length + '/' + G.Social.MAX_PLAYERS + ')';
+      $('lobby-note').textContent = !room.isHost ? 'When the host starts, you\'ll all join at the same time.'
+        : ms.length < 2 ? 'You need at least one friend in the room.'
+        : failed ? 'Can\'t connect to one of your friends: their network (or yours) doesn\'t allow group play. Try another Wi-Fi or mobile data; it retries automatically.'
+        : connecting ? 'Connecting to your friends…' : 'The game starts for everyone at once.';
     }
 
     function start() {
@@ -265,7 +265,7 @@
     return { init, open, close, render };
   })();
 
-  // ======================= INVITACIONES =======================
+  // ======================= INVITATIONS =======================
 
   G.InvitePop = (() => {
     let cur = null;
@@ -285,14 +285,14 @@
 
     function hide() { cur = null; $('invite-pop').classList.add('hidden'); }
 
-    /** Enseña la invitación más antigua si estás en los menús (no en plena partida). */
+    /** Shows the oldest invitation if you're in the menus (not mid-run). */
     function refresh() {
       const room = G.Social.room;
       const list = G.Social.invites.filter(i => !room || i.room !== room.id).sort((a, b) => a.at - b.at);
       if (!list.length || G.Game.state !== 'ui' || !G.DB.loggedIn) { hide(); return; }
       if (cur && cur.from === list[0].from) return;
       cur = list[0];
-      $('inv-text').innerHTML = `${G.Icons.html('friends', 22)} <b class="gold" translate="no">${esc(cur.name)}</b> te invita a jugar en su sala`;
+      $('inv-text').innerHTML = `${G.Icons.html('friends', 22)} <b class="gold" translate="no">${esc(cur.name)}</b> invites you to play in their room`;
       $('invite-pop').classList.remove('hidden');
       G.Audio.sfx('shiny');
     }

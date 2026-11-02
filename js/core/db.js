@@ -1,46 +1,49 @@
-/* ============ db.js — base de datos: Firebase (nube) o local ============
- * TODO el acceso a datos persistentes pasa por aquí. El resto del juego sólo
- * usa G.DB.*.
+/* ============ db.js — database: Firebase (cloud) or local ============
+ * ALL access to persistent data goes through here. The rest of the game only
+ * uses G.DB.*.
  *
- * Dos modos (se decide en ready()):
+ * Two modes (decided in ready()):
  *
- *   NUBE  (Firebase Authentication + Cloud Firestore)
- *     Si hay configuración en js/core/firebase-config.js y el juego se abre
- *     desde una web (http/https, también localhost). La partida se guarda en
- *     saves/{uid} y se puede seguir en cualquier ordenador.
- *       - Usuario + contraseña: Firebase pide un email, así que el nombre se
- *         convierte en uno interno (nunca se le envía nada).
- *       - Cuenta de Google.
- *     Además se guarda una copia local para poder jugar sin conexión; al
- *     sincronizar se FUSIONA (ver merge): las colecciones se unen y nunca se
- *     pierde un Pokémon ni un shiny.
+ *   CLOUD (Firebase Authentication + Cloud Firestore)
+ *     If there's a config in js/core/firebase-config.js and the game is opened
+ *     from a website (http/https, localhost too). The save is stored in
+ *     saves/{uid} and can be continued on any computer.
+ *       - Username + password: Firebase requires an email, so the name is
+ *         converted into an internal one (nothing is ever sent to it).
+ *       - Google account.
+ *     A local copy is also kept so you can play offline; when
+ *     syncing it's MERGED (see merge): collections are combined and no
+ *     Pokémon or shiny is ever lost.
  *
  *   LOCAL (localStorage)
- *     Si no hay configuración o se abre con doble clic (file://). Igual que
- *     antes: cuentas y partidas sólo en este navegador.
+ *     If there's no config or it's opened by double-click (file://). Same as
+ *     before: accounts and saves only in this browser.
  *       ps.accounts      { clave: { name, salt, hash, created } }
- *       ps.save.<clave>  partida de esa cuenta
- *       ps.session       última cuenta con sesión iniciada
+ *       ps.save.<clave>  that account's save
+ *       ps.session       last account with an active session
  *
- * El modo invitado juega con una partida en memoria que no se guarda.
+ * Guest mode plays with an in-memory save that isn't stored.
  */
 G.DB = (() => {
   const K_ACC = 'ps.accounts', K_SES = 'ps.session', K_SAVE = 'ps.save.';
   const K_CLOUD = 'ps.cloud.', K_MIGRATED = 'ps.migrated.';
   const VERSION = 3;
   const START_COINS = 500;
+  // Local-only testing: every Pokémon (and its shiny) owned and every upgrade maxed
+  // on sign-in. Never applies to cloud accounts, so the live site is unaffected.
+  const UNLOCK_ALL_LOCAL = true;
   const SDK = 'https://www.gstatic.com/firebasejs/13.0.0/';
-  const NAME_DOMAIN = 'jugadores.pokesurvivor.net';   // sólo para el email interno
+  const NAME_DOMAIN = 'jugadores.pokesurvivor.net';   // only for the internal email (existing accounts use it: do not change)
 
   let mode = 'local';       // 'cloud' | 'local'
-  let localReason = '';     // por qué no hay nube: 'file' | 'config' | 'host' | 'error'
-  let user = null;          // nombre visible
-  let key = null;           // clave local (minúsculas) o uid de Firebase
+  let localReason = '';     // why there's no cloud: 'file' | 'config' | 'host' | 'error'
+  let user = null;          // display name
+  let key = null;           // local key (lowercase) or Firebase uid
   let guest = false;
   let save = null;
   let storageOk = true;
 
-  // ---------------- almacenamiento local seguro ----------------
+  // ---------------- safe local storage ----------------
 
   function read(k) {
     try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; }
@@ -50,9 +53,9 @@ G.DB = (() => {
     const s = JSON.stringify(v);
     try { localStorage.setItem(k, s); return true; }
     catch (e) {
-      // Navegador lleno (sobre todo por lo que guarda el ranking): se libera lo
-      // prescindible y se reintenta. Antes la copia de la partida dejaba de
-      // guardarse sin avisar y, al recargar, se volvía a la de la nube.
+      // Browser storage full (mostly from what the ranking stores): free what's
+      // expendable and retry. Previously the save copy silently stopped
+      // being stored and, on reload, it went back to the cloud one.
       try {
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const key = localStorage.key(i);
@@ -62,55 +65,68 @@ G.DB = (() => {
       } catch (e2) { storageOk = false; return false; }
     }
   }
-  function remove(k) { try { localStorage.removeItem(k); } catch (e) { /* nada */ } }
+  function remove(k) { try { localStorage.removeItem(k); } catch (e) { /* nothing */ } }
 
-  // ---------------- partida ----------------
+  // ---------------- save ----------------
 
   function newSave(name) {
     return {
       v: VERSION,
       name,
       created: Date.now(),
-      updated: Date.now(),    // última modificación (para fusionar)
+      updated: Date.now(),    // last modification (for merging)
       coins: START_COINS,
       owned: {},              // dex -> { at, from: 'starter'|'gacha'|'wild' }
-      shiny: {},              // dex -> { at, from } — variantes shiny conseguidas
-      partner: null,          // dex del Pokémon con el que juegas
-      partnerShiny: false,    // jugar con su versión shiny (si la tienes)
-      starter: null,          // dex que te tocó en el test
+      shiny: {},              // dex -> { at, from } — shiny variants obtained
+      partner: null,          // dex of the Pokémon you play with
+      partnerShiny: false,    // play with its shiny version (if you have it)
+      starter: null,          // dex you got from the quiz
       personality: null,      // { trait, scores }
-      upgrades: {},           // (antiguo) mejoras de la cuenta; ahora van por Pokémon
-      pupg: {},               // dex -> { id -> nivel }: mejoras de cada Pokémon
-      dfav: {},               // dex -> fecha: favorito de la colección (negativa = quitado entonces)
-      pused: {},              // dex -> partidas jugadas con él (orden "más usados")
-      pstart: {},             // dex -> movimiento inicial elegido (Mejoras → Movimiento inicial)
-      tickets: { t1: 0, t10: 0 },   // tickets del gacha (x1 y x10)
-      pity: {},               // generación del banner -> tiradas sin ★5
-      legends: {},            // dex -> fecha: legendarios vencidos en grietas
-      arenas: {},             // tipo -> fecha: arenas de grieta ganadas
-      itemsFound: {},         // id -> fecha: objetos equipables encontrados
-      evoMoves: {},           // id -> fecha: movimientos evolucionados alguna vez
-      ach: {},                // id -> fecha: logros conseguidos
-      missions: {},           // misiones del día / semana (systems/progress.js)
-      profile: { favs: [], title: '' },   // perfil público: 3 favoritos y título
+      upgrades: {},           // (legacy) account upgrades; now they're per Pokémon
+      pupg: {},               // dex -> { id -> level }: each Pokémon's upgrades
+      dfav: {},               // dex -> date: collection favorite (negative = removed at that time)
+      pused: {},              // dex -> runs played with it ("most used" sort)
+      pstart: {},             // dex -> chosen starting move (Upgrades → Starting move)
+      tickets: { t1: 0, t10: 0 },   // gacha tickets (x1 and x10)
+      pity: {},               // banner generation -> pulls without a ★5
+      legends: {},            // dex -> date: legendaries defeated in rifts
+      arenas: {},             // type -> date: rift arenas won
+      itemsFound: {},         // id -> date: equippable items found
+      evoMoves: {},           // id -> date: moves ever evolved
+      ach: {},                // id -> date: achievements earned
+      missions: {},           // daily / weekly missions (systems/progress.js)
+      profile: { favs: [], title: '' },   // public profile: 3 favorites and title
+      park: null,             // Pokémon Park (js/park/*): its own section; null until the park is started
       stats: { runs: 0, bestTime: 0, bestLevel: 0, totalKills: 0, pulls: 0, coinsEarned: 0, shinies: 0,
                bossesTotal: 0, riftWins: 0, evolutions: 0, missionsDone: 0, groupRuns: 0, bestGroupTime: 0 }
     };
   }
 
-  /** Rellena campos que falten en partidas de versiones anteriores. */
+  /** Fills in missing fields in saves from older versions. */
   function migrate(s, name) {
     const base = newSave(name || s.name);
     for (const k in base) if (s[k] == null) s[k] = base[k];
     for (const k in base.stats) if (s.stats[k] == null) s.stats[k] = base.stats[k];
-    // v1 -> v2: había un único banner (Kanto) con el pity como número.
+    // v1 -> v2: there was a single banner (Kanto) with pity as a number.
     if (typeof s.pity === 'number') s.pity = { 1: s.pity };
-    // v2 -> v3: las mejoras eran de la cuenta; pasan al compañero de entonces.
+    // v2 -> v3: upgrades belonged to the account; they move to the partner at that time.
     if (!s.pupgDone) {
       if (s.partner && Object.values(s.upgrades || {}).some(v => v > 0)) {
         s.pupg[s.partner] = Object.assign({}, s.upgrades);
       }
       s.pupgDone = true;
+    }
+    // v4: the personality traits were saved in Spanish; they are now the English ones.
+    if (s.personality && typeof s.personality === 'object') {
+      const T = { valiente: 'brave', impulsivo: 'impulsive', prudente: 'cautious', leal: 'loyal', paciente: 'patient', dulce: 'sweet',
+        tímido: 'shy', travieso: 'mischievous', sereno: 'serene', astuto: 'cunning', alegre: 'cheerful', tenaz: 'tenacious',
+        orgulloso: 'proud', solitario: 'solitary', tranquilo: 'calm', caótico: 'chaotic' };
+      if (T[s.personality.trait]) s.personality.trait = T[s.personality.trait];
+      if (s.personality.scores && typeof s.personality.scores === 'object') {
+        const sc = {};
+        for (const k of Object.keys(s.personality.scores)) sc[T[k] || k] = s.personality.scores[k];
+        s.personality.scores = sc;
+      }
     }
     s.tickets = Object.assign({ t1: 0, t10: 0 }, s.tickets);
     sanitize(s);
@@ -119,16 +135,19 @@ G.DB = (() => {
   }
 
   /**
-   * Quita lo imposible de una partida editada a mano (la copia del navegador
-   * se puede tocar): números negativos o raros, mejoras por encima del
-   * máximo y Pokémon que no existen. Lo que sí sea posible lo frena el
-   * servidor (firestore.rules, saves).
+   * Removes impossible values from a hand-edited save (the browser copy
+   * can be tampered with): negative or odd numbers, upgrades above the
+   * maximum and Pokémon that don't exist. Whatever is possible is blocked by the
+   * server (firestore.rules, saves).
    */
   function sanitize(s) {
     const n = v => (Number.isFinite(+v) && +v > 0 ? Math.floor(+v) : 0);
     s.coins = n(s.coins);
     s.tickets.t1 = n(s.tickets.t1);
     s.tickets.t10 = n(s.tickets.t10);
+    // Pokémon Park: its own rules clean the contents (G.Park.sanitize, only when that page is loaded).
+    if (!isObj(s.park)) s.park = null;
+    else if (G.Park && G.Park.sanitize) G.Park.sanitize(s.park);
     if (isObj(s.led)) {
       for (const dev of Object.keys(s.led)) {
         const e = s.led[dev];
@@ -150,7 +169,7 @@ G.DB = (() => {
     for (const d of Object.keys(s.pstart)) {
       if (typeof s.pstart[d] !== 'string' || (G.DEX_BY && !G.DEX_BY[d]) || (G.Moves && !G.Moves.BY_ID[s.pstart[d]])) delete s.pstart[d];
     }
-    // Atajos: 4 huecos con un movimiento que exista (o null), sin repetir.
+    // Shortcuts: 4 slots with an existing move (or null), no duplicates.
     if (s.pbind && typeof s.pbind === 'object') {
       for (const d of Object.keys(s.pbind)) {
         const l = Array.isArray(s.pbind[d]) ? s.pbind[d].slice(0, 4) : [];
@@ -162,7 +181,7 @@ G.DB = (() => {
         });
       }
     } else s.pbind = {};
-    // Veto: listas de movimientos que existen, sin repetir, como mucho 3.
+    // Ban: lists of existing moves, no duplicates, 3 at most.
     if (s.pban && typeof s.pban === 'object') {
       for (const d of Object.keys(s.pban)) {
         const l = Array.isArray(s.pban[d]) ? s.pban[d] : [];
@@ -180,30 +199,30 @@ G.DB = (() => {
   }
 
   /**
-   * Fusiona dos versiones de la misma partida (p. ej. una jugada sin
-   * conexión y la de la nube). Nunca se pierde nada conseguido:
-   *   - colecciones (owned, shiny): unión
-   *   - mejoras y estadísticas: el máximo de cada una
-   *   - monedas, compañero, pity...: los de la versión más reciente
-   * Es idempotente: fusionar dos veces da lo mismo.
+   * Merges two versions of the same save (e.g. one played
+   * offline and the cloud one). Nothing obtained is ever lost:
+   *   - collections (owned, shiny): union
+   *   - upgrades and stats: the max of each
+   *   - coins, partner, pity...: those of the most recent version
+   * It's idempotent: merging twice gives the same result.
    */
   /*
-   * LIBRETA de monedas y tickets (14-10-2026). Antes las monedas y los tickets
-   * eran "los de la versión más reciente": si un aparato con datos viejos (el
-   * móvil con la pestaña abierta de ayer) guardaba algo, su número ganaba y se
-   * perdía lo conseguido en el otro (un jugador pasó de 36 tickets a 3).
-   * Ahora cada aparato apunta en save.led[aparato] lo que ha ganado y gastado
-   * de cada cosa ([ganado, gastado], sólo crecen) y el saldo es la suma de
-   * todos: al fusionar se toma el mayor de cada apunte y no se pierde nada.
-   *   led.base: el saldo que había antes de la libreta (o al empezar).
-   *   led.old:  cambios de una versión anterior del juego (pestañas sin actualizar).
+   * LEDGER for coins and tickets (14-10-2026). Previously coins and tickets
+   * were "those of the most recent version": if a device with old data (the
+   * phone with yesterday's tab still open) saved something, its number won and
+   * what was earned on the other device was lost (a player went from 36 tickets to 3).
+   * Now each device records in save.led[device] what it has earned and spent
+   * of each item ([earned, spent], they only grow) and the balance is the sum of
+   * all of them: when merging, the max of each entry is taken and nothing is lost.
+   *   led.base: the balance there was before the ledger (or at the start).
+   *   led.old:  changes from an older game version (tabs not yet updated).
    */
   const CUR = {
     c: [s => s.coins, (s, v) => { s.coins = v; }],
     t1: [s => s.tickets.t1, (s, v) => { s.tickets.t1 = v; }],
     t10: [s => s.tickets.t10, (s, v) => { s.tickets.t10 = v; }]
   };
-  // Este aparato (navegador): un nombre al azar que se queda guardado.
+  // This device (browser): a random name that stays stored.
   const DEV = (() => {
     let d = read('ps.dev');
     if (typeof d !== 'string' || !/^[a-z0-9]{6,12}$/.test(d)) { d = 'd' + Math.random().toString(36).slice(2, 10); write('ps.dev', d); }
@@ -222,7 +241,7 @@ G.DB = (() => {
     const p = e[k] = e[k] || [0, 0];
     if (d > 0) p[0] = num(p[0]) + d; else p[1] = num(p[1]) - d;
   }
-  /** La libreta de una partida (sin tocarla); lo que no cuadre, a `dev`. */
+  /** A save's ledger (without modifying it); any mismatch goes to `dev`. */
   function ledOf(s, dev) {
     if (!isObj(s.led)) {
       const b = balOf(s), base = {};
@@ -230,11 +249,11 @@ G.DB = (() => {
       return { base };
     }
     const led = JSON.parse(JSON.stringify(s.led)), b = balOf(s);
-    // Un saldo en negativo (lo mismo gastado en dos aparatos sin conexión) se ve como 0.
+    // A negative balance (the same thing spent on two offline devices) shows as 0.
     for (const k in CUR) addTo(led, dev, k, b[k] - Math.max(0, ledSum(led, k)));
     return led;
   }
-  /** Apunta en la libreta de ESTE aparato lo que ha cambiado desde la última vez. */
+  /** Records in THIS device's ledger what has changed since last time. */
   function fold(s) {
     if (!s) return s;
     s.led = ledOf(s, DEV);
@@ -247,7 +266,7 @@ G.DB = (() => {
     const newer = (a.updated || 0) >= (b.updated || 0) ? a : b;
     const older = newer === a ? b : a;
     const r = JSON.parse(JSON.stringify(newer));
-    // Monedas y tickets: el mayor de cada apunte de cada aparato, y el saldo es la suma.
+    // Coins and tickets: the max of each entry for each device, and the balance is the sum.
     const la = ledOf(a, 'old'), lb = ledOf(b, 'old'), led = {};
     for (const src of [la, lb]) for (const dev in src) for (const k in src[dev]) {
       const p = ((led[dev] = led[dev] || {})[k] = led[dev][k] || [0, 0]), q = src[dev][k];
@@ -269,21 +288,23 @@ G.DB = (() => {
       for (const k in older.pupg[d]) mine[k] = Math.max(mine[k] || 0, older.pupg[d][k]);
     }
     r.pupgDone = r.pupgDone || older.pupgDone;
-    // Favoritos: gana lo último que se hizo con cada uno (poner o quitar), en
-    // cualquier aparato. Partidas con cada Pokémon: el mayor de los dos.
+    // Pokémon Park: not mergeable field by field, so the copy with the higher revision wins.
+    if (older.park && (!r.park || (older.park.rev || 0) > (r.park.rev || 0))) r.park = older.park;
+    // Favorites: the last action on each one wins (add or remove), on
+    // any device. Runs with each Pokémon: the larger of the two.
     r.dfav = r.dfav || {};
     for (const d in older.dfav || {}) if (Math.abs(+older.dfav[d] || 0) > Math.abs(+r.dfav[d] || 0)) r.dfav[d] = older.dfav[d];
     r.pused = r.pused || {};
     for (const d in older.pused || {}) r.pused[d] = Math.max(+r.pused[d] || 0, +older.pused[d] || 0);
-    // Movimiento inicial: el de la versión más reciente; si no lo tenía elegido, el de la otra.
+    // Starting move: the one from the most recent version; if none was chosen, the other's.
     r.pstart = r.pstart || {};
     for (const d in older.pstart || {}) if (!(d in r.pstart)) r.pstart[d] = older.pstart[d];
-    // Lo conseguido nunca se pierde: unión de legendarios, arenas, objetos, logros...
+    // What was obtained is never lost: union of legendaries, arenas, items, achievements...
     for (const coll of ['legends', 'arenas', 'itemsFound', 'evoMoves', 'ach']) {
       r[coll] = r[coll] || {};
       for (const k in older[coll] || {}) if (!r[coll][k]) r[coll][k] = older[coll][k];
     }
-    // Misiones del mismo día/semana: el mayor progreso y lo ya recogido.
+    // Missions from the same day/week: the highest progress and whatever was already claimed.
     const mo = older.missions || {}, mr = r.missions = r.missions || {};
     for (const [per, list] of [['day', 'daily'], ['week', 'weekly']]) {
       if (mr[per] !== mo[per] || !mr[list] || !mo[list]) continue;
@@ -304,11 +325,11 @@ G.DB = (() => {
     return r;
   }
 
-  /** Sustituye el contenido de `save` sin cambiar el objeto (otros módulos lo tienen). */
-  // Copia `s` sobre la partida SIN cambiar los objetos de dentro (mejoras,
-  // Pokémon...): las pantallas abiertas guardan referencias a ellos. Antes se
-  // sustituían y una compra hecha justo después de subir la partida se
-  // apuntaba en la copia vieja: se cobraban las monedas y la mejora se perdía.
+  /** Replaces the contents of `save` without changing the object (other modules hold it). */
+  // Copies `s` over the save WITHOUT replacing the inner objects (upgrades,
+  // Pokémon...): open screens keep references to them. Previously they were
+  // replaced, and a purchase made right after uploading the save was
+  // recorded in the old copy: the coins were charged and the upgrade was lost.
   const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
   function assignDeep(dst, src) {
     for (const k of Object.keys(dst)) if (!(k in src)) delete dst[k];
@@ -322,7 +343,7 @@ G.DB = (() => {
   const VALID = /^[A-Za-z0-9_ñÑáéíóúÁÉÍÓÚ]{3,16}$/;
 
   // =====================================================================
-  //                               MODO LOCAL
+  //                               LOCAL MODE
   // =====================================================================
 
   async function hash(pass, salt) {
@@ -351,19 +372,30 @@ G.DB = (() => {
     return s ? migrate(s, name) : newSave(name);
   }
 
+  function unlockAll(s) {
+    const at = Date.now();
+    for (const p of G.DEX || []) {
+      if (!s.owned[p.dex]) s.owned[p.dex] = { at, from: 'gacha' };
+      if (G.Sprites && G.Sprites.hasShiny(p.dex) && !s.shiny[p.dex]) s.shiny[p.dex] = { at, from: 'gacha' };
+      const u = s.pupg[p.dex] = s.pupg[p.dex] || {};
+      for (const up of G.Upgrades ? G.Upgrades.LIST : []) u[up.id] = up.max;
+    }
+  }
+
   function beginLocal(k, name) {
     key = k; user = name; guest = false;
     save = fold(loadLocal(k, name));
+    if (UNLOCK_ALL_LOCAL && mode === 'local') { unlockAll(save); write(K_SAVE + k, save); }
     write(K_SES, k);
   }
 
   async function registerLocal(name, pass) {
     const accs = read(K_ACC) || {};
     const k = name.toLowerCase();
-    if (accs[k]) return { ok: false, error: 'Ese nombre ya existe.' };
+    if (accs[k]) return { ok: false, error: 'That name is already taken.' };
     const salt = randomSalt();
     accs[k] = { name, salt, hash: await hash(pass, salt), created: Date.now() };
-    if (!write(K_ACC, accs)) return { ok: false, error: 'El navegador no deja guardar datos (¿modo incógnito?).' };
+    if (!write(K_ACC, accs)) return { ok: false, error: 'The browser won\'t let us save data (incognito mode?).' };
     beginLocal(k, name);
     write(K_SAVE + k, save);
     return { ok: true, isNew: true };
@@ -373,7 +405,7 @@ G.DB = (() => {
     const accs = read(K_ACC) || {};
     const acc = accs[name.toLowerCase()];
     if (!acc || acc.hash !== await hash(pass || '', acc.salt)) {
-      return { ok: false, error: 'Usuario o contraseña incorrectos.' };
+      return { ok: false, error: 'Wrong username or password.' };
     }
     beginLocal(name.toLowerCase(), acc.name);
     return { ok: true, isNew: !save.partner };
@@ -388,7 +420,7 @@ G.DB = (() => {
     return true;
   }
 
-  /** Partida de una cuenta local antigua, si el nombre y la contraseña coinciden. */
+  /** Save of an old local account, if the name and password match. */
   async function legacySave(name, pass) {
     const k = (name || '').toLowerCase();
     const acc = (read(K_ACC) || {})[k];
@@ -399,61 +431,61 @@ G.DB = (() => {
   }
 
   // =====================================================================
-  //                               MODO NUBE
+  //                               CLOUD MODE
   // =====================================================================
 
   let auth = null, fs = null, rtdb = null, uid = null, unlisten = null;
   let pushT = 0, retryT = 0, pending = false, pushing = null, lastPush = 0;
-  // Como mucho una subida cada 30 min (con miles de jugadores, cada 5 min
-  // eran decenas de miles de escrituras por hora); lo que cuesta algo
-  // (gacha, mejoras), a los 30 s. La copia local se guarda siempre al momento (y se fusiona con la
-  // nube al volver a entrar), y al ocultar o cerrar la pestaña se sube lo pendiente.
-  // Tras tiradas y compras se sube a los 3 min (era 30 s: quien hacía muchas tiradas
-  // guardaba 2 veces por minuto y eran millones de escrituras al día). Lo hecho sigue
-  // en la copia del navegador al momento, y se sube al salir de la pestaña.
-  // Desde el 13-10-2026, lo normal cada 2 h (era 30 min: 216.000 jugadores al día
-  // guardaban unas 12 millones de veces); al cerrar la pestaña, siempre; al
-  // cambiar de pestaña, si hace más de 30 min.
-  // Lo que vale algo (tiradas, compras, Pokémon nuevos, shinies, premios,
-  // récords que entran en un top) se sube enseguida, y al acabar cada partida
-  // como mucho cada 30 min:
-  // con 2 h, quien abría el juego en otro aparato (o en el navegador de otra
-  // app) veía la copia vieja de la nube y creía que lo había perdido.
-  // Desde el 18-10-2026, lo urgente como mucho cada 30 min (era 15 s, y con el
-  // mínimo de 65 s entre subidas quien hacía tiradas o mejoras guardaba casi
-  // cada minuto). Al cerrar la pestaña se intenta subir lo pendiente, y para
-  // no depender de eso está el botón Guardar de la barra de arriba (saveNow).
-  // Desde el 20-10-2026 (los guardados eran ~1/4 de las escrituras de Firestore),
-  // a la nube SÓLO se sube:
-  //   - con el botón Guardar (lo decide el jugador)
-  //   - antes de recargar por una actualización (updater.js, G.DB.flush)
-  //   - al cerrar sesión
-  // Nada más: ni solo cada cierto tiempo, ni al entrar, ni al cerrar la pestaña.
-  // Todo se guarda al momento en este navegador igualmente, y al entrar se junta
-  // con lo de la nube. Y se escribe sin leer antes (era una transacción: 1
-  // lectura + 1 escritura); si juegas en dos aparatos a la vez, gana el último
-  // que guarda.
+  // At most one upload every 30 min (with thousands of players, every 5 min
+  // meant tens of thousands of writes per hour); anything that costs something
+  // (gacha, upgrades), after 30 s. The local copy is always saved immediately (and merged with the
+  // cloud on the next sign-in), and pending changes are uploaded when the tab is hidden or closed.
+  // After pulls and purchases it uploads after 3 min (it was 30 s: whoever did lots of pulls
+  // saved twice a minute, adding up to millions of writes a day). What was done is still
+  // in the browser copy immediately, and is uploaded when leaving the tab.
+  // Since 13-10-2026, the normal interval is every 2 h (it was 30 min: 216,000 players a day
+  // saved about 12 million times); on closing the tab, always; on
+  // switching tabs, if more than 30 min have passed.
+  // Anything valuable (pulls, purchases, new Pokémon, shinies, rewards,
+  // records that make a top list) is uploaded right away, and at the end of each run
+  // at most every 30 min:
+  // with 2 h, whoever opened the game on another device (or in another
+  // app's browser) saw the old cloud copy and thought they had lost it.
+  // Since 18-10-2026, urgent uploads at most every 30 min (it was 15 s, and with the
+  // 65 s minimum between uploads, whoever did pulls or upgrades saved almost
+  // every minute). On closing the tab it tries to upload pending changes, and so as
+  // not to depend on that there's the Save button in the top bar (saveNow).
+  // Since 20-10-2026 (saves were ~1/4 of Firestore writes),
+  // uploads to the cloud happen ONLY:
+  //   - with the Save button (the player decides)
+  //   - before reloading for an update (updater.js, G.DB.flush)
+  //   - on sign-out
+  // Nothing else: not on a timer, not on sign-in, not on closing the tab.
+  // Everything is still saved immediately in this browser, and on sign-in it's merged
+  // with the cloud data. And it writes without reading first (it was a transaction: 1
+  // read + 1 write); if you play on two devices at once, the last one
+  // to save wins.
   let syncState = 'local';           // 'ok' | 'syncing' | 'pending' | 'offline' | 'local'
   const listeners = new Set();
 
-  function setSync(s) { syncState = s; listeners.forEach(fn => { try { fn(s); } catch (e) { /* nada */ } }); }
+  function setSync(s) { syncState = s; listeners.forEach(fn => { try { fn(s); } catch (e) { /* nothing */ } }); }
 
   function loadScript(src) {
     return new Promise((res, rej) => {
       const el = document.createElement('script');
       el.src = src; el.async = true;
-      el.onload = res; el.onerror = () => rej(new Error('No se pudo cargar ' + src));
+      el.onload = res; el.onerror = () => rej(new Error('Could not load ' + src));
       document.head.appendChild(el);
     });
   }
 
   /*
-   * La nube (Firebase) sólo desde la web oficial: el
-   * código está en GitHub, y una copia publicada en otra web sin cambiar
-   * firebase-config.js guardaría sus cuentas y partidas en NUESTRO proyecto
-   * (y lo pagaríamos nosotros). Ahí el juego va en modo local. Lo que lo
-   * cierra de verdad es la clave de la API restringida a estos dominios en
-   * Google Cloud; esto frena las copias que ni lo miran (14-10-2026).
+   * The cloud (Firebase) only from the official site: the
+   * code is on GitHub, and a copy published on another site without changing
+   * firebase-config.js would store its accounts and saves in OUR project
+   * (and we'd pay for it). There the game runs in local mode. What really
+   * locks it down is the API key restricted to these domains in
+   * Google Cloud; this stops copies that don't even look at it (14-10-2026).
    */
   const HOSTS = ['pokesurvivor.com', 'www.pokesurvivor.com', 'jpter78.github.io', 'localhost', '127.0.0.1'];
 
@@ -465,16 +497,16 @@ G.DB = (() => {
     await loadScript(SDK + 'firebase-app-compat.js');
     await loadScript(SDK + 'firebase-auth-compat.js');
     await loadScript(SDK + 'firebase-firestore-compat.js');
-    // Base de datos en tiempo real: amigos en línea, invitaciones y salas.
+    // Realtime Database: online friends, invitations and rooms.
     if (cfg.databaseURL) await loadScript(SDK + 'firebase-database-compat.js');
     firebase.initializeApp(cfg);
     auth = firebase.auth();
     fs = firebase.firestore();
-    // Algunas redes y antivirus cortan las actualizaciones en directo (amigos,
-    // invitaciones): Firebase prueba otra forma de recibirlas si hace falta.
-    try { fs.settings({ experimentalAutoDetectLongPolling: true }); } catch (e) { /* ya estaba */ }
+    // Some networks and antivirus software cut off live updates (friends,
+    // invitations): Firebase tries another way to receive them if needed.
+    try { fs.settings({ experimentalAutoDetectLongPolling: true }); } catch (e) { /* already set */ }
     rtdb = cfg.databaseURL ? firebase.database() : null;
-    // Sólo para pruebas: { ..., emulator: true } usa el emulador local de Firebase.
+    // Testing only: { ..., emulator: true } uses the local Firebase emulator.
     if (cfg.emulator) {
       auth.useEmulator('http://127.0.0.1:9099');
       fs.useEmulator('127.0.0.1', 8080);
@@ -482,17 +514,17 @@ G.DB = (() => {
     }
     await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
     auth.languageCode = 'es';
-    // (Al salir de la pestaña ya no se sube nada: sólo con Guardar, ver MODO NUBE.
-    // Y al volver tampoco se lee la nube desde el 20-10-2026: lo del otro aparato
-    // se trae al recargar la página; pullSoon queda sin usar.)
+    // (Nothing is uploaded on leaving the tab anymore: only with Save, see CLOUD MODE.
+    // And since 20-10-2026 the cloud isn't read on return either: the other device's data
+    // is fetched when the page reloads; pullSoon is left unused.)
     return true;
   }
 
   /*
-   * Al volver al juego tras más de 30 min fuera (el móvil con la pestaña
-   * abierta de ayer), se baja la partida de la nube y se junta con la de aquí
-   * (1 lectura): así se ve lo conseguido en el otro aparato. En plena partida
-   * se espera a volver al menú.
+   * When returning to the game after more than 30 min away (the phone with
+   * yesterday's tab still open), the cloud save is downloaded and merged with the local one
+   * (1 read): that way you see what was earned on the other device. In the middle of a run
+   * it waits until you're back in the menu.
    */
   const PULL_GAP = 30 * 60 * 1000;
   let lastPull = 0, pullT = 0;
@@ -507,24 +539,24 @@ G.DB = (() => {
       applyInPlace(merge(plain(fold(save)), migrate(snap.data().save)));
       write(K_CLOUD + uid, save);
       if (G.UI && G.UI.refreshCoins) G.UI.refreshCoins();
-    }).catch(e => console.warn('[DB] no se pudo bajar la partida:', e.code || e.message));
+    }).catch(e => console.warn('[DB] could not download the save:', e.code || e.message));
   }
 
-  /** Firebase pide email: el nombre se codifica en uno interno, único y válido. */
+  /** Firebase requires an email: the name is encoded into an internal, unique and valid one. */
   function nameToEmail(name) {
     const hex = [...new TextEncoder().encode(name.trim().toLowerCase())].map(b => b.toString(16).padStart(2, '0')).join('');
     return hex + '@' + NAME_DOMAIN;
   }
 
   function displayNameOf(u) {
-    const n = ((u && u.displayName) || 'Entrenador').trim().split(/\s+/)[0].replace(/[^A-Za-z0-9_ñÑáéíóúÁÉÍÓÚ]/g, '');
-    return (n || 'Entrenador').slice(0, 16);
+    const n = ((u && u.displayName) || 'Trainer').trim().split(/\s+/)[0].replace(/[^A-Za-z0-9_ñÑáéíóúÁÉÍÓÚ]/g, '');
+    return (n || 'Trainer').slice(0, 16);
   }
 
   const docRef = () => fs.collection('saves').doc(uid);
-  const plain = s => JSON.parse(JSON.stringify(s));      // Firestore no admite undefined
+  const plain = s => JSON.parse(JSON.stringify(s));      // Firestore doesn't accept undefined
 
-  /** Abre la partida de la nube de un usuario recién autenticado. */
+  /** Opens the cloud save of a freshly authenticated user. */
   async function openCloud(u, opts = {}) {
     uid = u.uid;
     const cached = read(K_CLOUD + uid);
@@ -533,7 +565,7 @@ G.DB = (() => {
       const snap = await docRef().get();
       remote = snap.exists ? snap.data().save : null;
     } catch (e) {
-      if (!cached) throw e;                // sin conexión y sin copia: no hay nada que abrir
+      if (!cached) throw e;                // offline and no copy: nothing to open
       online = false;
     }
     let s = merge(cached && fold(migrate(cached)), remote && migrate(remote));
@@ -546,8 +578,8 @@ G.DB = (() => {
     key = uid; user = save.name; guest = false;
     write(K_CLOUD + uid, save);
     lastPull = Date.now();
-    // Si esta copia tiene algo que la nube no (cuenta nueva, progreso sin subir),
-    // se queda pendiente hasta que pulses Guardar (ya no se sube sola al entrar).
+    // If this copy has something the cloud doesn't (new account, unuploaded progress),
+    // it stays pending until you press Save (it no longer uploads on its own at sign-in).
     const same = remote && !opts.legacy && (!cached || (cached.updated || 0) <= (remote.updated || 0));
     lastPush = Date.now();
     if (!online) { pending = true; setSync('offline'); }
@@ -556,25 +588,25 @@ G.DB = (() => {
   }
 
   /*
-   * Ya no se escucha el documento en vivo (cada cambio costaba una lectura).
-   * Si juegas en dos ordenadores, las partidas se fusionan al entrar y en
-   * cada subida (transacción con merge()).
+   * The document is no longer listened to live (each change cost a read).
+   * If you play on two computers, the saves are merged on sign-in and on
+   * each upload (transaction with merge()).
    */
   function stopListening() { if (unlisten) { unlisten(); unlisten = null; } }
 
   /*
-   * Si el admin ha baneado la cuenta del ranking (ban = true en la nube, ver
-   * firestore.rules), cada guardado tiene que conservarlo: sólo se escriben
-   * save, updatedAt y v (mergeFields) y el resto del documento (ban) se queda.
-   * Nunca se sube dos veces en menos de 65 s; mientras, todo está en el navegador.
+   * If the admin has banned the account from the ranking (ban = true in the cloud, see
+   * firestore.rules), every save must preserve it: only
+   * save, updatedAt and v are written (mergeFields) and the rest of the document (ban) stays.
+   * Never uploads twice within 65 s; meanwhile, everything is in the browser.
    */
   const K_OK = 'ps.cloudok.', MIN_GAP = 65000;
   const sinceOk = () => Date.now() - (+read(K_OK + uid) || 0);
 
-  /** Sube la partida tal cual (sin leer la nube antes: lo de la nube ya se juntó al entrar). */
+  /** Uploads the save as is (without reading the cloud first: cloud data was already merged at sign-in). */
   function pushNow() {
     if (mode !== 'cloud' || guest || !save || !uid) return Promise.resolve();
-    // Si ya hay una subida en marcha, se hace otra justo después (para lo que haya cambiado mientras).
+    // If an upload is already in progress, another runs right after (for whatever changed in the meantime).
     if (pushing) { pending = true; return pushing.then(() => (pending ? pushNow() : undefined)); }
     clearTimeout(pushT); pushT = 0; pushDue = 0;
     if (navigator.onLine === false) {
@@ -591,28 +623,28 @@ G.DB = (() => {
     setSync('syncing');
     const doc = { save: plain(fold(save)), updatedAt: firebase.firestore.FieldValue.serverTimestamp(), v: VERSION };
     const wr = docRef().set(doc, { mergeFields: ['save', 'updatedAt', 'v'] });
-    // Si la red se cae a medias, Firestore puede quedarse esperando: tope de 12 s.
+    // If the network drops midway, Firestore may hang waiting: 12 s cap.
     const timeout = new Promise((_, rej) => setTimeout(() => rej({ code: 'unavailable' }), 12000));
     pushing = Promise.race([wr, timeout]).then(() => {
       fails = 0;
       write(K_OK + uid, Date.now());
-      // (Lo cambiado mientras se subía queda pendiente para el próximo Guardar.)
+      // (Whatever changed during the upload stays pending for the next Save.)
       setSync(pending ? 'pending' : 'ok');
       if (G.UI && G.UI.refreshCoins) G.UI.refreshCoins();
     }).catch(e => {
-      console.warn('[DB] no se pudo sincronizar:', e.code || e.message);
+      console.warn('[DB] could not sync:', e.code || e.message);
       pending = true;
       setSync(navigator.onLine === false || e.code === 'unavailable' ? 'offline' : 'pending');
-      // Lo pediste tú (Guardar o una actualización): se reintenta solo, con espera creciente.
+      // You requested it (Save or an update): it retries on its own, with increasing backoff.
       scheduleRetry();
     }).finally(() => { pushing = null; });
     return pushing;
   }
 
   /**
-   * Botón Guardar: sube ya lo pendiente. Si no hay nada pendiente no gasta
-   * nada, y si se acaba de subir hace menos de 65 s (MIN_GAP) se sube en
-   * cuanto se pueda. → { ok, why?: 'local'|'guest'|'done'|'wait'|'offline'|'fail', secs? }
+   * Save button: uploads pending changes now. If nothing is pending it costs
+   * nothing, and if it was uploaded less than 65 s ago (MIN_GAP) it uploads as
+   * soon as possible. → { ok, why?: 'local'|'guest'|'done'|'wait'|'offline'|'fail', secs? }
    */
   async function saveNow() {
     if (guest || !save) return { ok: false, why: 'guest' };
@@ -622,14 +654,14 @@ G.DB = (() => {
     const wait = MIN_GAP - sinceOk();
     if (!pushing && wait > 0) { pending = true; setSync('pending'); schedulePush(wait + 500); return { ok: true, why: 'wait', secs: Math.ceil(wait / 1000) + 1 }; }
     await pushNow();
-    if (pushing) await pushing;          // (si había otra subida en marcha, también la que va detrás)
+    if (pushing) await pushing;          // (if another upload was in progress, also the one queued behind it)
     if (syncState === 'ok') return { ok: true };
-    // Lo cambiado mientras subía va en la siguiente, que espera los 65 s.
+    // Whatever changed during the upload goes in the next one, which waits the 65 s.
     if (syncState === 'pending' && pushT) return { ok: true, why: 'wait', secs: Math.max(1, Math.ceil((pushDue - Date.now()) / 1000)) };
     return { ok: false, why: syncState === 'offline' ? 'offline' : 'fail' };
   }
 
-  // Si ya había una subida programada antes, se respeta (una compra no espera a la siguiente partida).
+  // If an earlier upload was already scheduled, it's kept (a purchase doesn't wait for the next run).
   let pushDue = 0;
   function schedulePush(ms) {
     const due = Date.now() + ms;
@@ -638,9 +670,9 @@ G.DB = (() => {
     pushT = setTimeout(() => { pushT = 0; pushDue = 0; pushNow(); }, ms);
   }
   /**
-   * Reintento con espera creciente: 15 s, 30 s, 1 min, 2 min... hasta 10 min.
-   * Con muchos jugadores, reintentar siempre a los 15 s cuando Firebase falla
-   * (cupo agotado, caída) multiplicaba las lecturas (pasó el 10-10-2026).
+   * Retry with increasing backoff: 15 s, 30 s, 1 min, 2 min... up to 10 min.
+   * With many players, always retrying after 15 s when Firebase fails
+   * (quota exhausted, outage) multiplied the reads (happened on 10-10-2026).
    */
   let fails = 0;
   function scheduleRetry() {
@@ -653,55 +685,55 @@ G.DB = (() => {
   function authError(e) {
     const c = (e && e.code) || '';
     const M = {
-      'auth/email-already-in-use': 'Ese nombre ya existe.',
-      'auth/invalid-credential': 'Usuario o contraseña incorrectos.',
-      'auth/invalid-login-credentials': 'Usuario o contraseña incorrectos.',
-      'auth/wrong-password': 'Usuario o contraseña incorrectos.',
-      'auth/user-not-found': 'Usuario o contraseña incorrectos.',
-      'auth/weak-password': 'La contraseña debe tener al menos 6 caracteres.',
-      'auth/too-many-requests': 'Demasiados intentos seguidos. Espera un poco.',
-      'auth/network-request-failed': 'Sin conexión a internet.',
-      'auth/popup-blocked': 'El navegador bloqueó la ventana de Google. Permite las ventanas emergentes.',
-      'auth/unauthorized-domain': 'Este dominio no está autorizado en Firebase (Authentication > Configuración > Dominios autorizados).',
-      'auth/operation-not-allowed': 'Ese método de inicio de sesión no está activado en Firebase.',
-      // Registro de cuentas nuevas desactivado en Firebase (Authentication > Configuración).
-      'auth/admin-restricted-operation': 'Ahora mismo no se pueden crear cuentas nuevas. Si ya tienes cuenta, entra normal; si no, puedes jugar como invitado.',
-      'auth/requires-recent-login': 'Por seguridad, vuelve a iniciar sesión y repite la operación.',
-      'permission-denied': 'La base de datos rechazó el acceso (revisa las reglas de Firestore).',
-      'unavailable': 'Sin conexión con la base de datos.'
+      'auth/email-already-in-use': 'That name is already taken.',
+      'auth/invalid-credential': 'Wrong username or password.',
+      'auth/invalid-login-credentials': 'Wrong username or password.',
+      'auth/wrong-password': 'Wrong username or password.',
+      'auth/user-not-found': 'Wrong username or password.',
+      'auth/weak-password': 'The password must be at least 6 characters long.',
+      'auth/too-many-requests': 'Too many attempts in a row. Please wait a moment.',
+      'auth/network-request-failed': 'No internet connection.',
+      'auth/popup-blocked': 'The browser blocked the Google window. Please allow pop-ups.',
+      'auth/unauthorized-domain': 'This domain is not authorized in Firebase (Authentication > Settings > Authorized domains).',
+      'auth/operation-not-allowed': 'That sign-in method is not enabled in Firebase.',
+      // New account sign-up disabled in Firebase (Authentication > Settings).
+      'auth/admin-restricted-operation': 'New accounts cannot be created right now. If you already have an account, sign in as usual; otherwise, you can play as a guest.',
+      'auth/requires-recent-login': 'For security, please log in again and repeat the action.',
+      'permission-denied': 'The database denied access (check the Firestore rules).',
+      'unavailable': 'No connection to the database.'
     };
     if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return '';
-    return M[c] || ('Error: ' + (c || (e && e.message) || 'desconocido'));
+    return M[c] || ('Error: ' + (c || (e && e.message) || 'unknown'));
   }
 
   // =====================================================================
-  //                           API PÚBLICA
+  //                           PUBLIC API
   // =====================================================================
 
   let readyP = null;
 
-  /** Arranca la base de datos y recupera la sesión anterior. → true si hay sesión. */
+  /** Starts the database and restores the previous session. → true if there's a session. */
   function ready() {
     if (readyP) return readyP;
     readyP = (async () => {
       try { if (await initCloud()) mode = 'cloud'; }
-      catch (e) { console.warn('[DB] sin nube:', e.message); localReason = 'error'; mode = 'local'; }
+      catch (e) { console.warn('[DB] no cloud:', e.message); localReason = 'error'; mode = 'local'; }
       if (mode === 'local') { setSync('local'); return restoreLocal(); }
       const u = await new Promise(res => { const off = auth.onAuthStateChanged(x => { off(); res(x); }); });
       if (!u) return false;
       try { await openCloud(u); return true; }
-      catch (e) { console.warn('[DB] no se pudo abrir la partida:', e.code || e.message); return false; }
+      catch (e) { console.warn('[DB] could not open the save:', e.code || e.message); return false; }
     })();
     return readyP;
   }
 
   async function register(name, pass) {
     name = (name || '').trim();
-    if (!VALID.test(name)) return { ok: false, error: 'El nombre debe tener 3-16 letras, números o _.' };
+    if (!VALID.test(name)) return { ok: false, error: 'The name must be 3-16 letters, numbers or _.' };
     const min = mode === 'cloud' ? 6 : 4;
-    if ((pass || '').length < min) return { ok: false, error: `La contraseña debe tener al menos ${min} caracteres.` };
+    if ((pass || '').length < min) return { ok: false, error: `The password must be at least ${min} characters long.` };
     if (mode === 'local') return registerLocal(name, pass);
-    // Tope de cuentas del mes (Firebase cobra a partir de 50.000 al mes).
+    // Monthly account cap (Firebase charges beyond 50,000 per month).
     try {
       const legacy = await legacySave(name, pass);
       const cred = await auth.createUserWithEmailAndPassword(nameToEmail(name), pass);
@@ -722,7 +754,7 @@ G.DB = (() => {
   }
 
   async function loginWithGoogle() {
-    if (mode !== 'cloud') return { ok: false, error: 'Entrar con Google necesita la versión publicada del juego.' };
+    if (mode !== 'cloud') return { ok: false, error: 'Google sign-in needs the online version of the game.' };
     try {
       const cred = await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
       await openCloud(cred.user, { name: displayNameOf(cred.user) });
@@ -730,7 +762,7 @@ G.DB = (() => {
     } catch (e) { return { ok: false, error: authError(e) }; }
   }
 
-  /** Cambia el nombre que se ve en la partida (al elegir apodo). */
+  /** Changes the name shown in the save (when choosing a nickname). */
   function setName(n) {
     if (!save || guest) return;
     save.name = n; user = n;
@@ -738,16 +770,16 @@ G.DB = (() => {
   }
 
   function playAsGuest() {
-    user = 'Invitado'; key = null; guest = true; uid = null;
-    save = newSave('Invitado');
+    user = 'Guest'; key = null; guest = true; uid = null;
+    save = newSave('Guest');
     if (mode === 'local') remove(K_SES);
     return { ok: true, isNew: true };
   }
 
   /**
-   * Guarda la partida actual (no hace nada en modo invitado). En el navegador,
-   * al momento; en la nube, cuando pulses Guardar (queda pendiente: ver arriba,
-   * MODO NUBE). urgent ya no cambia nada (se queda por si vuelve a hacer falta).
+   * Saves the current game (does nothing in guest mode). In the browser,
+   * immediately; in the cloud, when you press Save (it stays pending: see above,
+   * CLOUD MODE). urgent no longer changes anything (kept in case it's needed again).
    */
   function commit(urgent = false) {
     if (guest || !key || !save) return false;
@@ -756,19 +788,19 @@ G.DB = (() => {
     if (mode === 'local') return write(K_SAVE + key, save);
     write(K_CLOUD + uid, save);
     pending = true;
-    setSync('pending');                // se sube al pulsar Guardar
+    setSync('pending');                // uploaded when Save is pressed
     return true;
   }
 
-  /** Funciones que se ejecutan al cerrar sesión o borrar la cuenta (amigos, salas...). */
+  /** Functions run on sign-out or account deletion (friends, rooms...). */
   const leaveHooks = [];
 
   async function logout() {
-    for (const fn of leaveHooks) { try { await fn('logout'); } catch (e) { /* nada */ } }
+    for (const fn of leaveHooks) { try { await fn('logout'); } catch (e) { /* nothing */ } }
     if (mode === 'cloud' && !guest && save) {
-      if (pending) { try { await pushNow(); } catch (e) { /* queda la copia local */ } }
+      if (pending) { try { await pushNow(); } catch (e) { /* the local copy remains */ } }
       stopListening();
-      try { await auth.signOut(); } catch (e) { /* nada */ }
+      try { await auth.signOut(); } catch (e) { /* nothing */ }
     } else if (mode === 'local' && !guest) {
       commit();
       remove(K_SES);
@@ -781,18 +813,18 @@ G.DB = (() => {
   function nameAccount() { return !!(auth && auth.currentUser && (auth.currentUser.email || '').endsWith('@' + NAME_DOMAIN)); }
 
   /*
-   * Recuperar la cuenta: las de nombre y contraseña no tienen correo de verdad
-   * (no se les puede mandar un enlace), así que se les ofrece VINCULAR su Gmail:
-   * si un día olvidan la contraseña, entran con Google y es la misma cuenta.
-   * Lo hace el sistema de cuentas de Firebase (gratis): ni una lectura ni una
-   * escritura de la base de datos.
+   * Account recovery: username-and-password accounts have no real email
+   * (no link can be sent to them), so they're offered to LINK their Gmail:
+   * if they ever forget the password, they sign in with Google and it's the same account.
+   * Firebase's account system handles it (free): not a single database read or
+   * write.
    */
   function hasGoogle() {
     const u = auth && auth.currentUser;
     return !!(u && u.providerData.some(p => p.providerId === 'google.com'));
   }
   async function linkGoogle() {
-    if (!auth || !auth.currentUser) return { ok: false, error: 'Inicia sesión primero.' };
+    if (!auth || !auth.currentUser) return { ok: false, error: 'Sign in first.' };
     try {
       await auth.currentUser.linkWithPopup(new firebase.auth.GoogleAuthProvider());
       return { ok: true };
@@ -800,17 +832,17 @@ G.DB = (() => {
       const c = (e && e.code) || '';
       if (c === 'auth/provider-already-linked') return { ok: true };
       if (c === 'auth/credential-already-in-use' || c === 'auth/email-already-in-use')
-        return { ok: false, error: 'Ese Gmail ya tiene su propia cuenta del juego. Usa otro Gmail.' };
+        return { ok: false, error: 'That Gmail already has its own game account. Use another Gmail.' };
       return { ok: false, error: authError(e) };
     }
   }
 
   /**
-   * Borra la cuenta y la partida (en la nube o en este navegador).
-   * @param pass  contraseña (cuentas de nombre y contraseña)
+   * Deletes the account and the save (in the cloud or in this browser).
+   * @param pass  password (username-and-password accounts)
    */
   async function deleteAccount(pass) {
-    if (guest || !key) return { ok: false, error: 'No hay cuenta que borrar.' };
+    if (guest || !key) return { ok: false, error: 'There is no account to delete.' };
     if (mode === 'local') {
       const accs = read(K_ACC) || {};
       delete accs[key];
@@ -820,13 +852,13 @@ G.DB = (() => {
       return { ok: true };
     }
     try {
-      // Primero se confirma quién eres: Firebase sólo deja borrar la cuenta si
-      // se ha entrado hace poco. Antes se borraban los datos y luego fallaba
-      // ese último paso: la cuenta quedaba vacía pero existía y su nombre no
-      // se podía volver a usar.
+      // First confirm who you are: Firebase only allows deleting the account if
+      // you signed in recently. Previously the data was deleted and then that
+      // last step failed: the account was left empty but still existed and its name
+      // couldn't be reused.
       const cu = auth.currentUser;
       if (nameAccount()) {
-        if (!pass) return { ok: false, error: 'Escribe tu contraseña.' };
+        if (!pass) return { ok: false, error: 'Type your password.' };
         await cu.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(cu.email, pass));
       } else {
         await cu.reauthenticateWithPopup(new firebase.auth.GoogleAuthProvider());
@@ -834,7 +866,7 @@ G.DB = (() => {
       clearTimeout(pushT); clearTimeout(retryT); pending = false;
       stopListening();
       for (const fn of leaveHooks) await fn('delete');
-      // (Una cuenta baneada no puede borrar su guardado, ver firestore.rules: se queda.)
+      // (A banned account can't delete its save, see firestore.rules: it stays.)
       await docRef().delete().catch(() => {});
       remove(K_CLOUD + uid);
       await auth.currentUser.delete();
@@ -843,7 +875,7 @@ G.DB = (() => {
     } catch (e) { return { ok: false, error: authError(e) }; }
   }
 
-  // ---------------- helpers de partida ----------------
+  // ---------------- save helpers ----------------
 
   function owns(dex) { return !!(save && save.owned[dex]); }
 
@@ -853,7 +885,7 @@ G.DB = (() => {
 
   function ownsShiny(dex) { return !!(save && save.shiny && save.shiny[dex]); }
 
-  /** Favoritos de la colección. */
+  /** Collection favorites. */
   function isFav(dex) { return !!(save && save.dfav && +save.dfav[dex] > 0); }
   function setFav(dex, on) {
     if (!save) return;
@@ -862,14 +894,14 @@ G.DB = (() => {
     commit();
   }
 
-  /** Mejoras compradas para un Pokémon: { id -> nivel }. */
+  /** Upgrades bought for a Pokémon: { id -> level }. */
   function upgradesOf(dex) {
     if (!save) return {};
     save.pupg = save.pupg || {};
     return save.pupg[dex] || (save.pupg[dex] = {});
   }
 
-  /** Da la versión shiny (y la normal, si no la tenía). Devuelve true si es nueva. */
+  /** Grants the shiny version (and the normal one, if missing). Returns true if it's new. */
   function grantShiny(dex, from) {
     grant(dex, from);
     if (save.shiny[dex]) return false;
@@ -882,11 +914,11 @@ G.DB = (() => {
     owns, grant, ownsShiny, grantShiny, merge, setName, upgradesOf, isFav, setFav,
     onSync(fn) { listeners.add(fn); },
     onLeave(fn) { leaveHooks.push(fn); },
-    /** Acceso de bajo nivel para los módulos de red (sólo en modo nube). */
+    /** Low-level access for the network modules (cloud mode only). */
     get fb() { return mode === 'cloud' ? { auth, fs, rtdb, uid, emulator: !!(G.FIREBASE_CONFIG || {}).emulator } : null; },
-    /** ¿Está disponible lo online (amigos, ranking, multijugador)? */
+    /** Are online features available (friends, ranking, multiplayer)? */
     get online() { return mode === 'cloud' && !guest && !!uid && !!save; },
-    /** ¿La cuenta es de usuario y contraseña (no de Google)? */
+    /** Is it a username-and-password account (not Google)? */
     get nameAccount() { return nameAccount(); },
     get hasGoogle() { return hasGoogle(); }, linkGoogle,
     get mode() { return mode; },

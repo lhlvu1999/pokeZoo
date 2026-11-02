@@ -1,0 +1,2252 @@
+/* ============ park.css — Pokemon Park page ============
+ * Loaded after style.css, which supplies the shared look: the blue PMD boxes, buttons, tabs,
+ * type chips, toast and the Pixelify font. This file only adds the park layout (design doc 10.4):
+ *
+ *   #park-app     grid: the scene (#park-stage, takes everything) over the bar (#park-bar, the launcher)
+ *   #park-popups  one .pk-pop (dimmed backdrop) per open popup, each with a .pk-dialog: header (title,
+ *                 close button) and a scrolling body. Centered on desktop, a bottom sheet on phones.
+ *   z-order       scene and bar (0) < the walk #pkx (10) < popups (15) < .scr screens (20: catch scene,
+ *                 walk pause menu) < toast (60)
+ *   breakpoints   <= 1599px alert badges lose their text    <= 1179px bar labels and stat labels go
+ *                 <= 640px  phone: bar in two rows, popups are bottom sheets, 44px touch targets
+ *                 <= 520px tall  landscape phone: compact bar and dialogs
+ * Typography as in style.css: pixel font for titles, buttons, tabs and short labels; the readable sans for sentences.
+ */
+:root {
+  /* Safe areas (iOS notch and home indicator), in variables so they can be tested with fallback values. */
+  --pk-safe-t: env(safe-area-inset-top, 0px);
+  --pk-safe-r: env(safe-area-inset-right, 0px);
+  --pk-safe-b: env(safe-area-inset-bottom, 0px);
+  --pk-safe-l: env(safe-area-inset-left, 0px);
+  --pk-line: rgba(
+    244,
+    248,
+    255,
+    0.2
+  ); /* quiet border of chips, tiles and cards */
+  --pk-tile: rgba(0, 0, 0, 0.25); /* dark tile background */
+}
+#park-app {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a wide bar must never widen the scene */
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: #0b1220;
+}
+.pk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+/* A toast is only read: it never takes a press away from the bar under it (on a phone it covers the launchers for seconds). */
+.toast {
+  pointer-events: none;
+}
+
+/* ---------- the scene ---------- */
+#park-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+#park-cv {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#park-hint {
+  position: absolute;
+  left: max(12px, var(--pk-safe-l));
+  bottom: 10px;
+  max-width: calc(100% - 24px - var(--pk-safe-l) - var(--pk-safe-r));
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(10, 20, 50, 0.75);
+  color: var(--muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+/* ---------- minimal view: the bar ---------- */
+#park-bar {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 6px max(12px, var(--pk-safe-r)) calc(6px + var(--pk-safe-b))
+    max(12px, var(--pk-safe-l));
+  background: linear-gradient(180deg, var(--box1), var(--box2));
+  border-top: 3px solid var(--edge);
+  box-shadow: inset 0 2px 0 var(--edge-in);
+  text-shadow: 2px 2px 0 var(--shadow);
+}
+#park-app.walking #park-bar {
+  display: none; /* the real-time walk owns the screen; its own HUD has the pause button */
+}
+.pk-bar-tabs {
+  display: flex;
+  gap: 6px;
+}
+.pk-bar-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-left: auto;
+}
+.pk-bar-alerts {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto; /* many alerts at once scroll instead of pushing the stats away */
+  scrollbar-width: none;
+}
+/* Every control of the bar and of the detail header is a pixel-font button of at least 44px. */
+.pk-btab,
+.pk-alert-b,
+.pk-stats,
+.pk-close {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 2px solid var(--pk-line);
+  background: var(--pk-tile);
+  color: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-shadow: inherit;
+  cursor: pointer;
+}
+.pk-btab {
+  position: relative;
+}
+.pk-btab:hover,
+.pk-alert-b:hover,
+.pk-stats:hover {
+  border-color: rgba(244, 248, 255, 0.6);
+}
+.pk-btab .pk-count {
+  margin-left: 0;
+}
+.pk-alert-b {
+  flex: 0 0 auto;
+  border-color: var(--gold);
+  background: rgba(255, 210, 63, 0.14);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.pk-stats {
+  gap: 12px;
+  white-space: nowrap;
+}
+.pk-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pk-st .pk-lbl {
+  color: var(--muted);
+  font-weight: 400;
+}
+.pk-st .pk-badge {
+  padding: 1px 6px;
+}
+
+/* ---------- popups: a centered dialog (a bottom sheet on phones) over a dimmed backdrop ---------- */
+#park-popups {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none; /* only an open popup catches the pointer */
+}
+.pk-pop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, var(--pk-safe-t)) max(12px, var(--pk-safe-r)) max(12px, var(--pk-safe-b)) max(12px, var(--pk-safe-l));
+  background: rgba(3, 6, 16, 0.62); /* the park scene stays visible and alive behind it */
+  pointer-events: auto;
+  animation: pk-fade 0.16s ease-out;
+}
+.pk-pop.under {
+  visibility: hidden; /* kept as it was, under the popup that opened on top of it */
+}
+.pk-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--box1), var(--box2));
+  border: 3px solid var(--edge);
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 3px var(--edge-out),
+    inset 0 0 0 2px var(--edge-in),
+    0 18px 50px rgba(0, 0, 0, 0.55);
+  text-shadow: 2px 2px 0 var(--shadow);
+  animation: pk-rise 0.18s ease-out;
+}
+.pk-dialog:focus {
+  outline: none;
+}
+.pk-dlg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 2px solid var(--edge-in);
+}
+.pk-dlg-head h2 {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-size: 22px;
+  color: var(--gold);
+  letter-spacing: 0.5px;
+  overflow-wrap: anywhere;
+}
+.pk-close {
+  flex: 0 0 auto;
+  padding: 0 12px;
+  border-color: var(--edge);
+  font-size: 26px;
+  line-height: 1;
+}
+.pk-dlg-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px 18px;
+}
+@keyframes pk-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pk-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes pk-sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+/* Links between popups, and the way back to the popup a page came from. */
+.pk-links {
+  margin-top: 4px;
+}
+.pk-back {
+  margin: 0 0 10px;
+}
+.pk-dialog .field {
+  width: 100%;
+  margin-top: 8px;
+}
+
+/* Summary strip: the numbers of the section at a glance, above the cards. */
+.pk-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.pk-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 96px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--pk-tile);
+  border: 2px solid var(--pk-line);
+}
+.pk-stat-k {
+  font-family: var(--font-body);
+  font-size: 12px;
+  color: var(--muted);
+}
+.pk-stat-v {
+  font-size: 18px;
+}
+.pk-stat-v small {
+  font-size: 13px;
+}
+
+/* The biome list of the unlock popup, and the report. */
+.pk-biomes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 6px;
+}
+.pk-biomes .pk-opt {
+  margin-bottom: 0;
+}
+.pk-report {
+  border-color: var(--gold);
+  background: rgba(255, 210, 63, 0.08);
+}
+.pk-report h3 {
+  font-size: 20px;
+  color: var(--gold);
+}
+.pk-report h3:focus {
+  outline: none;
+}
+
+/* ---------- header resources, rank, and the park cards ---------- */
+.pk-res {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 15px;
+}
+.pk-res span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* Reputation progress toward the next rank. */
+.pk-rep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pk-rep .bar {
+  flex: 0 0 64px;
+  height: 7px;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.pk-rep.wide .bar {
+  flex: 1;
+  height: 10px;
+}
+.pk-rep .bar i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+
+/* The park switcher at the top of the Park popup: one chip per park (emblem, name, a health dot, an alert dot) and "+ New park". */
+.pk-switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.pk-chip-park {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 22px;
+  border: 2px solid var(--pk-line);
+  background: rgba(0, 0, 0, 0.25);
+  color: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pk-chip-park:hover {
+  border-color: rgba(244, 248, 255, 0.6);
+}
+.pk-chip-park.on {
+  border-color: var(--gold);
+  background: rgba(255, 210, 63, 0.14);
+}
+.pk-chip-park.add {
+  border-style: dashed;
+}
+.pk-chip-park.add.locked {
+  opacity: 0.8;
+}
+.pk-cp-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Dots: round for health (green, amber, red), a diamond for "something to do": the shape differs, not only the colour. */
+.pk-dot {
+  flex: none;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid rgba(10, 20, 50, 0.85);
+  box-sizing: content-box;
+}
+.pk-dot.hi {
+  background: #5fe08a;
+}
+.pk-dot.mid {
+  background: #ffd23f;
+}
+.pk-dot.lo {
+  background: #ff5f6d;
+}
+.pk-dot.alert {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: #ffa24c;
+  border-color: #fff;
+  transform: rotate(45deg);
+}
+.pk-card {
+  background: rgba(0, 0, 0, 0.22);
+  border: 2px solid rgba(244, 248, 255, 0.22);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.pk-card h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.pk-card p {
+  margin: 4px 0;
+}
+.pk-muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+.pk-badge {
+  padding: 1px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #10131a;
+  text-shadow: none;
+}
+.pk-badge.lo {
+  background: var(--red);
+}
+.pk-badge.mid {
+  background: var(--gold);
+}
+.pk-badge.hi {
+  background: var(--green);
+}
+
+.pk-bar {
+  display: grid;
+  grid-template-columns: 82px 1fr 46px;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  margin: 4px 0;
+}
+.pk-bar .bar {
+  height: 9px;
+  background: rgba(0, 0, 0, 0.4);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.pk-bar .bar i {
+  display: block;
+  height: 100%;
+}
+.pk-bar .lo {
+  background: var(--red);
+}
+.pk-bar .mid {
+  background: var(--gold);
+}
+.pk-bar .hi {
+  background: var(--green);
+}
+.pk-bar b {
+  text-align: right;
+}
+.pk-why {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.pk-why summary {
+  cursor: pointer;
+}
+.pk-why ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+.pk-why .neg {
+  color: #ffb0b8;
+}
+.pk-why .pos {
+  color: #b6f5c8;
+}
+
+.pk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pk-actions .btn,
+.pk-opt {
+  font-size: 14px;
+  padding: 6px 12px;
+}
+.pk-opt {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 6px;
+}
+.pk-opt small {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pk-opt:disabled small {
+  color: #ffb0b8;
+}
+
+.pk-slots {
+  display: grid;
+  gap: 6px;
+}
+.pk-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(0, 0, 0, 0.2);
+  border: 2px dashed rgba(244, 248, 255, 0.25);
+  border-radius: 8px;
+  padding: 4px 8px;
+  min-height: 52px;
+}
+.pk-slot.full {
+  border-style: solid;
+  border-color: rgba(244, 248, 255, 0.4);
+}
+.pk-slot canvas {
+  flex: 0 0 auto;
+}
+.pk-slot .grow {
+  min-width: 0;
+}
+
+.pk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: 6px;
+}
+.pk-cell {
+  position: relative;
+  text-align: center;
+  padding: 4px 2px 4px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12px;
+  background: rgba(0, 0, 0, 0.2);
+  border: 2px solid transparent;
+  appearance: none;
+  color: inherit;
+  font-family: inherit;
+}
+.pk-cell:hover {
+  border-color: rgba(244, 248, 255, 0.5);
+}
+.pk-cell.on {
+  border-color: var(--gold);
+  background: rgba(255, 210, 63, 0.14);
+}
+.pk-cell.tired {
+  opacity: 0.55;
+}
+.pk-cell canvas {
+  display: block;
+  margin: 0 auto;
+}
+.pk-cell .dot {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--edge-out);
+}
+.pk-pips {
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  margin-top: 2px;
+}
+.pk-pips i {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.2);
+}
+.pk-pips i.on {
+  background: var(--green);
+}
+.pk-pips i.low {
+  background: var(--red);
+}
+
+.pk-chip {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.15);
+  margin-right: 4px;
+}
+.pk-chip.ok {
+  background: rgba(95, 224, 138, 0.3);
+}
+.pk-chip.no {
+  background: rgba(255, 95, 109, 0.3);
+}
+.pk-profile {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start; /* a flex row stretches items by default, which squashed the sprite canvas to the card height */
+}
+.pk-profile + .pk-profile {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.pk-profile canvas {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  height: auto; /* keep the sprite's own proportions */
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 8px;
+}
+.pk-profile .grow {
+  min-width: 0;
+}
+
+/* Encounter scene: meadow strip with the wild Pokémon on the right and the team on the left. */
+.pk-scene {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  height: 168px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #5b8a52 0%, #3e7a39 55%, #2f5f2b 100%);
+  border: 2px solid var(--edge-out);
+}
+.pk-team {
+  display: flex;
+  gap: 4px;
+  align-items: flex-end;
+}
+.pk-ally {
+  position: relative;
+  text-align: center;
+  font-size: 11px;
+  cursor: pointer;
+  border-radius: 8px;
+  padding: 2px;
+  border: 2px solid transparent;
+  background: transparent;
+  appearance: none;
+  color: inherit;
+  font-family: inherit;
+}
+.pk-ally.on {
+  border-color: var(--gold);
+  background: rgba(0, 0, 0, 0.25);
+}
+.pk-ally.tired {
+  opacity: 0.45;
+}
+.pk-foe {
+  text-align: center;
+  transition:
+    transform 0.5s,
+    opacity 0.5s;
+}
+.pk-foe.flee {
+  transform: translateX(80px);
+  opacity: 0;
+}
+.pk-foe.caught {
+  transform: scale(0.2);
+  opacity: 0;
+}
+.pk-float {
+  position: absolute;
+  font-weight: 700;
+  font-size: 18px;
+  pointer-events: none;
+  animation: pkfloat 1s ease-out forwards;
+  text-shadow: 2px 2px 0 #000;
+  z-index: 3;
+  white-space: nowrap;
+}
+@keyframes pkfloat {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-38px);
+  }
+}
+.pk-conf {
+  margin: 8px 0;
+}
+.pk-conf .bar {
+  height: 12px;
+}
+
+/* Park detail: limits list, rename row, "waiting for a home" alert, selected biome. */
+.pk-limits {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.pk-limits li {
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(244, 248, 255, 0.1);
+}
+.pk-limits li:last-child {
+  border-bottom: 0;
+}
+.pk-rename {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.pk-rename .field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.pk-alert {
+  border-color: var(--gold);
+  background: rgba(255, 210, 63, 0.1);
+}
+.pk-opt.sel {
+  border-color: var(--gold);
+  background: rgba(255, 210, 63, 0.16);
+}
+.pk-goals {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.pk-goals li::before {
+  content: '\25CB  ';
+  color: var(--muted);
+}
+.pk-goals li.done {
+  color: #b6f5c8;
+}
+.pk-goals li.done::before {
+  content: '\25CF  ';
+  color: var(--green);
+}
+
+/* ---------- responsive ---------- */
+/* Text beside the icons of the bar only where there is room; every control keeps its accessible name. */
+@media (max-width: 1599px) {
+  .pk-alert-b .pk-lbl {
+    display: none;
+  }
+}
+@media (max-width: 1179px) {
+  .pk-btab .pk-lbl,
+  .pk-st .pk-lbl {
+    display: none;
+  }
+  .pk-btab .pk-count {
+    position: absolute;
+    top: -6px;
+    right: -4px;
+  }
+}
+@media (max-width: 1099px) {
+  .pk-st.opt {
+    display: none;
+  }
+}
+@media (max-width: 1023px) {
+  .pk-bar-info {
+    flex: 1 1 0;
+    justify-content: flex-end;
+  }
+}
+
+/* Phone: the bar has two rows (launchers, then park switcher, alerts and stats); popups become bottom sheets. */
+@media (max-width: 640px) {
+  #park-bar {
+    flex-wrap: wrap;
+    padding-top: 4px;
+  }
+  .pk-bar-tabs {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .pk-btab {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0;
+    padding: 2px;
+    min-height: 48px;
+    font-size: 11px;
+  }
+  .pk-btab .pk-lbl {
+    display: inline;
+  }
+  .pk-bar-info {
+    order: 2;
+    flex: 1 1 0;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+  .pk-bar-alerts {
+    flex: 1 1 0;
+  }
+  .pk-stats {
+    flex: 0 0 auto;
+    gap: 10px;
+  }
+  .pk-pop {
+    align-items: flex-end;
+    padding: var(--pk-safe-t) var(--pk-safe-r) 0 var(--pk-safe-l);
+  }
+  .pk-dialog {
+    width: 100%;
+    max-height: calc(100% - 40px); /* a dimmed strip stays above the sheet: a tap there closes it */
+    border-width: 3px 0 0;
+    border-radius: 14px 14px 0 0;
+    animation-name: pk-sheet;
+  }
+  .pk-dlg-head h2 {
+    font-size: 20px;
+  }
+  .pk-dlg-body {
+    padding: 10px 12px calc(18px + var(--pk-safe-b));
+  }
+  .pk-stat {
+    flex: 1 1 calc(50% - 8px);
+    min-width: 0;
+  }
+}
+
+/* Landscape phone: little height, so the bar and the dialogs are compact. */
+@media (max-height: 520px) {
+  #park-bar {
+    padding-top: 3px;
+    padding-bottom: calc(3px + var(--pk-safe-b));
+  }
+  .pk-pop {
+    padding-top: max(6px, var(--pk-safe-t));
+    padding-bottom: max(6px, var(--pk-safe-b));
+  }
+  .pk-dlg-head {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .pk-dlg-head h2 {
+    font-size: 18px;
+  }
+  .pk-dlg-body {
+    padding: 8px 14px 12px;
+  }
+  .pk-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .pk-stat {
+    flex: 0 0 auto;
+  }
+}
+@media (max-height: 520px) and (min-width: 641px) {
+  .pk-pop {
+    padding-bottom: max(6px, var(--pk-safe-b));
+  }
+}
+
+/* Touch screens (and phones): everything pressable in a popup is at least 44px tall. */
+@media (pointer: coarse), (max-width: 640px) {
+  .pk-dialog .btn,
+  #pkx-catch .btn,
+  .pk-row,
+  .pk-chip-park,
+  .pk-tab,
+  .pk-ally,
+  .pk-cell {
+    min-height: 44px;
+  }
+  .pk-why summary,
+  .pk-evo-g > summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .pk-dialog .field {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* No fade or slide: popups appear at once. */
+  .pk-pop,
+  .pk-dialog {
+    animation: none;
+  }
+  .pk-float {
+    animation-duration: 0.01s;
+  }
+  .pk-foe {
+    transition: none;
+  }
+}
+
+/* ============ Evolution (see js/ui/park-evo-ui.js) ============ */
+.pk-count {
+  display: inline-block;
+  min-width: 16px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--gold);
+  color: #1b1528;
+  font-size: 12px;
+  line-height: 16px;
+  text-shadow: none;
+}
+.pk-evo {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 2px solid rgba(244, 248, 255, 0.15);
+}
+.pk-evo h4 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--gold);
+}
+.pk-hint {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(79, 180, 255, 0.12);
+  border: 2px solid rgba(79, 180, 255, 0.35);
+}
+.pk-evo-g {
+  margin: 6px 0;
+  border-radius: 8px;
+  border: 2px solid rgba(244, 248, 255, 0.18);
+  background: rgba(0, 0, 0, 0.18);
+}
+.pk-evo-g.ready {
+  border-color: rgba(95, 224, 138, 0.7);
+  background: rgba(95, 224, 138, 0.08);
+}
+.pk-evo-g > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.pk-evo-g > summary::-webkit-details-marker {
+  display: none;
+}
+.pk-evo-g > summary b {
+  flex: 1;
+}
+.pk-edge {
+  padding: 4px 8px 8px;
+  border-top: 1px dashed rgba(244, 248, 255, 0.18);
+}
+.pk-conds {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+}
+.pk-cond {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 3px 0;
+  font-size: 14px;
+}
+.pk-cond.met {
+  color: #b6f5c8;
+}
+.pk-cond .btn {
+  margin: 2px 0;
+}
+.pk-alert-note {
+  margin: 4px 8px 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 95, 109, 0.12);
+  border: 2px solid rgba(255, 95, 109, 0.5);
+  font-size: 14px;
+}
+.pk-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pk-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  appearance: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: 14px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 2px solid rgba(244, 248, 255, 0.2);
+}
+.pk-row:hover {
+  border-color: rgba(244, 248, 255, 0.55);
+}
+.pk-ach {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: 13px;
+}
+.pk-ach li {
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(244, 248, 255, 0.12);
+}
+.pk-evo-scene {
+  display: flex;
+  justify-content: center;
+  margin: 8px 0;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 70%, #24407a, #0b1220);
+}
+#evo-cv {
+  width: 260px;
+  height: 220px;
+  cursor: pointer;
+}
+
+/* ============ Real-time expedition (see js/park/explore-host.js) ============
+ * The walk takes the whole screen: a canvas, with the pause menu and the catch scene as ordinary screens on top. */
+#pkx {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #05080f;
+  touch-action: none;
+}
+#pkx.hidden {
+  display: none;
+}
+#pkx-cv {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+#pkx-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 18px;
+  pointer-events: none;
+}
+#pkx-loading.hidden {
+  display: none;
+}
+/* The catch scene is the park's own encounter card, floating over the map: it scrolls on small screens. */
+#pkx-catch .box {
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 10px 12px;
+  background: linear-gradient(180deg, var(--box1), var(--box2));
+}
+#pkx-catch .pk-card {
+  margin: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+@media (max-width: 860px), (max-height: 520px) {
+  #pkx-catch,
+  #pkx-pause {
+    padding: 6px;
+  }
+  #pkx-catch .pk-scene {
+    height: 128px;
+  }
+}
+
+/* ============ Catch scene: notes, guidance, balls, knock out (see js/park/catch-help.js, js/ui/park-ui.js) ============
+ * Sentences use the readable sans (var(--font-body)); buttons and short labels keep the pixel font. Every pressable
+ * thing is 44px on touch. A closed action stays focusable (aria-disabled) so its note can say why. */
+.pk-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pk-head h3 {
+  margin: 0;
+}
+.pk-guide {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 210, 63, 0.55);
+  background: rgba(255, 210, 63, 0.12);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.35;
+}
+.pk-guide b {
+  color: var(--gold);
+}
+.pk-act {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.pk-info {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(244, 248, 255, 0.5);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text, #f4f8ff);
+  font: 700 13px/1 var(--font-body);
+  font-style: italic;
+  cursor: pointer;
+}
+.pk-info:hover,
+.pk-info[aria-expanded="true"] {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.btn.is-off,
+.pk-ball.is-off {
+  filter: grayscale(0.8) brightness(0.7);
+  cursor: not-allowed;
+}
+.btn.pk-pri,
+.pk-ball.pk-pri {
+  outline: 3px solid var(--gold);
+  outline-offset: 1px;
+}
+.btn.pk-hl {
+  outline: 3px dashed #fff;
+  outline-offset: 2px;
+  animation: pkpulse 1.6s ease-in-out infinite;
+}
+@keyframes pkpulse {
+  50% {
+    box-shadow:
+      0 0 0 2px var(--edge-out),
+      0 0 14px 4px rgba(255, 210, 63, 0.8);
+  }
+}
+.pk-balls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.pk-ball {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 9px;
+  border: 3px solid rgba(244, 248, 255, 0.3);
+  background: rgba(0, 0, 0, 0.28);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pk-ball.on {
+  border-color: var(--gold);
+  background: rgba(255, 210, 63, 0.16);
+}
+.pk-ball-t {
+  display: block;
+  font-size: 14px;
+  line-height: 1.15;
+}
+.pk-ball-t small {
+  display: block;
+  font-family: var(--font-body);
+  font-size: 12px;
+  color: var(--muted);
+}
+.pk-suggest {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(95, 224, 138, 0.14);
+  border: 2px solid rgba(95, 224, 138, 0.5);
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+.pk-confirm,
+.pk-help {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 3px solid var(--gold);
+  background: rgba(0, 0, 0, 0.35);
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+.pk-confirm h4,
+.pk-help h4 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.pk-help p,
+.pk-confirm p {
+  margin: 4px 0;
+}
+.pk-ko-got {
+  font-family: var(--font-body);
+}
+/* The extra confirmation of releasing the last resident: a labelled box, a 44px target. */
+.pk-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  font-family: var(--font-body);
+}
+.pk-check input {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--gold);
+}
+.pk-why .pk-bonus {
+  font-weight: 700;
+}
+.pk-foe.ko {
+  transform: rotate(80deg) translateY(30px);
+  opacity: 0;
+}
+/* The tooltip: one element on the body, above every screen (toast is 60). */
+.pk-tip {
+  position: fixed;
+  z-index: 70;
+  max-width: 340px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 3px solid var(--gold);
+  background: #101a33;
+  color: #f4f8ff;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.pk-tip[hidden] {
+  display: none;
+}
+.pk-tip-h b {
+  color: var(--gold);
+  font-size: 15px;
+}
+.pk-tip p {
+  margin: 3px 0;
+}
+.pk-tip dl {
+  margin: 4px 0 0;
+}
+.pk-tip dt {
+  margin-top: 4px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.pk-tip dd {
+  margin: 0;
+}
+.pk-tip-why {
+  color: #ffb0b8;
+}
+/* Packing balls for a trip (Team). */
+.pk-packrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(244, 248, 255, 0.1);
+}
+.pk-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pk-step b {
+  min-width: 18px;
+  text-align: center;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .pk-info {
+    width: 44px;
+    height: 44px;
+    font-size: 17px;
+  }
+  .pk-ball,
+  .pk-step .btn,
+  #pkx-catch .pk-head .btn {
+    min-height: 44px;
+  }
+  .pk-step .btn {
+    min-width: 44px;
+  }
+  .pk-tip {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn.pk-hl {
+    animation: none;
+  }
+}
+
+/* ============ Pokédex (see js/ui/park-dex-ui.js) ============
+ * The grid popup has a fixed height: the header and the filters stay put and only the grid scrolls (a virtual list: the cells
+ * are absolutely placed inside a spacer as tall as all the rows, so the scrollbar is the real one). */
+.pk-pop[data-popup="pokedex"] .pk-dialog {
+  height: min(100%, 880px);
+}
+.pk-pop[data-popup="pokedex"] .pk-dlg-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 12px;
+}
+.pk-dex {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.pk-dex .pk-strip {
+  margin-bottom: 8px;
+  flex-wrap: nowrap;
+}
+.pk-dex .pk-stat {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.pk-dex-gens {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 4px 10px;
+  margin-bottom: 8px;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+.pk-dex-gen {
+  display: grid;
+  grid-template-columns: 1fr 2.4em;
+  grid-template-areas: "n p" "m m";
+  align-items: baseline;
+  gap: 1px 4px;
+}
+.pk-dex-gen b {
+  grid-area: n;
+  font-weight: 400;
+  color: var(--muted);
+}
+.pk-dex-gen em {
+  grid-area: p;
+  font-style: normal;
+  text-align: right;
+}
+.pk-dex-meter {
+  grid-area: m;
+  position: relative;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+.pk-dex-meter u {
+  position: absolute;
+  inset: 0 auto 0 0;
+  text-decoration: none;
+}
+.pk-dex-meter .s {
+  background: rgba(79, 180, 255, 0.55);
+}
+.pk-dex-meter .o {
+  background: var(--green);
+}
+.pk-dex-tools {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.pk-dex-tools .field {
+  margin: 0;
+  width: auto;
+}
+.pk-dex-tools #pk-dex-q {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.pk-dex-tools select {
+  flex: 0 1 150px;
+  min-width: 0;
+}
+.pk-dex-tools .btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+.pk-dex-more {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.pk-dex-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.pk-dex-filters {
+  max-height: min(30vh, 220px);
+  overflow: auto;
+  padding: 0 0 4px;
+}
+.pk-dex-pair {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  margin: 6px 0;
+}
+.pk-dex-pair .field {
+  margin: 0;
+}
+.pk-dex-chip {
+  min-height: 36px;
+}
+.pk-dex-countrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+}
+.pk-dex-countrow[hidden],
+.pk-dex-countrow [hidden] {
+  display: none;
+}
+.pk-dex-count {
+  margin: 4px 0;
+}
+.pk-dex-vp {
+  position: relative;
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.pk-dex-sp {
+  position: relative;
+  width: 100%;
+}
+.pk-dex-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+}
+.pk-dex-none[hidden] {
+  display: none;
+}
+.pk-dex-cell {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 3px 2px 2px;
+  border: 3px solid transparent;
+  background: rgba(0, 0, 0, 0.22) padding-box;
+  border-radius: 12px;
+  color: inherit;
+  font-family: inherit;
+  text-align: center;
+  cursor: pointer;
+  appearance: none;
+  contain: layout paint;
+}
+.pk-dex-cell:hover {
+  box-shadow: inset 0 0 0 2px rgba(244, 248, 255, 0.5);
+}
+.pk-dex-cell canvas {
+  display: block;
+  width: 80px;
+  height: 80px;
+  border-radius: 8px;
+  image-rendering: pixelated;
+}
+.pk-dex-cell.st-unknown canvas {
+  background: rgba(190, 210, 255, 0.16);
+}
+.pk-dex-cell.st-owned {
+  box-shadow: inset 0 0 0 2px rgba(95, 224, 138, 0.45);
+}
+.pk-dex-n {
+  margin-top: 1px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.pk-dex-nm {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+.st-unknown .pk-dex-nm {
+  color: var(--muted);
+}
+.pk-dex-bd {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  line-height: 0;
+}
+/* "Seen": a hollow ring (owned has the ball): the state is a shape and a word, never colour alone. */
+.pk-dex-eye {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #9fd8ff;
+  border-radius: 50%;
+}
+/* The entry popup. */
+.pk-still {
+  flex: 0 0 auto;
+  height: auto;
+  background: var(--pk-tile);
+  border-radius: 8px;
+  image-rendering: pixelated;
+}
+.pk-profile > .pk-still {
+  align-self: flex-start;
+}
+.pk-dex-fam,
+.pk-dex-steps,
+.pk-dex-edges {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-dex-fam > li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 4px;
+  border-bottom: 1px solid rgba(244, 248, 255, 0.12);
+}
+.pk-dex-fam > li:last-child {
+  border-bottom: 0;
+}
+.pk-dex-fam > li.cur {
+  background: rgba(255, 210, 63, 0.1);
+  border-radius: 8px;
+}
+.pk-dex-fam .grow {
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+.pk-dex-edges {
+  font-size: 13px;
+}
+.pk-dex-edges li {
+  padding: 2px 0;
+}
+.pk-dex-steps li {
+  padding: 4px 0;
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+@media (max-width: 640px) {
+  .pk-pop[data-popup="pokedex"] .pk-dialog {
+    height: calc(100% - 40px);
+  }
+  .pk-dex-pair {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .pk-dex-gens {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-height: 520px) {
+  .pk-dex-gens {
+    display: none;
+  }
+}
+
+/* ============ Edit mode (see js/ui/park-edit-ui.js) ============
+ * A toolbar takes the bar's place while the park is edited; the scene shows a grid, the ghost and a panel beside the selected
+ * object; the Shop is a normal popup. Controls are 44px high (48px on phones); labels of the toolbar go from 640px down.
+ */
+#park-edit-bar {
+  display: none;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 6px max(12px, var(--pk-safe-r)) calc(6px + var(--pk-safe-b)) max(12px, var(--pk-safe-l));
+  background: linear-gradient(180deg, var(--box1), var(--box2));
+  border-top: 3px solid var(--gold);
+  box-shadow: inset 0 2px 0 var(--edge-in);
+  text-shadow: 2px 2px 0 var(--shadow);
+}
+#park-app.editing #park-bar {
+  display: none;
+}
+#park-app.editing #park-edit-bar {
+  display: flex;
+}
+#park-app.editing #park-cv {
+  cursor: crosshair;
+  touch-action: none; /* a drag moves an object: it must not scroll the page */
+}
+.pk-eb-main,
+.pk-eb-side {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pk-eb-side {
+  margin-left: auto;
+}
+.pk-eb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+}
+.pk-eb small {
+  font-weight: 400;
+  opacity: 0.85;
+}
+.pk-eb.on {
+  border-color: var(--gold);
+  background: rgba(255, 210, 63, 0.2);
+}
+.pk-eb:disabled {
+  opacity: 0.45;
+}
+.pk-btab.off {
+  opacity: 0.55;
+}
+.pk-edit-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 2px solid var(--pk-line);
+  background: var(--pk-tile);
+  font-weight: 700;
+}
+.pk-edit-coins small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.pk-edit-status {
+  position: absolute;
+  top: 8px;
+  left: max(12px, var(--pk-safe-l));
+  max-width: calc(100% - 24px - var(--pk-safe-l) - var(--pk-safe-r));
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(10, 20, 50, 0.8);
+  color: var(--text, #fff);
+  font-family: var(--font-body);
+  font-size: 13px;
+  pointer-events: none;
+}
+/* The panel beside the selected object. */
+#park-edit-panel {
+  position: absolute;
+  z-index: 5;
+  width: min(250px, calc(100% - 12px));
+  padding: 8px 10px 10px;
+  border: 3px solid var(--edge);
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--box1), var(--box2));
+  box-shadow: 0 0 0 2px var(--edge-out), 0 10px 26px rgba(0, 0, 0, 0.5);
+  text-shadow: 2px 2px 0 var(--shadow);
+}
+.pk-ep-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--gold);
+}
+.pk-ep-x {
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 22px;
+  cursor: pointer;
+}
+.pk-ep-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.pk-ep-actions .btn {
+  flex: 1 1 calc(50% - 6px);
+  justify-content: center;
+}
+#park-edit-panel p {
+  margin: 4px 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+}
+.pk-ep-info {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 2px solid var(--edge-in);
+}
+/* The shop. */
+.pk-shop-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+.pk-shop-filters > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pk-shop-h {
+  margin: 14px 0 6px;
+  font-size: 15px;
+  color: var(--gold);
+}
+.pk-items {
+  display: grid;
+  gap: 8px;
+}
+.pk-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 2px solid var(--pk-line);
+  background: var(--pk-tile);
+}
+.pk-item.locked {
+  opacity: 0.78;
+}
+.pk-item-art {
+  flex: 0 0 88px;
+  width: 88px;
+  height: 88px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.28);
+  image-rendering: pixelated;
+}
+.pk-item-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-body);
+}
+.pk-item-top {
+  font-family: var(--font-pixel, inherit);
+}
+.pk-item-fx {
+  margin: 2px 0;
+  font-size: 13px;
+}
+.pk-item-fx .pos,
+.pk-sum li.pos span {
+  color: #7dffb0;
+}
+.pk-item-fx .neg,
+.pk-sum li.neg span {
+  color: #ff9aa5;
+}
+.pk-item-fx .zero {
+  color: var(--muted);
+}
+.pk-item-note {
+  font-size: 12px;
+}
+.pk-item-lock {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: #ffd3d8;
+}
+.pk-item-buy {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 92px;
+  min-height: 48px;
+}
+.pk-item-buy small {
+  font-weight: 400;
+  font-size: 11px;
+}
+.pk-lead {
+  font-size: 16px;
+}
+.pk-sum li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+@media (max-width: 640px) {
+  #park-edit-bar {
+    gap: 4px 8px;
+  }
+  .pk-eb {
+    min-height: 48px;
+    padding: 4px 8px;
+  }
+  .pk-eb .pk-lbl {
+    display: none; /* icons only: every button keeps its aria-label and title */
+  }
+  .pk-eb-main {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  .pk-eb-side {
+    flex: 1 1 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+  .pk-eb-side .pk-eb[data-act="edit-shop"] .pk-lbl,
+  .pk-eb-side .pk-eb[data-act="edit-discard"] .pk-lbl {
+    display: inline;
+  }
+  .pk-item {
+    flex-wrap: wrap;
+  }
+  .pk-item-body {
+    flex: 1 1 calc(100% - 104px);
+  }
+  .pk-item-buy {
+    flex: 1 1 100%;
+    flex-direction: row;
+    gap: 8px;
+    justify-content: center;
+  }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .pk-ep-actions .btn {
+    min-height: 44px;
+  }
+}
+
+/* ============ Expedition (team, pack, departure), Storage and Bag (js/ui/park-ui.js, park-store-ui.js, park-bag-ui.js) ============ */
+.pk-slot-open {
+  appearance: none;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.pk-slot-open:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.pk-slot-open .grow {
+  min-width: 0;
+}
+.pk-card > h4 {
+  margin: 10px 0 2px;
+  font-size: 15px;
+  color: var(--gold);
+}
+/* The reason the Start button is off: always visible, right under it. */
+.pk-why-off {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 176, 184, 0.55);
+  background: rgba(255, 95, 109, 0.1);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+/* Storage */
+.pk-store-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.pk-store-tools .field {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.pk-store-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pk-store-item {
+  min-width: 0;
+  padding: 8px;
+  border-radius: 10px;
+  border: 2px solid rgba(244, 248, 255, 0.22);
+  background: rgba(0, 0, 0, 0.22);
+}
+.pk-store-item.on {
+  border-color: var(--gold);
+  background: rgba(255, 210, 63, 0.12);
+}
+.pk-store-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pk-store-top .grow {
+  min-width: 0;
+}
+.pk-store-top canvas {
+  flex: none;
+}
+.pk-store-grid > p {
+  grid-column: 1 / -1;
+}
+
+/* Bag: a tablist of pockets, and one row per item */
+.pk-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 2px solid var(--edge-in);
+}
+.pk-tab {
+  appearance: none;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 4px 12px;
+  border: 2px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--muted);
+  font-size: 14px;
+  cursor: pointer;
+}
+.pk-tab:hover {
+  color: var(--text, #f4f8ff);
+}
+.pk-tab.on {
+  border-color: var(--gold);
+  background: rgba(255, 210, 63, 0.14);
+  color: var(--gold);
+}
+.pk-tabpanel {
+  padding-top: 10px;
+}
+.pk-tabpanel:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.pk-bag-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 2px solid rgba(244, 248, 255, 0.22);
+  background: rgba(0, 0, 0, 0.22);
+}
+.pk-bag-ico {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 36px;
+}
+.pk-bag-main {
+  flex: 1;
+  min-width: 0;
+}
+.pk-bag-main p {
+  margin: 3px 0;
+}
+.pk-bag-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pk-bag-fx {
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.pk-bag-help {
+  font-family: var(--font-body);
+  font-size: 13px;
+}
+.pk-bag-where {
+  font-size: 13px;
+}
+.pk-bag-n {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .pk-store-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pk-bag-row {
+    gap: 8px;
+    padding: 8px;
+  }
+  .pk-bag-ico {
+    width: 30px;
+  }
+}
+
+/* ---------- Typography: buttons share the readable font ----------
+ * style.css sets the pixel font on buttons, tabs and chips. In the park the Pokémon names and descriptions are in the
+ * readable font, so the buttons match them (bold keeps them clearly clickable). Titles (h1-h4) keep the pixel font. */
+button,
+.btn,
+.tab,
+.chip,
+.pill,
+.tag-chip {
+  font-family: var(--font-body);
+  font-weight: 700;
+  letter-spacing: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ============ Hand-made art (js/park/art.js, art-ui.js; assets/park/) ============
+ * Pictures are small pre-reduced pixel canvases shown as <img class="pix pk-art"> (pixelated, never smoothed). Every rule here
+ * only applies when a picture was delivered: without art the screens keep their code-drawn icons and flat colours. */
+.pk-art {
+  image-rendering: pixelated;
+  flex: none;
+}
+.pk-btab .pk-art {
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45));
+}
+/* The catch scene's backdrop (scenes/<biome>.png, 256x96 art px): fills the strip, the ground row at the bottom. */
+.pk-scene.art {
+  background-color: #2f5f2b;
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+/* A building of the Land popup: its picture beside the text. */
+.pk-limits li.pk-bld {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pk-opt .pk-bld-ico {
+  float: left;
+  margin: -4px 8px -4px 0;
+}
+
+/* ============ Pan, zoom and the expansion preview (see js/park/view.js and js/ui/park-ui.js) ============
+ * The scene takes drags (pan), the wheel and a pinch, so the page must not scroll or zoom under it. The zoom buttons sit in a
+ * corner of the stage; the preview bar takes the bar's place while the new land is shown, like the edit toolbar.
+ */
+#park-cv {
+  cursor: grab;
+  touch-action: none;
+}
+#park-stage.panning #park-cv {
+  cursor: grabbing;
+}
+.pk-zoom {
+  position: absolute;
+  right: max(12px, var(--pk-safe-r));
+  bottom: 10px;
+  display: flex;
+  gap: 6px;
+}
+.pk-zoom .btn {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  padding: 4px 10px;
+  background: linear-gradient(180deg, var(--box1), var(--box2));
+}
+#park-app.walking .pk-zoom {
+  display: none;
+}
+#park-preview-bar {
+  display: none;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 6px max(12px, var(--pk-safe-r)) calc(6px + var(--pk-safe-b)) max(12px, var(--pk-safe-l));
+  background: linear-gradient(180deg, var(--box1), var(--box2));
+  border-top: 3px solid var(--gold);
+  box-shadow: inset 0 2px 0 var(--edge-in);
+  text-shadow: 2px 2px 0 var(--shadow);
+}
+#park-app.previewing #park-bar {
+  display: none;
+}
+#park-app.previewing #park-preview-bar {
+  display: flex;
+}
+.pk-pv-main {
+  flex: 1 1 260px;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+.pk-pv-main b {
+  color: var(--gold);
+}
+.pk-pv-why {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pk-pv-btns {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.pk-pv-btns .btn {
+  min-height: 44px;
+}
+/* The expand card of the Land popup. */
+.pk-size-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 6px 0;
+}
+@media (max-width: 640px) {
+  .pk-zoom {
+    bottom: 56px; /* above the hint line, clear of the phone's bar */
+  }
+  .pk-pv-btns {
+    flex: 1 1 100%;
+  }
+  .pk-pv-btns .btn {
+    flex: 1;
+    min-height: 48px;
+  }
+}

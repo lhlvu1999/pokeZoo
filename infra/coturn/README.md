@@ -1,66 +1,66 @@
-# Coturn preparado para un VPS
+# Coturn prepared for a VPS
 
-**Estado: paquete preparado; no desplegado ni conectado al juego** (PR #227 de
-aaronariasperez, integrado en `main`). No contrata recursos, no toca DNS y no modifica Firebase.
-El operador puede desplegarlo y validarlo siguiendo la [guía de Oracle](ORACLE.md).
-La activación en el juego requiere la integración y validación descritas más abajo.
+**Status: package prepared; not deployed and not connected to the game** (PR #227 by
+aaronariasperez, integrated into `main`). It does not hire resources, does not touch DNS, and does not modify Firebase.
+The operator can deploy and validate it by following the [Oracle guide](ORACLE.md).
+Turning it on in the game requires the integration and validation described below.
 
-## Qué incluye
+## What it includes
 
-- Coturn `4.18.0-r0`, con UDP/TCP 3478 y relé UDP 49160–49559. Red host en Linux.
-- API de credenciales en Node 24 y Firebase Admin `14.5.0`, con lockfile.
-- Caddy `2.11.7` para HTTPS de la API; certificados renovados automáticamente.
-- Generador de configuración y secreto de 256 bits; los archivos privados están
-  ignorados por Git. No se genera ni publica ningún secreto de producción ahora.
-- Credenciales HMAC temporales; verificación de ID token del proyecto existente
-  `pokesurvivor-free`; piloto cerrado mediante una lista de UID autorizados.
-- Cuotas de asignaciones, velocidad, memoria y rotación de logs. Destinos privados,
-  loopback, metadatos del proveedor y destinos IPv6 bloqueados. Primera versión IPv4.
+- Coturn `4.18.0-r0`, with UDP/TCP 3478 and UDP relay 49160–49559. Host network on Linux.
+- A credentials API on Node 24 and Firebase Admin `14.5.0`, with a lockfile.
+- Caddy `2.11.7` for the API's HTTPS; certificates renewed automatically.
+- A config and 256-bit secret generator; private files are
+  ignored by Git. No production secret is generated or published now.
+- Temporary HMAC credentials; ID-token verification for the existing project
+  `pokesurvivor-free`; a closed pilot through a list of authorized UIDs.
+- Quotas for allocations, bandwidth, memory, and log rotation. Private destinations,
+  loopback, provider metadata, and IPv6 destinations are blocked. First version is IPv4.
 
-Coturn transporta los datos entre navegadores cuando no pueden conectar directamente.
-La API solo entrega credenciales; no recibe estados de la partida. Firebase sigue
-gestionando la señalización como hasta ahora. No hace falta activar Identity Platform,
-crear Cloud Functions, habilitar Firestore adicional ni usar una clave de cuenta de servicio.
+Coturn carries data between browsers when they cannot connect directly.
+The API only hands out credentials; it does not receive game state. Firebase still
+handles signaling as before. There is no need to enable Identity Platform,
+create Cloud Functions, turn on extra Firestore, or use a service-account key.
 
-## Antes del despliegue
+## Before deployment
 
-Elegir con el autor un VPS Linux dedicado o sin servicios que ocupen 80, 443, 3478,
-5349 y 8088, con IPv4 pública estable. Instalar Docker Engine y Compose v2 mediante
-las instrucciones oficiales del proveedor/Docker y mantener el reloj sincronizado.
-El acceso al grupo Docker equivale a privilegios administrativos del host.
+Agree with the author on a dedicated Linux VPS, or one with no services occupying 80, 443, 3478,
+5349, and 8088, with a stable public IPv4. Install Docker Engine and Compose v2 using
+the provider's / Docker's official instructions, and keep the clock synchronized.
+Access to the Docker group is equivalent to administrative privileges on the host.
 
-Crear dos registros A: `turn.<dominio>` e `ice.<dominio>` apuntando a la IPv4 pública.
-Usar DNS directo, **sin proxy HTTP de Cloudflare**, para ambos en esta configuración.
-No publicar registros AAAA todavía. Revisar las restricciones de CAA si existen.
+Create two A records: `turn.<domain>` and `ice.<domain>` pointing at the public IPv4.
+Use direct DNS, **with no Cloudflare HTTP proxy**, for both in this setup.
+Do not publish AAAA records yet. Review CAA restrictions if any exist.
 
-No se ha elegido tamaño ni proveedor: hacen falta estimaciones de concurrencia,
-porcentaje de partidas que usarán TURN y transferencia incluida. Las cuotas de abajo
-son valores para un piloto, no una promesa de capacidad ni un límite de gasto mensual.
+No size or provider has been chosen: estimates of concurrency,
+the percentage of matches that will use TURN, and included transfer are needed. The quotas below
+are values for a pilot, not a capacity promise or a monthly spending limit.
 
-### Puertos del firewall del proveedor y del propio VPS
+### Firewall ports on the provider and on the VPS itself
 
-| Entrada | Origen | Uso |
-| --- | --- | --- |
-| SSH configurado en el VPS | Solo IP/red de administración | Administración |
-| TCP 80 y 443 | Internet | HTTPS de la API y emisión/renovación ACME |
-| UDP y TCP 3478 | Internet | Cliente → coturn |
-| UDP 49160–49559 | Internet | Puertos de relé; respetar cualquier cambio del rango |
-| TCP 5349 | Internet, solo al habilitar `tls` | TURN sobre TLS opcional |
-| TCP 8088 | **Nunca abrir** | API interna enlazada a 127.0.0.1 |
+| Inbound                   | Source                             | Use                                        |
+| ------------------------- | ---------------------------------- | ------------------------------------------ |
+| SSH configured on the VPS | Admin IP/network only              | Administration                             |
+| TCP 80 and 443            | Internet                           | API HTTPS and ACME issuance/renewal        |
+| UDP and TCP 3478          | Internet                           | Client → coturn                            |
+| UDP 49160–49559           | Internet                           | Relay ports; honor any change to the range |
+| TCP 5349                  | Internet, only when enabling `tls` | Optional TURN over TLS                     |
+| TCP 8088                  | **Never open**                     | Internal API bound to 127.0.0.1            |
 
-La salida debe permitir DNS, HTTPS hacia Google/ACME y UDP hacia los puertos públicos
-de los otros jugadores, no solo hacia el rango local 49160–49559. Mantener tráfico
-de retorno establecido. No aplicar una política de firewall que corte el SSH actual.
-No se proporcionan comandos de firewall destructivos o dependientes del proveedor.
+Outbound must allow DNS, HTTPS to Google/ACME, and UDP to the other players'
+public ports, not only to the local range 49160–49559. Keep established return
+traffic. Do not apply a firewall policy that cuts off the current SSH.
+No destructive or provider-specific firewall commands are provided.
 
-## Preparar los archivos en Linux
+## Prepare the files on Linux
 
-Copiar esta carpeta al VPS. Ejecutar como el usuario de despliegue, no como root:
+Copy this folder to the VPS. Run as the deploy user, not as root:
 
 ```sh
 cd infra/coturn
 cp settings.example.json settings.json
-# Editar settings.json con un editor antes de seguir.
+# Edit settings.json with an editor before continuing.
 python3 prepare.py --check
 python3 prepare.py
 docker compose config --quiet
@@ -68,26 +68,26 @@ docker compose pull
 docker compose build credentials
 ```
 
-Campos que hay que cambiar:
+Fields that must be changed:
 
-- `turnHost`, `apiHost`, `acmeEmail`: nombres reales y correo del operador.
-- `publicIp`: IPv4 pública estable.
-- `localIp`: dirección de la interfaz, comprobada con `ip -4 address`.
-  En un VPS con IP pública directa coincide con `publicIp`. En Oracle/GCP con NAT suele ser
-  privada: se genera `external-ip=PUBLICA/PRIVADA`. El NAT debe preservar los puertos.
-- `allowedUids`: UID de las cuentas Firebase elegidas para el piloto. Con la lista
-  vacía nadie obtiene credenciales, aunque tenga una sesión válida.
-- `origins`: orígenes HTTPS exactos autorizados, sin barra final ni comodines.
-- `allowAllAuthenticated`: dejar `false` para el piloto. `true` permite todas las
-  cuentas no anónimas del proyecto, por lo que aumenta la exposición a abuso.
+- `turnHost`, `apiHost`, `acmeEmail`: real names and the operator's email.
+- `publicIp`: stable public IPv4.
+- `localIp`: the interface address, checked with `ip -4 address`.
+  On a VPS with a direct public IP it matches `publicIp`. On Oracle/GCP with NAT it is usually
+  private: `external-ip=PUBLIC/PRIVATE` is generated. NAT must preserve the ports.
+- `allowedUids`: UIDs of the Firebase accounts chosen for the pilot. With the list
+  empty, nobody gets credentials, even with a valid session.
+- `origins`: exact authorized HTTPS origins, with no trailing slash and no wildcards.
+- `allowAllAuthenticated`: leave `false` for the pilot. `true` allows every
+  non-anonymous account in the project, which increases exposure to abuse.
 
-El generador rechaza marcadores de ejemplo, configuraciones inseguras y rangos
-incoherentes. Se conserva el secreto al volver a ejecutarlo. Los contenedores de
-coturn y de la API usan el UID/GID del operador; archivos de secretos en modo 0600.
-No copiar `.env` de Windows: regenerarlo en Linux. No compartir `runtime/`, `certs/`
-ni `settings.json` en una PR. Respaldarlos solo en almacenamiento privado.
+The generator rejects example placeholders, insecure configurations, and inconsistent
+ranges. The secret is kept when it is run again. The coturn and API
+containers use the operator's UID/GID; secret files are mode 0600.
+Do not copy a Windows `.env`: regenerate it on Linux. Do not share `runtime/`, `certs/`,
+or `settings.json` in a PR. Back them up only in private storage.
 
-## Arranque del piloto
+## Starting the pilot
 
 ```sh
 docker compose up -d
@@ -96,144 +96,144 @@ docker compose logs --tail=80 coturn credentials https
 curl --fail http://127.0.0.1:8088/healthz
 ```
 
-El arranque de Caddy solicita un certificado público real para `apiHost`.
-La comprobación de salud solo verifica que la API responde; **no prueba el relé**.
-Comprobar que coturn no registra opciones desconocidas, errores de permisos ni
-direcciones de escucha inexistentes. `ss -lntup` debe confirmar que 8088 solo escucha
-en loopback y que no hay interfaces de administración expuestas.
+Caddy's startup requests a real public certificate for `apiHost`.
+The health check only verifies that the API responds; **it does not test the relay**.
+Check that coturn does not log unknown options, permission errors, or
+nonexistent listen addresses. `ss -lntup` must confirm that 8088 listens only
+on loopback and that no admin interfaces are exposed.
 
-La API acepta `POST https://ice.<dominio>/v1/ice`, sin cuerpo, con:
+The API accepts `POST https://ice.<domain>/v1/ice`, with no body, with:
 
 ```text
 Origin: https://pokesurvivor.com
-Authorization: Bearer <Firebase ID token de una cuenta piloto>
+Authorization: Bearer <Firebase ID token of a pilot account>
 ```
 
-Devuelve `expiresAt` y un array `iceServers` compatible con WebRTC. Nunca devuelve
-el secreto compartido. No pegar tokens o credenciales en tickets públicos, comandos
-con historial ni webs de terceros. El origen/CORS no sustituye a la autenticación:
-los clientes externos pueden falsificar Origin, pero siguen necesitando un token válido.
+It returns `expiresAt` and an `iceServers` array compatible with WebRTC. It never returns
+the shared secret. Do not paste tokens or credentials into public tickets, commands
+with history, or third-party sites. Origin/CORS does not replace authentication:
+external clients can spoof Origin, but they still need a valid token.
 
-El SDK verifica firma, emisor, audiencia y caducidad. No consulta revocación/bloqueo
-en cada petición: un ID token ya emitido puede seguir aceptándose hasta que expire.
-Retirar un UID del piloto y reiniciar la API corta nuevas credenciales para esa cuenta;
-las ya emitidas no se revocan por ello. No se registra el encabezado Authorization.
-Los logs de coturn pueden contener direcciones IP/usuarios: tratarlos como datos operativos privados.
+The SDK verifies signature, issuer, audience, and expiry. It does not check revocation/blocking
+on every request: an ID token already issued can keep being accepted until it expires.
+Removing a UID from the pilot and restarting the API cuts off new credentials for that account;
+ones already issued are not revoked by that. The Authorization header is not logged.
+Coturn logs can contain IP addresses/users: treat them as private operational data.
 
-### Comprobación real del relé, pendiente
+### Real relay check, still pending
 
-Antes de activarlo para todos, probar con dos navegadores/equipos en redes distintas,
-incluyendo una conexión móvil, usando credenciales piloto y temporalmente
-`iceTransportPolicy: 'relay'` en un entorno de pruebas. Debe abrirse el DataChannel
-y transportar mensajes en ambos sentidos. Inspeccionar el par ICE seleccionado:
-debe tener candidato `relay`; recoger solo un candidato no demuestra conectividad.
+Before turning it on for everyone, test with two browsers/machines on different networks,
+including a mobile connection, using pilot credentials and temporarily
+`iceTransportPolicy: 'relay'` in a test environment. The DataChannel must open
+and carry messages both ways. Inspect the selected ICE pair:
+it must have a `relay` candidate; gathering a single candidate does not prove connectivity.
 
-Probar UDP y TCP por separado, TLS si se habilita, reconexión, dos jugadores ambos
-tras NAT restrictivo, expiración/renovación, límite de cuota y credenciales inválidas.
-Después restaurar `iceTransportPolicy: 'all'`: la conexión directa sigue preferida.
-Registrar los resultados con la lista de aceptación de la guía de Oracle.
+Test UDP and TCP separately, TLS if it is enabled, reconnection, two players both
+behind restrictive NAT, expiry/renewal, the quota limit, and invalid credentials.
+Then restore `iceTransportPolicy: 'all'`: the direct connection stays preferred.
+Record the results with the acceptance list in the Oracle guide.
 
-## TLS para TURN, opcional
+## TLS for TURN, optional
 
-El HTTPS de Caddy protege la API; **no convierte el TURN UDP/TCP en TURN TLS**.
-El DataChannel WebRTC sigue usando su cifrado DTLS de extremo a extremo, pero para
-redes que exijan TURN sobre TLS hay que completar estos pasos:
+Caddy's HTTPS protects the API; **it does not turn UDP/TCP TURN into TURN TLS**.
+The WebRTC DataChannel still uses its end-to-end DTLS encryption, but for
+networks that require TURN over TLS these steps have to be completed:
 
-1. Obtener mediante un cliente ACME un certificado para **`turnHost`**, preferiblemente
-   con validación DNS automatizada. No usar un certificado autofirmado en producción.
-2. Instalar los archivos reales `certs/fullchain.pem` y `certs/privkey.pem`, legibles
-   por el usuario de despliegue; clave en 0600. No montar enlaces simbólicos que
-   apunten fuera de la carpeta montada.
-3. Configurar `tls: true`, regenerar y recrear coturn y la API. Abrir TCP 5349.
-4. Automatizar la renovación ACME con un hook que copie ambos PEM y reinicie coturn
-   en una ventana acordada. Caddy NO renueva estos dos archivos externos.
+1. Obtain a certificate for **`turnHost`** with an ACME client, preferably
+   with automated DNS validation. Do not use a self-signed certificate in production.
+2. Install the real files `certs/fullchain.pem` and `certs/privkey.pem`, readable
+   by the deploy user; key at 0600. Do not mount symlinks that
+   point outside the mounted folder.
+3. Set `tls: true`, regenerate, and recreate coturn and the API. Open TCP 5349.
+4. Automate ACME renewal with a hook that copies both PEMs and restarts coturn
+   in an agreed window. Caddy does NOT renew these two external files.
 
-El paquete no ofrece TURN/TLS por 443: ese puerto pertenece al HTTPS de la API.
-Si las redes objetivo bloquean también 5349, habrá que usar otra IP o rediseñar la
-terminación TLS antes de asegurar cobertura para esas redes.
+The package does not offer TURN/TLS on 443: that port belongs to the API's HTTPS.
+If the target networks also block 5349, another IP will be needed, or the
+TLS termination redesigned, before claiming coverage for those networks.
 
-## Integración posterior en el juego (no activada aquí)
+## Later integration in the game (not enabled here)
 
-Solicitar las credenciales con `G.DB.fb.auth.currentUser.getIdToken()` y el endpoint
-aprobado antes de crear cada RTCPeerConnection (oferta y respuesta). Añadir sus
-`iceServers` a los STUN actuales. Cachear por usuario hasta unos minutos antes de
-`expiresAt`, limpiar al cerrar sesión, y si la API falla seguir con STUN directo.
-El secreto HMAC jamás va en JavaScript público, Firebase cliente ni variables de build.
+Request credentials with `G.DB.fb.auth.currentUser.getIdToken()` and the approved
+endpoint before creating each RTCPeerConnection (offer and answer). Add their
+`iceServers` to the current STUN servers. Cache per user until a few minutes before
+`expiresAt`, clear on sign-out, and if the API fails keep going with direct STUN.
+The HMAC secret never goes in public JavaScript, the client Firebase SDK, or build variables.
 
-Las credenciales duran entre 55 y 60 minutos por defecto (se agrupan en intervalos
-de cinco minutos). Una conexión puede sobrevivir más que el token del broker, pero
-no asumir que las renovaciones de TURN funcionarán indefinidamente: probar partidas
-largas y preparar renovación con `setConfiguration` y reinicio ICE coordinado antes
-de la caducidad. Si el juego necesita más margen, ajustar `credentialTtl` hasta 7200
-segundos, entendiendo la mayor vida útil de las credenciales robadas.
+Credentials last between 55 and 60 minutes by default (they are grouped into
+five-minute intervals). A connection can outlive the broker token, but
+do not assume TURN renewals will work indefinitely: test long
+matches and prepare renewal with `setConfiguration` and a coordinated ICE restart before
+expiry. If the game needs more margin, raise `credentialTtl` up to 7200
+seconds, understanding the longer useful life of stolen credentials.
 
-Los timeouts actuales del juego son cortos para algunas redes: comprobarlos en el
-piloto. No activar el relé de Realtime Database ni forzar relay en producción.
-Esta integración requiere una revisión aparte y la aprobación del autor.
+The game's current timeouts are short for some networks: check them in the
+pilot. Do not enable the Realtime Database relay or force relay in production.
+This integration needs a separate review and the author's approval.
 
-## Operación, límites y apagado
+## Operation, limits, and shutdown
 
-Valores iniciales: 200 asignaciones globales, 12 por usuario TURN, 1 MiB/s por
-asignación y 3 MiB/s de capacidad global configurada (3 MiB/s × 31 días ≈ 8,4 TB:
-queda por debajo de los 10 TB/mes de salida gratis de Oracle Always Free). Coturn trata entrada/salida
-por separado. Una asignación no equivale necesariamente a un jugador; puede haber
-varias por conexión. Los nombres de usuario temporales cambian por intervalo:
-no interpretar su cuota como un límite permanente por cuenta Firebase.
+Initial values: 200 global allocations, 12 per TURN user, 1 MiB/s per
+allocation, and 3 MiB/s of configured global capacity (3 MiB/s × 31 days ≈ 8.4 TB:
+that stays under Oracle Always Free's 10 TB/month of free egress). Coturn treats inbound and outbound
+separately. An allocation is not necessarily one player; there can be
+several per connection. Temporary usernames change per interval:
+do not read their quota as a permanent limit per Firebase account.
 
-La API limita a 6 solicitudes/UID/minuto, 30/IP/minuto, 300 globales/minuto y
-32 verificaciones simultáneas; contadores locales reiniciados al reiniciar el proceso.
-Es una instancia piloto, no un mecanismo distribuido contra abuso. Límites muy bajos
-pueden afectar a redes compartidas o a reintentos: ajustar con datos reales.
+The API limits to 6 requests/UID/minute, 30/IP/minute, 300 global/minute, and
+32 concurrent verifications; local counters reset when the process restarts.
+It is a pilot instance, not a distributed anti-abuse mechanism. Very low limits
+can affect shared networks or retries: adjust with real data.
 
-Vigilar con métricas del proveedor la transferencia de salida acumulada y diaria,
-errores de cuota, CPU, memoria, logs y expiración de certificados. Las cuotas de
-velocidad no impiden consumir muchos TB/mes. Definir alertas y un procedimiento de
-apagado con el autor antes del despliegue general.
+Watch cumulative and daily egress transfer with the provider's metrics,
+quota errors, CPU, memory, logs, and certificate expiry. Bandwidth
+quotas do not stop you from using many TB/month. Define alerts and a shutdown
+procedure with the author before a general deployment.
 
 ```sh
-# Detiene nuevas credenciales; las existentes siguen siendo válidas temporalmente.
+# Stops new credentials; existing ones stay valid for a while.
 docker compose stop credentials
-# Parada total: corta las partidas que usan este relé.
+# Full stop: cuts off matches that use this relay.
 docker compose stop
 ```
 
-Cambios en `settings.json`: ejecutar `python3 prepare.py` y
-`docker compose up -d --force-recreate` en una ventana acordada; reiniciar coturn
-interrumpe asignaciones. Las modificaciones del código de la API requieren además
-`docker compose build credentials`. La rotación del secreto debe coordinarse entre
-coturn y API: hacer copia privada, sustituir `runtime/auth-secret` por 32 bytes
-aleatorios en hexadecimal, regenerar y recrear ambos servicios; las credenciales
-anteriores dejan de funcionar. No cambiar el secreto automáticamente en cada arranque.
+Changes to `settings.json`: run `python3 prepare.py` and
+`docker compose up -d --force-recreate` in an agreed window; restarting coturn
+interrupts allocations. Changes to the API code also require
+`docker compose build credentials`. Secret rotation must be coordinated between
+coturn and the API: make a private copy, replace `runtime/auth-secret` with 32
+random bytes in hexadecimal, regenerate, and recreate both services; previous
+credentials stop working. Do not change the secret automatically on every start.
 
-Para actualizar versiones, revisar las notas de seguridad, fijar la nueva imagen y
-probar el piloto. La imagen Node usa la línea mantenida `24-alpine`; al desplegar,
-registrar los digests reales de todas las imágenes para poder reproducir/volver atrás.
-Un rollback nunca debe restaurar una versión con una vulnerabilidad conocida.
+To update versions, review the security notes, pin the new image, and
+test the pilot. The Node image uses the maintained `24-alpine` line; when deploying,
+record the real digests of every image so you can reproduce or roll back.
+A rollback must never restore a version with a known vulnerability.
 
-## Validación realizada en este equipo
+## Validation done on this machine
 
 ```sh
 node --test infra/coturn/tests/broker.test.mjs
 python -m unittest discover -s infra/coturn/tests -p 'test_*.py'
 ```
 
-8 pruebas del servicio y 5 del generador pasan. Cubren HMAC, expiración, CORS,
-autenticación simulada, lista piloto, rate limits, mapeo NAT, rechazo de configuración,
-bloqueo de destinos privados y conservación del secreto. SDK oficial cargado y
-rechazo de token inválido comprobado sin cuenta de servicio. Lockfile instalado;
-`npm audit` reportó cero vulnerabilidades durante la preparación.
+8 service tests and 5 generator tests pass. They cover HMAC, expiry, CORS,
+simulated authentication, the pilot list, rate limits, NAT mapping, config rejection,
+blocking of private destinations, and keeping the secret. The official SDK was loaded and
+rejection of an invalid token was checked with no service account. Lockfile installed;
+`npm audit` reported zero vulnerabilities during preparation.
 
-**Sin Docker instalado aquí:** no se han ejecutado `docker compose config`, imágenes,
-coturn real, ACME, verificación de un ID token real ni pruebas WebRTC/NAT. No se ha
-controlado el escritorio. La revisión operativa anterior es obligatoria antes de
-considerarlo validado para producción. No cambia ningún archivo del juego, por lo
-que no corresponde regenerar el bundle ni añadir novedades de jugadores.
+**No Docker installed here:** `docker compose config`, images,
+a real coturn, ACME, verification of a real ID token, and WebRTC/NAT tests were not run. The
+desktop was not controlled. The earlier operational review is mandatory before
+considering it validated for production. It changes no game file, so
+there is no reason to regenerate the bundle or add player news.
 
-## Referencias oficiales consultadas
+## Official references consulted
 
-- [Coturn: imagen oficial y red host](https://github.com/coturn/coturn/blob/master/docker/coturn/README.md)
-- [Release Docker 4.18.0-r0](https://github.com/coturn/coturn/releases/tag/docker/4.18.0-r0)
-- [Opciones de la configuración fijada](https://github.com/coturn/coturn/blob/docker/4.18.0-r0/docker/coturn/turnserver.conf)
-- [Firebase: verificar ID tokens](https://firebase.google.com/docs/auth/admin/verify-id-tokens)
-- [Caddy: HTTPS automático](https://caddyserver.com/docs/automatic-https)
-- [Docker: red host](https://docs.docker.com/engine/network/drivers/host/)
+- [Coturn: official image and host network](https://github.com/coturn/coturn/blob/master/docker/coturn/README.md)
+- [Docker release 4.18.0-r0](https://github.com/coturn/coturn/releases/tag/docker/4.18.0-r0)
+- [Options of the pinned configuration](https://github.com/coturn/coturn/blob/docker/4.18.0-r0/docker/coturn/turnserver.conf)
+- [Firebase: verify ID tokens](https://firebase.google.com/docs/auth/admin/verify-id-tokens)
+- [Caddy: automatic HTTPS](https://caddyserver.com/docs/automatic-https)
+- [Docker: host network](https://docs.docker.com/engine/network/drivers/host/)

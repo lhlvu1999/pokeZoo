@@ -1,0 +1,155 @@
+<!doctype html>
+<!-- dev-explore.html: standalone test page of the real-time expedition (js/explore/).
+     Opens by double-click like dev.html (no server needed). It loads only the engine pieces it reuses
+     plus js/explore/*; the park is NOT loaded (only its species data, read-only, for the roster). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="script-src 'self' file:; object-src 'none'; base-uri 'self'"
+    />
+    <meta name="robots" content="noindex" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <meta name="theme-color" content="#0a1430" />
+    <meta name="color-scheme" content="dark" />
+    <title>Real-time expedition (test page)</title>
+    <link rel="icon" href="favicon.ico" sizes="any" />
+    <link rel="preload" href="assets/fonts/PixelifyPS-400.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="assets/fonts/PixelifyPS-700.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/explore.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <!-- ====== Setup: pick a biome, a seed and a team, then walk ====== -->
+    <section id="ex-setup" class="ex-screen">
+      <div class="ex-box">
+        <h1>Real-time expedition</h1>
+        <p class="ex-sub">
+          Test page of the walking expedition (design doc 5.6). Walk a generated map, use
+          the roles' abilities, open routes with type matchups and meet wild Pokémon.
+        </p>
+        <div class="ex-grid">
+          <label>Biome
+            <select id="ex-biome">
+              <option value="meadow">Meadow</option>
+              <option value="forest">Forest</option>
+              <option value="lake">Lake</option>
+              <option value="cave">Cave</option>
+            </select>
+          </label>
+          <label>Seed
+            <span class="ex-row">
+              <input id="ex-seed" type="number" min="1" max="2147483646" value="1" />
+              <button id="ex-newseed" type="button" class="ex-btn small">New</button>
+            </span>
+          </label>
+          <label>Weather
+            <select id="ex-weather">
+              <option value="">Auto (from the seed)</option>
+              <option value="clear">Clear</option>
+              <option value="rain">Rain</option>
+              <option value="storm">Thunderstorm</option>
+              <option value="fog">Fog</option>
+              <option value="heat">Heatwave</option>
+              <option value="chill">Chilly wind</option>
+            </select>
+          </label>
+          <label>Team preset
+            <select id="ex-preset"></select>
+          </label>
+        </div>
+        <div id="ex-slots" class="ex-slots"></div>
+        <div class="ex-grid ex-supplies">
+          <label>Berries <input id="ex-sup-berries" type="number" min="0" max="99" value="6" /></label>
+          <label>Medicine <input id="ex-sup-medicine" type="number" min="0" max="99" value="2" /></label>
+          <label>Bait <input id="ex-sup-bait" type="number" min="0" max="99" value="2" /></label>
+          <label>Tools <input id="ex-sup-tools" type="number" min="0" max="99" value="2" /></label>
+          <label>Poké Balls <input id="ex-sup-balls" type="number" min="0" max="99" value="5" /></label>
+          <label>Start stamina (0-10) <input id="ex-stamina" type="number" min="0" max="10" step="0.5" value="10" /></label>
+        </div>
+        <div class="ex-row ex-actions">
+          <button id="ex-start" type="button" class="ex-btn gold">Start expedition</button>
+          <button id="ex-resume" type="button" class="ex-btn hidden">Resume saved run</button>
+        </div>
+        <p class="ex-keys">
+          <b>Move</b> WASD / arrows / touch joystick / gamepad · <b>Sprint</b> Shift ·
+          <b>Interact</b> E or Space · <b>Abilities</b> 1 2 3 · <b>Supplies</b> B M T ·
+          <b>Retreat</b> R · <b>Switch leader</b> Tab · <b>Pause</b> Esc
+        </p>
+      </div>
+    </section>
+
+    <!-- ====== Encounter: the stub resolver (the park will show its catch scene here) ====== -->
+    <section id="ex-enc" class="ex-screen hidden">
+      <div class="ex-box ex-enc-box">
+        <canvas id="ex-enc-cv" width="140" height="120"></canvas>
+        <div class="ex-enc-text">
+          <h2 id="ex-enc-title"></h2>
+          <p id="ex-enc-sub" class="ex-sub"></p>
+        </div>
+        <div id="ex-enc-opts" class="ex-opts"></div>
+        <p class="ex-note">Stub resolver for this test page: it simulates the outcome. The park's catch scene replaces it.</p>
+      </div>
+    </section>
+
+    <!-- ====== Pause and result ====== -->
+    <section id="ex-pause" class="ex-screen hidden">
+      <div class="ex-box">
+        <h2>Paused</h2>
+        <div class="ex-col">
+          <button id="ex-p-resume" type="button" class="ex-btn gold">Resume</button>
+          <button id="ex-p-save" type="button" class="ex-btn">Save, reload and continue (resume test)</button>
+          <button id="ex-p-setup" type="button" class="ex-btn">Abandon and go back to setup</button>
+        </div>
+      </div>
+    </section>
+    <section id="ex-result" class="ex-screen hidden">
+      <div class="ex-box ex-wide" id="ex-result-box"></div>
+    </section>
+
+    <noscript><p style="padding:20px">This page needs JavaScript.</p></noscript>
+
+    <script defer src="js/core/util.js"></script>
+    <script defer src="js/core/settings.js"></script>
+    <script defer src="js/data/pokedex.js"></script>
+    <script defer src="js/data/sprites-meta.js"></script>
+    <script defer src="js/core/input.js"></script>
+    <script defer src="js/core/touch.js"></script>
+    <script defer src="js/core/gamepad.js"></script>
+    <script defer src="js/core/sprites.js"></script>
+    <script defer src="js/core/camera.js"></script>
+    <script defer src="js/data/types.js"></script>
+    <script defer src="js/world/tiles.js"></script>
+    <script defer src="js/entities/vfx.js"></script>
+    <script defer src="js/entities/fx.js"></script>
+    <script defer src="js/ui/icons.js"></script>
+    <!-- optional: the park's hand-made art (assets/park/); without it the walk keeps its code-drawn art -->
+    <script defer src="js/park/decor-config.js"></script>
+    <script defer src="js/park/art.js"></script>
+    <!-- species data of the park (read-only: only the roster and roles are used) -->
+    <script defer src="js/park/species-park.js"></script>
+    <!-- the expedition module -->
+    <script defer src="js/explore/config.js"></script>
+    <script defer src="js/explore/rng.js"></script>
+    <script defer src="js/explore/mapgen.js"></script>
+    <script defer src="js/explore/status.js"></script>
+    <script defer src="js/explore/traversal.js"></script>
+    <script defer src="js/explore/supplies.js"></script>
+    <script defer src="js/explore/hazards.js"></script>
+    <script defer src="js/explore/camps.js"></script>
+    <script defer src="js/explore/abilities.js"></script>
+    <script defer src="js/explore/team.js"></script>
+    <script defer src="js/explore/wild.js"></script>
+    <script defer src="js/explore/objectives.js"></script>
+    <script defer src="js/explore/session.js"></script>
+    <script defer src="js/explore/hud.js"></script>
+    <script defer src="js/explore/render.js"></script>
+    <script defer src="js/explore/dev.js"></script>
+  </body>
+</html>

@@ -1,0 +1,514 @@
+/* ============ explore/wild.js — roaming wild Pokemon with a temperament ============
+ * Design doc 5.6.6. Wild Pokemon are PLACED by the map (mapgen.js), wander around a home point and
+ * notice the team through an awareness cone (view distance + field of view; hearing only while the
+ * team sprints). What they do next depends on their temperament:
+ *
+ *   timid       flees until it is far away       curious     walks up slowly, sniffs, loses interest
+ *   aggressive  chases (slower than a sprint)    territorial warns, then chases inside its guard circle
+ *   calm        wanders; never flees or chases
+ *
+ * Charmer's Calm, Battler's Power Through, bait and camps change that (calm / scared / lure /
+ * safe circle). Contact (touching, or the interact button within reach) starts an ENCOUNTER: the
+ * session pauses and onEncounter() hands the choice of approach to the catch scene.
+ * Only the nearest few Pokemon are simulated (C.WILD.maxActive); every decision uses the run RNG
+ * and every timer the run clock, so a serialised run replays exactly.
+ */
+G.Explore = G.Explore || {};
+G.Explore.Wild = (() => {
+  const C = G.Explore.Config,
+    Team = () => G.Explore.Team;
+  const TS = C.TS,
+    W = C.WILD;
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const dexOf = (dex) =>
+    (G.DEX_BY && G.DEX_BY[dex]) || { name: "#" + dex, types: ["normal"] };
+
+  /** Wild Pokemon of a new run, from the map's spawn points. */
+  function create(map) {
+    return map.spawns.map((s) => ({
+      id: s.id,
+      dex: s.dex,
+      temper: s.temper,
+      rare: !!s.rare,
+      guard: s.guard,
+      x: (s.tx + 0.5) * TS,
+      y: (s.ty + 0.5) * TS,
+      hx: (s.tx + 0.5) * TS,
+      hy: (s.ty + 0.5) * TS,
+      roam: s.roam,
+      face: G.U.hash(s.id, map.seed, 17) * 6.2832,
+      state: "wander",
+      st: 0,
+      tx: null,
+      ty: null,
+      rev: 0, // revealed (Scout) until this run time
+      calm: 0, // calmed until
+      scared: 0, // driven off until
+      cool: 0, // keeps its distance until
+      trust: 0,
+      obs: 0, // seconds observed
+      lure: -1,
+      gone: false,
+      moving: false,
+    }));
+  }
+
+  const swims = (w) =>
+    dexOf(w.dex).types.some((t) => ["water", "flying", "ice"].includes(t));
+  const nameOf = (w) => dexOf(w.dex).name;
+
+  /** Nearest member (alive or not: everyone is on the map). */
+  function nearest(sess, w) {
+    let best = null,
+      bd = Infinity;
+    for (const m of sess.members) {
+      const d = Math.hypot(m.x - w.x, m.y - w.y);
+      if (d < bd) {
+        bd = d;
+        best = m;
+      }
+    }
+    return { m: best, d: bd };
+  }
+
+  /** Steps toward a point; returns the distance left. */
+  function moveTo(sess, w, tx, ty, speed, dt) {
+    const dx = tx - w.x,
+      dy = ty - w.y,
+      d = Math.hypot(dx, dy);
+    if (d < 2 || !(speed > 0)) return d;
+    const k = Math.min(1, (speed * dt) / d),
+      ox = w.x,
+      oy = w.y;
+    w.x += dx * k;
+    w.y += dy * k;
+    w.face = Math.atan2(dy, dx);
+    Team().collide(sess, w, 8, !swims(w));
+    w.moving = Math.hypot(w.x - ox, w.y - oy) > 0.05;
+    return Math.hypot(tx - w.x, ty - w.y);
+  }
+
+  /** Runs away from a point, choosing the first free heading so it does not get stuck on walls. */
+  function moveAway(sess, w, fx, fy, speed, dt) {
+    const base = Math.atan2(w.y - fy, w.x - fx),
+      sgn = w.id % 2 ? 1 : -1;
+    for (const off of [0, 0.7 * sgn, -0.7 * sgn, 1.5 * sgn, -1.5 * sgn]) {
+      const a = base + off,
+        px = w.x + Math.cos(a) * 18,
+        py = w.y + Math.sin(a) * 18;
+      if (
+        Team().blockedTile(
+          sess,
+          Math.floor(px / TS),
+          Math.floor(py / TS),
+          !swims(w),
+        )
+      )
+        continue;
+      moveTo(sess, w, px, py, speed, dt);
+      return true;
+    }
+    return false;
+  }
+
+  /** Does this wild Pokemon notice the nearest member right now? */
+  function noticed(sess, w, T, nm, d) {
+    const sc = G.Explore.Hazards.weatherNotice(sess),
+      tiles = d / TS;
+    // Hearing: only a sprinting team is loud.
+    if (sess.sprinting && T.hear && tiles <= T.hear * W.sprintHear * sc)
+      return true;
+    if (w.temper === "territorial")
+      return Math.hypot(nm.x - w.hx, nm.y - w.hy) <= T.guard * TS;
+    if (tiles > T.view * sc) return false;
+    const ang = Math.atan2(nm.y - w.y, nm.x - w.x);
+    if (Math.abs(wrap(ang - w.face)) > (T.fov / 2) * (Math.PI / 180))
+      return false;
+    return Team().los(sess, w.x, w.y, nm.x, nm.y);
+  }
+
+  /** Keeps hostile Pokemon out of the camp circles. */
+  function keepOutOfCamps(sess, w) {
+    if (!["aggressive", "territorial"].includes(w.temper)) return;
+    for (const c of sess.map.camps) {
+      const cx = (c.tx + 0.5) * TS,
+        cy = (c.ty + 0.5) * TS,
+        d = Math.hypot(w.x - cx, w.y - cy),
+        R = (C.CAMP.radius + 0.4) * TS;
+      if (d < R) {
+        const a = Math.atan2(w.y - cy, w.x - cx);
+        w.x = cx + Math.cos(a) * R;
+        w.y = cy + Math.sin(a) * R;
+        if (["chase", "warn"].includes(w.state)) w.state = "return";
+      }
+    }
+  }
+
+  /** Wandering: walk to a point near home, pause, repeat. (tx == null means pausing.) */
+  function wander(sess, w, T, dt) {
+    if (w.tx == null) {
+      if ((w.st -= dt) > 0) return;
+      const a = sess.rng.range(0, 6.2832),
+        r = sess.rng.range(0.3, 1) * w.roam * TS;
+      const tx = w.hx + Math.cos(a) * r,
+        ty = w.hy + Math.sin(a) * r;
+      const blocked = Team().blockedTile(sess, Math.floor(tx / TS), Math.floor(ty / TS), !swims(w));
+      w.tx = blocked ? w.hx : tx;
+      w.ty = blocked ? w.hy : ty;
+      w.st = sess.rng.range(3, 6); // longest walk before it stops to look around
+    } else if ((w.st -= dt) <= 0) {
+      w.tx = null;
+      w.st = sess.rng.range(1.5, 4);
+      return;
+    }
+    if (moveTo(sess, w, w.tx, w.ty, T.wander, dt) < 6) {
+      w.tx = null;
+      w.st = sess.rng.range(1, 3);
+    }
+  }
+
+  /** One Pokemon, one step. */
+  function step(sess, w, dt) {
+    const T = C.TEMPERS[w.temper],
+      t = sess.t;
+    const { m: nm, d } = nearest(sess, w),
+      tiles = d / TS;
+    const calmed = w.calm > t,
+      cooling = w.cool > t;
+    w.moving = false;
+
+    // Scared off by a Battler: heads home and ignores the team for a while.
+    if (w.scared > t) {
+      w.state = "retreat";
+      moveAway(sess, w, nm.x, nm.y, 100, dt);
+      return;
+    }
+    if (w.state === "retreat") w.state = "return";
+
+    // Bait lures calm, curious and even aggressive Pokemon (territorial ones ignore it).
+    if (w.temper !== "territorial" && w.state !== "eat" && w.state !== "lure") {
+      const b = sess.baits.find(
+        (q) => Math.hypot(q.x - w.x, q.y - w.y) <= C.BAIT.range * TS,
+      );
+      if (b) {
+        w.state = "lure";
+        w.lure = b.id;
+      }
+    }
+    if (w.state === "lure" || w.state === "eat") {
+      const b = sess.baits.find((q) => q.id === w.lure);
+      if (!b) w.state = "wander";
+      else if (w.state === "lure") {
+        if (moveTo(sess, w, b.x, b.y, T.approach || 40, dt) < 0.9 * TS) {
+          w.state = "eat";
+          w.st = 3;
+        }
+        return;
+      } else {
+        w.st -= dt;
+        if (w.st <= 0) {
+          w.calm = t + C.BAIT.calm;
+          w.trust = Math.min(100, w.trust + C.BAIT.trust);
+          sess.baits = sess.baits.filter((q) => q.id !== b.id);
+          w.state = "wander";
+          w.lure = -1;
+          sess.say(`${nameOf(w)} eats the bait and relaxes.`, "good");
+        }
+        return;
+      }
+    }
+
+    const notice = !cooling && noticed(sess, w, T, nm, d);
+    const hostileOK = !calmed; // calm blocks fleeing, chasing and guarding
+
+    switch (w.state) {
+      case "wander":
+        if (notice) {
+          if (w.temper === "timid" && hostileOK) w.state = "flee";
+          else if (w.temper === "curious") w.state = "approach";
+          else if (w.temper === "aggressive" && hostileOK) {
+            w.state = "chase";
+            w.st = T.giveUp;
+          } else if (w.temper === "territorial" && hostileOK) {
+            w.state = "warn";
+            w.st = T.warn;
+            sess.fx({
+              t: "text",
+              x: w.x,
+              y: w.y - 40,
+              text: "!",
+              color: "#ff6b5e",
+            });
+            sess.say(`${nameOf(w)} is warning you off its territory!`, "warn");
+          }
+        }
+        if (w.state === "wander") wander(sess, w, T, dt);
+        break;
+      case "flee":
+        moveAway(sess, w, nm.x, nm.y, T.flee, dt);
+        if (tiles > T.fleeDist || calmed) w.state = "return";
+        break;
+      case "approach":
+        w.face = Math.atan2(nm.y - w.y, nm.x - w.x);
+        if (sess.sprinting && tiles < T.backoff) {
+          w.state = "flee";
+          w.st = 0;
+        } else if (tiles <= T.stopDist) {
+          w.state = "sniff";
+          w.st = T.interest;
+        } else if (tiles > T.view * 1.6) w.state = "return";
+        else moveTo(sess, w, nm.x, nm.y, T.approach, dt);
+        break;
+      case "sniff":
+        w.face = Math.atan2(nm.y - w.y, nm.x - w.x);
+        if (tiles > T.stopDist * 2) w.state = "approach";
+        else if (sess.sprinting && tiles < T.backoff) w.state = "flee";
+        else if ((w.st -= dt) <= 0) {
+          w.state = "return";
+          w.cool = t + 15;
+        }
+        break;
+      case "chase":
+        if (!hostileOK) {
+          w.state = "return";
+          break;
+        }
+        moveTo(sess, w, nm.x, nm.y, T.chase, dt);
+        if (
+          Math.hypot(w.x - w.hx, w.y - w.hy) >
+          (T.leash || T.guard + 1.5) * TS
+        )
+          w.state = "return";
+        else if (
+          w.temper === "territorial" &&
+          Math.hypot(nm.x - w.hx, nm.y - w.hy) > (T.guard + 1.5) * TS
+        )
+          w.state = "return";
+        else if (w.temper === "aggressive") {
+          if (
+            !noticed(sess, w, { ...T, fov: 360, view: T.view * 1.3 }, nm, d)
+          ) {
+            if ((w.st -= dt) <= 0) w.state = "return";
+          } else w.st = T.giveUp;
+        }
+        break;
+      case "warn":
+        w.face = Math.atan2(nm.y - w.y, nm.x - w.x);
+        if (calmed || Math.hypot(nm.x - w.hx, nm.y - w.hy) > T.guard * TS)
+          w.state = "return";
+        else if ((w.st -= dt) <= 0) w.state = "chase";
+        break;
+      case "return":
+        if (moveTo(sess, w, w.hx, w.hy, T.wander * 1.6, dt) < 10) {
+          w.state = "wander";
+          w.tx = null;
+          w.st = 1;
+        } else if (notice && w.temper === "aggressive" && hostileOK) {
+          w.state = "chase";
+          w.st = T.giveUp;
+        }
+        break;
+      default:
+        w.state = "wander";
+    }
+    keepOutOfCamps(sess, w);
+  }
+
+  /** The (up to maxActive) nearest live Pokemon around the leader. */
+  function active(sess) {
+    const l = sess.leader(),
+      R = W.activeRadius * TS;
+    return sess.wild
+      .filter((w) => !w.gone && Math.hypot(w.x - l.x, w.y - l.y) <= R)
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - l.x, a.y - l.y) - Math.hypot(b.x - l.x, b.y - l.y) ||
+          a.id - b.id,
+      )
+      .slice(0, W.maxActive);
+  }
+
+  /** Observing: staying in sight and range builds a sighting (rare ones must not notice you). */
+  function observe(sess, w, dt) {
+    const nm = nearest(sess, w);
+    const inRange =
+      nm.d <= W.sightingRange * TS &&
+      Team().los(sess, nm.m.x, nm.m.y, w.x, w.y);
+    if (inRange && !(w.rare && ["flee", "chase", "warn"].includes(w.state)))
+      w.obs += dt;
+    else w.obs = Math.max(0, w.obs - dt * 0.5);
+    const need = w.rare ? W.sightingTime : 1.5;
+    if (w.obs >= need) {
+      w.obs = -999; // done: never again
+      sess.recordSighting(w.dex);
+      if (w.rare) sess.completeSighting(w);
+    }
+  }
+
+  /** All wild updates for a step. Starts an encounter on contact (sess.requestEncounter). */
+  function update(sess, dt) {
+    const act = active(sess);
+    // Pokemon the team has left far behind stop whatever they were doing and wait at home.
+    const l = sess.leader(),
+      far = (W.activeRadius + 2) * TS;
+    for (const w of sess.wild) {
+      if (w.gone || (w.state === "wander" && w.x === w.hx && w.y === w.hy)) continue;
+      if (Math.hypot(w.x - l.x, w.y - l.y) > far) {
+        w.state = "wander";
+        w.tx = null;
+        w.st = 1;
+        w.x = w.hx;
+        w.y = w.hy;
+        w.moving = false;
+      }
+    }
+    for (const w of act) {
+      step(sess, w, dt);
+      if (w.obs > -900) observe(sess, w, dt);
+    }
+    // Contact with ANY member of the team starts an encounter.
+    for (const w of act) {
+      if (w.cool > sess.t || w.gone) continue;
+      if (nearest(sess, w).d <= W.touch * TS) {
+        const T = C.TEMPERS[w.temper];
+        const ambush =
+          !!T.ambush && w.calm <= sess.t && ["chase", "warn"].includes(w.state);
+        sess.requestEncounter(w, ambush);
+        return;
+      }
+    }
+  }
+
+  /** The approaches offered for an encounter, with the reason when one is unavailable. */
+  function approachOptions(sess, w, ambushed) {
+    const T = C.TEMPERS[w.temper],
+      calmed = w.calm > sess.t;
+    const charmer = sess.members.some(
+      (m) => m.role === "Charmer" && m.stamina >= C.STAMINA.spentBelow,
+    );
+    const opt = (id, label, hint, ok = true, why = "") => ({
+      id,
+      label,
+      hint,
+      ok,
+      why,
+      recommended: T.recommend.includes(id),
+    });
+    return [
+      opt(
+        "observe",
+        "Observe quietly",
+        "Learn about it without disturbing it.",
+        !ambushed,
+        "It is too tense to sit and watch.",
+      ),
+      opt(
+        "offer",
+        "Offer a berry",
+        "Food can build trust without a fight.",
+        sess.supplies.berries > 0 && (!ambushed || calmed),
+        sess.supplies.berries > 0
+          ? "It will not take food from a stranger right now."
+          : "No berries left.",
+      ),
+      opt(
+        "calm",
+        "Calm it down",
+        "A Charmer can soothe it.",
+        charmer || calmed,
+        "Needs a Charmer on the team.",
+      ),
+      opt("battle", "Light battle", "Weaken it, then throw a Poké Ball."),
+      opt("back", "Back away", "Leave it be. You still learn something."),
+    ];
+  }
+
+  /** The payload handed to onEncounter(). */
+  function encounterPayload(sess, w, ambushed) {
+    const T = C.TEMPERS[w.temper];
+    return {
+      wildId: w.id,
+      dex: w.dex,
+      name: nameOf(w),
+      temperament: w.temper,
+      temperLabel: T.label,
+      rare: w.rare,
+      ambushed,
+      approachOptions: approachOptions(sess, w, ambushed),
+      position: {
+        x: w.x,
+        y: w.y,
+        tx: Math.floor(w.x / TS),
+        ty: Math.floor(w.y / TS),
+      },
+      modifiers: {
+        calmed: w.calm > sess.t,
+        trust: Math.round(w.trust),
+        clues: sess.clues[w.dex] || 0,
+        weather: sess.weather.id,
+        charmer: sess.members.some((m) => m.role === "Charmer"),
+        scout: sess.members.some((m) => m.role === "Scout"),
+      },
+    };
+  }
+
+  /**
+   * Applies the caller's result of an encounter. res = { outcome: 'caught'|'calmed'|'observed'|'fled'|'left',
+   * caught?: { dex, lvl, method }, suppliesUsed?: { berries, balls, ... }, staminaCost?: { memberId: n } }
+   */
+  function resolve(sess, w, res) {
+    const out = res && res.outcome;
+    for (const k in (res && res.suppliesUsed) || {})
+      sess.useSupply(k, res.suppliesUsed[k]);
+    for (const id in (res && res.staminaCost) || {}) {
+      const m = sess.members.find((q) => String(q.id) === String(id));
+      if (m)
+        m.stamina = Math.max(
+          0,
+          m.stamina - Math.max(0, +res.staminaCost[id] || 0),
+        );
+    }
+    sess.recordSighting(w.dex);
+    if (w.rare) sess.completeSighting(w);
+    const nm = nameOf(w);
+    if (out === "caught") {
+      w.gone = true;
+      const c = res.caught || {};
+      sess.caught.push({
+        dex: w.dex,
+        lvl: c.lvl || 3,
+        method: c.method === "battle" ? "battle" : "peaceful",
+      });
+      sess.say(`${nm} decided to follow you home!`, "good");
+    } else if (out === "fled") {
+      w.gone = true;
+      sess.addClue(w.dex);
+      sess.say(`${nm} got away, but you learned something about it.`, "info");
+    } else if (out === "calmed" || out === "observed") {
+      w.cool = sess.t + W.coolLong;
+      w.calm = sess.t + W.coolLong;
+      w.state = "wander";
+      if (out === "observed") sess.addClue(w.dex);
+      sess.say(`${nm} stays calm. You noted some details.`, "good");
+    } else {
+      // 'left': you backed away.
+      w.cool = sess.t + W.coolMet;
+      w.state = "return";
+      sess.addClue(w.dex);
+      sess.say(`You back away from ${nm} and note some clues.`, "info");
+    }
+  }
+
+  return {
+    create,
+    update,
+    step,
+    active,
+    approachOptions,
+    encounterPayload,
+    resolve,
+    nameOf,
+    dexOf,
+    nearest,
+  };
+})();

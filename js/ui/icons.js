@@ -1,19 +1,22 @@
-/* ============ icons.js — iconos pixel art (sustituyen a los emojis) ============
- * Todo se dibuja desde mapas de caracteres, igual que los tiles: así la
- * interfaz comparte estilo con los sprites de Mundo Misterioso.
+/* ============ icons.js — pixel-art icons (replace the emojis) ============
+ * Everything is drawn from character maps, just like the tiles, so the
+ * interface shares its style with the Mystery Dungeon sprites.
  *
- *   G.Icons.html('coin', 18)     <img> para el DOM
- *   G.Icons.draw(ctx, 'coin', x, y, 18)   en el canvas
- *   G.Icons.url('star')          data URL (para CSS)
- *   'move:<id>'                  emblema del tipo + insignia de la familia
- *   'type:<tipo>'                sólo el emblema
+ *   G.Icons.html('coin', 18)     <img> for the DOM
+ *   G.Icons.draw(ctx, 'coin', x, y, 18)   on the canvas
+ *   G.Icons.url('star')          data URL (for CSS)
+ *   'move:<id>'                  type emblem + family badge
+ *   'type:<type>'                emblem only
  */
 G.Icons = (() => {
-  const K = '#1b1528';          // contorno
+  const K = '#1b1528';          // outline
 
-  // ---------------- iconos de interfaz (12×12) ----------------
+  // ---------------- interface icons (12×12) ----------------
   const MEDAL = ['.kkk....kkk.', '.krk....kqk.', '..krk..kqk..', '...krkkqk...', '....kkkk....', '...kmmmmk...',
                  '..kmwmmmnk..', '.kmwmsmmmnk.', '.kmmsssmmnk.', '.kmmmsmmmnk.', '..kmmmmmnk..', '...kkkkkk...'];
+
+  const UNDO = ['............', '....k.......', '...kwk......', '..kwwwkkkk..', '.kwwwwwwwwk.', '..kwwwkkkwwk',
+                '...kwk...kwk', '....k...kwwk', '.......kwwk.', '.......kkk..', '............', '............'];
 
   const UI = {
     gear: { pal: { g: '#c9d6ff', d: '#7f93c9' }, rows: [
@@ -25,11 +28,11 @@ G.Icons = (() => {
     phone: { pal: { b: '#2c519f', s: '#9fd8ff', w: '#e6f4ff' }, rows: [
       '...kkkkkk...', '...kbbbbk...', '...kssssk...', '...kswssk...', '...kssssk...', '...kssssk...',
       '...kssssk...', '...kssssk...', '...kssssk...', '...kbbbbk...', '...kbwwbk...', '...kkkkkk...'] },
-    // Banderita: reportar una marca del ranking.
+    // Little flag: report a ranking entry.
     flag: { pal: { r: '#ff5f6d', w: '#c9cfdc' }, rows: [
       '.kk.........', '.kwkkkkkk...', '.kwkrrrrrk..', '.kwkrrrrrrk.', '.kwkrrrrrk..', '.kwkrrrrk...',
       '.kwkkkkk....', '.kwk........', '.kwk........', '.kwk........', 'kkwkk.......', 'kkkkk.......'] },
-    // Prohibido (Veto: movimiento bloqueado).
+    // Forbidden (Ban: blocked move).
     ban: { pal: { r: '#ff5f6d' }, rows: [
       '...kkkkkk...', '..krrrrrrk..', '.krrkkkkrrk.', 'krrk..krrrrk', 'krk..krrkkrk', 'krk.krrk.krk',
       'krkkrrk..krk', 'krrrrk..krrk', '.krrkkkkrrk.', '..krrrrrrk..', '...kkkkkk...', '............'] },
@@ -45,7 +48,7 @@ G.Icons = (() => {
     boot: { pal: { b: '#4fb4ff', d: '#2a6fb0', w: '#e6f4ff', g: '#e8e8f0' }, rows: [
       '............', '....kkkk....', '....kbbk....', '....kbbk....', '....kbbk....', '....kbbbkk..',
       '...kbwbbbbk.', '..kbbbbbbbbk', '..kdddddddbk', '..kgggggggk.', '...kkkkkkk..', '............'] },
-    // Vínculo (premio de los legendarios): dos eslabones enlazados.
+    // Bond (legendary reward): two interlocked links.
     bond: { pal: { y: '#ffd23f', w: '#fff3b0', p: '#ff8ad8', q: '#ffd3f1' }, rows: [
       '.kkkkk......', 'kwyyyyk.....', 'kykkkyk.....', 'kyk.kyk.....', 'kykkkyk.....', 'kyyyyykkkkk.',
       '.kkkkkqppppk', '.....kpkkkpk', '.....kpk.kpk', '.....kpkkkpk', '.....kpppppk', '......kkkkk.'] },
@@ -64,6 +67,31 @@ G.Icons = (() => {
     book: { pal: { c: '#4fb4ff', d: '#2a6fb0', p: '#f4f4ff', y: '#ffd23f' }, rows: [
       '............', '.kkkkkkkkkk.', '.kcccccccck.', '.kcyyyyyyck.', '.kcccccccck.', '.kccyyyyyck.',
       '.kcccccccck.', '.kcccccccck.', '.kddddddddk.', '.kppppppppk.', '.kkkkkkkkkk.', '............'] },
+    // Pokédex (the park's bar launcher): a red handheld with its screen and two buttons.
+    pokedex: { pal: { r: '#ff5f6d', s: '#c23a4b', w: '#e8eef8', b: '#4fb4ff', d: '#2a6fb0', y: '#ffd23f' }, rows: [
+      '.kkkkkkkkkk.', 'krrrrrrrrrsk', 'krwwwwwwwwsk', 'krwbbbbbbwsk', 'krwbddbbbwsk', 'krwbbbbbbwsk',
+      'krwwwwwwwwsk', 'krrrrrrrrrsk', 'kryyrrrbbrsk', 'kryyrrrbbrsk', 'kssssssssssk', '.kkkkkkkkkk.'] },
+    // Edit mode (the park's bar launcher and toolbar): a pencil, the two ways of undoing, turn, remove, move, shop, done.
+    edit: { pal: { p: '#ff8ad8', y: '#ffd23f', w: '#fff3b0' }, rows: [
+      '.........kkk', '........kppk', '.......kyykk', '......kyyk..', '.....kyyk...', '....kyyk....',
+      '...kyyk.....', '..kwyk......', '.kwwk.......', 'kkkk........', '............', '............'] },
+    undo: { pal: { w: '#f4f8ff' }, rows: UNDO },
+    redo: { pal: { w: '#f4f8ff' }, rows: UNDO.map(r => [...r].reverse().join('')) },
+    rotate: { pal: { w: '#9fd8ff' }, rows: [
+      '....kkkk....', '..kkwwwwkk..', '.kwwkkkkwwk.', '.kwk....kwwk', 'kwwk...kwwwk', 'kwk.....kkkk',
+      'kwk.........', 'kwwk......k.', '.kwwk....kwk', '..kwwkkkkwk.', '...kkwwwwk..', '.....kkkk...'] },
+    trash: { pal: { w: '#c9d6ff', s: '#7f93c9' }, rows: [
+      '....kkkk....', '.kkkkkkkkkk.', '.kwwwwwwwwk.', '..kwkwkwsk..', '..kwkwkwsk..', '..kwkwkwsk..',
+      '..kwkwkwsk..', '..kwkwkwsk..', '..kwwwwwsk..', '..kkkkkkkk..', '............', '............'] },
+    move: { pal: { w: '#e8eef8' }, rows: [
+      '.....kk.....', '....kwwk....', '...kwwwwk...', '.....kk.....', '.k...kk...k.', 'kwk..kk..kwk',
+      'kwwkkkkkkwwk', 'kwwkkkkkkwwk', 'kwk..kk..kwk', '.k...kk...k.', '...kwwwwk...', '....kwwk....'] },
+    shop: { pal: { y: '#ffd23f', o: '#c08a10' }, rows: [
+      '....kkkk....', '...k....k...', '...k....k...', '.kkkkkkkkkk.', 'kyyyyyyyyyyk', 'kyoyyyyyyoyk',
+      'kyyyyyyyyyyk', 'kyoyyyyyyoyk', 'kyyyyyyyyyyk', '.kyyyyyyyyk.', '..kkkkkkkk..', '............'] },
+    check: { pal: { g: '#5fe08a', d: '#2f9a52', w: '#c8ffd8' }, rows: [
+      '............', '..........kk', '.........kgk', '........kgdk', 'kk.....kgdk.', 'kgk...kgdk..',
+      '.kgk.kgdk...', '..kgkgdk....', '...kgdk.....', '....kk......', '............', '............'] },
     coin: { pal: { y: '#ffd23f', o: '#c08a10', w: '#fff4b0' }, rows: [
       '....kkkk....', '..kkyyyykk..', '.kyywwyyyyk.', '.kywyyyyyok.', 'kyyyyooyyyok', 'kywyoyyoyyok',
       'kyyyoyyoyyok', 'kyyyyooyyyok', '.kyyyyyyyok.', '.kooyyyyook.', '..kkooookk..', '....kkkk....'] },
@@ -79,7 +107,7 @@ G.Icons = (() => {
     star: { pal: { y: '#ffd23f', o: '#c08a10', w: '#fff4b0' }, rows: [
       '.....kk.....', '.....kk.....', '....kwyk....', '....kyyk....', 'kkkkwyyykkkk', 'kwyyyyyyyyok',
       '.kyyyyyyyok.', '..kyyyyyyk..', '..kyyyoyyk..', '.kyok..koyk.', '.kok....kok.', '.kk......kk.'] },
-    // Marca de shiny: la estrella roja de la ficha de los juegos, con un destello.
+    // Shiny mark: the red star from the games' summary screen, with a sparkle.
     shiny: { pal: { y: '#ff4d5e', w: '#ffd0d6', o: '#b8283a', x: '#fff6b0' }, rows: [
       '.....kk...x.', '.....kk..xxx', '....kwyk..x.', '....kyyk....', 'kkkkwyyykkkk', 'kwyyyyyyyyok',
       '.kyyyyyyyok.', '..kyyyyyyk..', '..kyyyoyyk..', '.kyok..koyk.', '.kok....kok.', '.kk......kk.'] },
@@ -119,7 +147,7 @@ G.Icons = (() => {
     wfog: { pal: { g: '#c9cfdc', d: '#8f98ab' }, rows: [
       '............', '............', '..gggggg....', '.g......gg..', '............', '....gggggg..',
       '..dd......d.', '............', '.ggggggg....', 'g.......gg..', '............', '............'] },
-    // Bolas del tragaperras del gacha (una por rareza).
+    // Gacha slot machine balls (one per rarity).
     ball2: { pal: { r: '#3d7bff', s: '#2a56b8', w: '#cfe0ff', b: '#f4f4f4' }, rows: [
       '....kkkk....', '..kkrrrrkk..', '.krwrrrrrrk.', '.krwrrrrrsk.', 'krrrrkkrrssk', 'kkkkkbbkkkkk', 'kbbbkbbkbbbk', 'kbbbbkkbbbbk', '.kbbbbbbbbk.', '.kbbbbbbbbk.', '..kkbbbbkk..', '....kkkk....'] },
     ball3: { pal: { r: '#3a3a46', s: '#1d1d26', w: '#ffd23f', b: '#f4f4f4' }, rows: [
@@ -128,7 +156,7 @@ G.Icons = (() => {
       '....kkkk....', '..kkrrrrkk..', '.krwrrrrrrk.', '.krwrrrrrsk.', 'krrrrkkrrssk', 'kkkkkbbkkkkk', 'kbbbkbbkbbbk', 'kbbbbkkbbbbk', '.kbbbbbbbbk.', '.kbbbbbbbbk.', '..kkbbbbkk..', '....kkkk....'] },
     ballLux: { pal: { r: '#30303a', s: '#18181e', w: '#ff5f6d', b: '#ffd23f' }, rows: [
       '....kkkk....', '..kkrrrrkk..', '.krwrrrrrrk.', '.krwrrrrrsk.', 'krrrrkkrrssk', 'kkkkkbbkkkkk', 'kbbbkbbkbbbk', 'kbbbbkkbbbbk', '.kbbbbbbbbk.', '.kbbbbbbbbk.', '..kkbbbbkk..', '....kkkk....'] },
-    // ---------- objetos equipables (data/items.js) ----------
+    // ---------- equippable items (data/items.js) ----------
     leftovers: { pal: { r: '#ff5f6d', d: '#b8283a', w: '#ffd8d8', g: '#5fe08a' }, rows: [
       '.....kgk....', '....kggk....', '..kkkkkkkk..', '.krwrrrrrrk.', 'krwrrrrrrrdk', 'krrrrrrrrrdk',
       'krrrrrrrrrdk', 'krrrrrrrrddk', '.krrrrrrrdk.', '..kdrrrrdk..', '...kkkkkk...', '............'] },
@@ -162,7 +190,7 @@ G.Icons = (() => {
     assaultvest: { pal: { g: '#4f8a3a', d: '#2f5a22', y: '#ffd23f' }, rows: [
       '............', '.kkk....kkk.', 'kggk....kggk', 'kgggkkkkgggk', 'kgggyggygggk', 'kgggggggggdk',
       'kggyggggygdk', 'kgggggggggdk', 'kgggggggggdk', 'kddddddddddk', 'kkkkkkkkkkkk', '............'] },
-    // ---------- medallas de logros (bronce, plata, oro) ----------
+    // ---------- achievement medals (bronze, silver, gold) ----------
     medal1: { pal: { r: '#ff5f6d', q: '#b8283a', m: '#d08a4a', n: '#8a5226', w: '#ffd0a0', s: '#ffe8c8' }, rows: MEDAL },
     medal2: { pal: { r: '#4fb4ff', q: '#2a6fb0', m: '#c9d2de', n: '#7d8899', w: '#ffffff', s: '#ffffff' }, rows: MEDAL },
     medal3: { pal: { r: '#c47bff', q: '#7a3fb0', m: '#ffd23f', n: '#c08a10', w: '#fff3b0', s: '#fffbe0' }, rows: MEDAL },
@@ -180,10 +208,10 @@ G.Icons = (() => {
       '....kkkk....', '..kkrrrrkk..', '.krwrrrrrrk.', '.krwrrrrrsk.', 'krrrrkkrrssk', 'kkkkkwwkkkkk',
       'kwwwkwwkwwwk', 'kwwwwkkwwwwk', '.kwwwwwwwwk.', '.kwwwwwwwwk.', '..kkwwwwkk..', '....kkkk....'] }
   };
-  // Variantes de paleta.
+  // Palette variants.
   UI.starDim = { rows: UI.star.rows, pal: { y: '#3a4870', o: '#2a3458', w: '#4a5a88' } };
 
-  // ---------------- glifos de tipo (8×8, blancos sobre el emblema) ----------------
+  // ---------------- type glyphs (8×8, white on the emblem) ----------------
   const TYPE_GLYPH = {
     normal:   ['..####..', '.#....#.', '#......#', '#..##..#', '#..##..#', '#......#', '.#....#.', '..####..'],
     fire:     ['...#....', '...##...', '..###.#.', '.#####..', '.######.', '##.####.', '##..###.', '.######.'],
@@ -205,7 +233,7 @@ G.Icons = (() => {
     fairy:    ['...#....', '...#....', '..###...', '#######.', '..###...', '..#.#...', '.#...#..', '........']
   };
 
-  // Insignia de la familia de movimiento (5×5).
+  // Move family badge (5×5).
   const KIND_GLYPH = {
     projectile: ['..#..', '...#.', '#####', '...#.', '..#..'],
     melee:      ['....#', '...#.', '..#..', '.#...', '#....'],
@@ -222,7 +250,7 @@ G.Icons = (() => {
     dash:       ['#.#..', '.#.#.', '..#.#', '.#.#.', '#.#..'],
     trail:      ['#....', '.....', '..#..', '.....', '....#'],
     cone:       ['....#', '..###', '#####', '..###', '....#'],
-    // nuevas (19-10-2026)
+    // new (19-10-2026)
     homing:     ['.#...', '..#..', '#..#.', '.#..#', '..###'],
     bounce:     ['#...#', '.#.#.', '..#..', '.....', '#####'],
     charge:     ['.###.', '#####', '##.##', '#####', '.###.'],
@@ -235,7 +263,7 @@ G.Icons = (() => {
 
   // ---------------- render ----------------
 
-  const cache = new Map();      // clave -> canvas a 1×
+  const cache = new Map();      // key -> canvas at 1×
   const urls = new Map();
 
   function shade(hex, k) {
@@ -249,7 +277,7 @@ G.Icons = (() => {
     const pad = def.outline ? 1 : 0;
     const cv = document.createElement('canvas');
     cv.width = w + pad * 2; cv.height = h + pad * 2;
-    const c = cv.getContext('2d', { willReadFrequently: true });   // se lee en svgOf()
+    const c = cv.getContext('2d', { willReadFrequently: true });   // read in svgOf()
     const pal = Object.assign({ k: K }, def.pal);
     if (def.outline) {
       c.fillStyle = K;
@@ -266,15 +294,15 @@ G.Icons = (() => {
     return cv;
   }
 
-  /** Emblema circular de un tipo (16×16), con insignia de familia opcional. */
+  /** Circular type emblem (16×16), with an optional family badge. */
   function emblem(type, kind) {
     const S = 16;
     const cv = document.createElement('canvas');
     cv.width = cv.height = S;
-    const c = cv.getContext('2d', { willReadFrequently: true });   // se lee en svgOf()
+    const c = cv.getContext('2d', { willReadFrequently: true });   // read in svgOf()
     const col = G.U.TYPE_COLOR[type] || '#b0a99f';
     const dark = shade(col, 0.55), lite = shade(col, 1.3);
-    // Disco con contorno, sombra abajo-derecha y brillo arriba-izquierda.
+    // Disc with outline, bottom-right shadow and top-left highlight.
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
       const d = Math.hypot(x - 7.5, y - 7.5);
       if (d > 7.6) continue;
@@ -285,7 +313,7 @@ G.Icons = (() => {
       c.fillStyle = f; c.fillRect(x, y, 1, 1);
     }
     const g = TYPE_GLYPH[type] || TYPE_GLYPH.normal;
-    // Sombra del glifo y glifo.
+    // Glyph shadow and glyph.
     c.fillStyle = dark;
     g.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') c.fillRect(x + 5, y + 5, 1, 1); }));
     c.fillStyle = '#ffffff';
@@ -318,7 +346,7 @@ G.Icons = (() => {
   function url(name) {
     let u = urls.get(name);
     if (!u) {
-      // Los de interfaz, directamente de su dibujo; los emblemas (tipos, movimientos), del canvas.
+      // Interface icons come straight from their drawing; emblems (types, moves) from the canvas.
       const plain = !name.startsWith('move:') && !name.startsWith('type:');
       u = plain ? svgOfRows(UI[name] || UI.star) : svgOf(canvas(name));
       urls.set(name, u);
@@ -327,15 +355,15 @@ G.Icons = (() => {
   }
 
   /**
-   * El icono como SVG de texto (un rectángulo por tramo de píxeles iguales).
-   * toDataURL() hacía lo mismo en PNG, pero la primera vez el navegador tarda
-   * ~175 ms en prepararlo y eso bloqueaba la carga de la página (Lighthouse).
+   * The icon as text SVG (one rectangle per run of identical pixels).
+   * toDataURL() did the same as PNG, but the first time the browser takes
+   * ~175 ms to set it up, and that blocked page load (Lighthouse).
    */
   function svgDoc(W, H, rects) {
     return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" shape-rendering="crispEdges">${rects}</svg>`);
   }
 
-  /** Igual que fromRows() pero sin canvas (ni lectura de píxeles). */
+  /** Same as fromRows() but without a canvas (or pixel reads). */
   function svgOfRows(def) {
     const h = def.rows.length, w = Math.max(...def.rows.map(r => r.length));
     const pad = def.outline ? 1 : 0;
@@ -373,15 +401,15 @@ G.Icons = (() => {
   }
 
   /**
-   * Ajusta el tamaño a un múltiplo entero de la resolución del icono: un
-   * icono de 16 px pintado a 24 duplicaría unos píxeles sí y otros no.
+   * Snaps the size to an integer multiple of the icon's resolution: a
+   * 16 px icon painted at 24 would double some pixels and not others.
    */
   function snap(name, size) {
     const w = canvas(name).width;
     return w * Math.max(1, Math.round(size / w));
   }
 
-  /** <img> pixelado para el DOM. */
+  /** Pixelated <img> for the DOM. */
   function html(name, size = 20, cls = '') {
     const cv = canvas(name), w = snap(name, size), h = w * cv.height / cv.width;
     return `<img class="pix ${cls}" src="${url(name)}" width="${w}" height="${h}" alt="" draggable="false">`;
@@ -398,9 +426,9 @@ G.Icons = (() => {
   }
 
   /**
-   * Centelleo de shiny, dibujado píxel a píxel (no es un icono): una cruz que
-   * nace, crece, echa puntas en diagonal y se apaga, como en los juegos.
-   * phase 0..1 · px = tamaño de píxel en pantalla.
+   * Shiny sparkle, drawn pixel by pixel (not an icon): a cross that
+   * appears, grows, sprouts diagonal tips and fades out, like in the games.
+   * phase 0..1 · px = on-screen pixel size.
    */
   function twinkle(ctx, x, y, phase, px = 2) {
     const st = phase < 0.15 ? 0 : phase < 0.32 ? 1 : phase < 0.62 ? 2 : phase < 0.82 ? 1 : 0;
@@ -417,15 +445,15 @@ G.Icons = (() => {
   }
 
   /**
-   * Rareza como Poké Ball: Poké (Común), Super (Poco común), Ultra (Rara),
-   * Lujo (Épica) y Master (Legendaria).
+   * Rarity as a Poké Ball: Poké (Common), Super (Uncommon), Ultra (Rare),
+   * Luxury (Epic) and Master (Legendary).
    */
   const RARITY_BALL = { 1: 'ball', 2: 'ball2', 3: 'ball3', 4: 'ballLux', 5: 'ball4' };
   function rarity(n, size = 12) {
     return `<span class="rarity-ball" title="${(G.Gacha && G.Gacha.RARITY_NAME[n]) || ''}">${html(RARITY_BALL[n] || 'ball', size)}</span>`;
   }
 
-  /** Publica en CSS los iconos que usan las hojas de estilo. */
+  /** Exposes to CSS the icons used by the stylesheets. */
   function installCss() {
     const r = document.documentElement.style;
     r.setProperty('--ico-coin', `url("${url('coin')}")`);

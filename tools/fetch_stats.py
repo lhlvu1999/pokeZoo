@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Añade a js/data/pokedex.js el Ataque, Ataque Especial, Defensa y Defensa
-Especial de cada Pokémon que ya está (sin cambiar nada más ni la lista).
+Adds Attack, Special Attack, Defense and Special Defense to js/data/pokedex.js
+for each Pokémon already listed (without changing anything else or the list).
 
     python tools/fetch_stats.py
 
-  pa / sa   multiplicador de daño de sus ataques físicos / especiales (la
-            misma fórmula que 'atk', que sigue siendo el mayor de los dos)
-  df / sd   Defensa y Defensa Especial base, tal cual (ver G.Stats)
+  pa / sa   damage multiplier of its physical / special attacks (the
+            same formula as 'atk', which is still the higher of the two)
+  df / sd   base Defense and Special Defense, as-is (see G.Stats)
 
-(tools/fetch_pokedex.py ya los trae también; esto es para no rehacer la
-Pokédex entera, que cambiaría qué Pokémon hay.)
+(tools/fetch_pokedex.py already brings them too; this avoids rebuilding the
+whole Pokédex, which would change which Pokémon are included.)
 """
 import json
 import os
@@ -51,7 +51,7 @@ def main():
     src = open(DEX, encoding='utf-8').read()
     rows = re.findall(r'^  (\{"dex":.*\}),?$', src, re.M)
     dexes = [json.loads(r)['dex'] for r in rows]
-    print(f'Bajando las estadísticas de {len(dexes)} Pokémon de PokeAPI...')
+    print(f'Downloading the stats of {len(dexes)} Pokémon from PokeAPI...')
     got = {}
     with ThreadPoolExecutor(max_workers=8) as ex:
         for i, (d, s) in enumerate(ex.map(stats, dexes), 1):
@@ -61,13 +61,13 @@ def main():
                 print(f'  {i}/{len(dexes)}')
     miss = [d for d in dexes if d not in got]
     if miss:
-        raise SystemExit(f'Faltan {len(miss)} (no se cambia nada): {miss[:20]}')
+        raise SystemExit(f'{len(miss)} are missing (nothing is changed): {miss[:20]}')
 
     def fix(m):
         o = json.loads(m.group(1))
         for k in ('pa', 'sa', 'df', 'sd'):
             o.pop(k, None)
-        # Detrás de 'atk', para que se lea junto.
+        # Right after 'atk', so they read together.
         out = {}
         for k, v in o.items():
             out[k] = v
@@ -76,12 +76,12 @@ def main():
         return '  ' + json.dumps(out, ensure_ascii=False, separators=(',', ':')) + m.group(2)
 
     src = re.sub(r'^  (\{"dex":.*\})(,?)$', fix, src, flags=re.M)
-    src = src.replace(' * hp/spd/atk son stats de juego derivados de los stats base.',
-                      ' * hp/spd/atk son stats de juego derivados de los stats base.\n'
-                      ' * pa/sa: daño de sus ataques físicos/especiales (atk = el mayor) · df/sd: Defensa y Defensa Especial base.', 1) \
+    src = src.replace(' * hp/spd/atk are game stats derived from the base stats.',
+                      ' * hp/spd/atk are game stats derived from the base stats.\n'
+                      ' * pa/sa: damage of its physical/special attacks (atk = the higher one) · df/sd: base Defense and Special Defense.', 1) \
         if ' * pa/sa' not in src else src
     open(DEX, 'w', encoding='utf-8', newline='\n').write(src)
-    print('ok:', len(got), 'Pokémon con pa/sa/df/sd')
+    print('ok:', len(got), 'Pokémon with pa/sa/df/sd')
 
 
 if __name__ == '__main__':

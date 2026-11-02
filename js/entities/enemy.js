@@ -1,43 +1,43 @@
-/* ============ enemy.js — Pokémon salvajes y su gestor ============
- * (x, y) son los PIES. Animaciones de Mundo Misterioso:
- *   Walk al moverse · Idle parado · Charge apuntando una embestida ·
- *   Attack al embestir o al golpearte · Shoot al disparar · Hurt al recibir ·
- *   Faint al caer (se queda en el suelo y se desvanece).
+/* ============ enemy.js — wild Pokémon and their manager ============
+ * (x, y) are the FEET. Mystery Dungeon animations:
+ *   Walk when moving · Idle when still · Charge when aiming a tackle ·
+ *   Attack when tackling or hitting you · Shoot when firing · Hurt when hit ·
+ *   Faint when knocked out (stays on the ground and fades away).
  *
- * Los voladores, los fantasma y los jefes ignoran el terreno. El resto choca
- * con paredes y objetos, va más lento en el agua y se quema en la lava.
+ * Flyers, Ghost types and bosses ignore terrain. The rest collide
+ * with walls and props, move slower in water and burn in lava.
  *
- * El gestor mantiene una rejilla espacial (reconstruida cada frame) para la
- * separación entre enemigos y las colisiones de proyectiles.
+ * The manager keeps a spatial grid (rebuilt every frame) for
+ * enemy separation and projectile collisions.
  */
 (() => {
   let nextId = 1;
-  /** Los jefes se agrandan hasta ~110 de alto, según lo grande que ya sea su sprite. */
+  /** Bosses are scaled up to ~110 tall, depending on how big their sprite already is. */
   function bossScale(dex) {
     const m = G.Sprites.animMeta(dex, 'Idle');
     const h = (m ? m.ay : 30) * G.Sprites.PX;
-    // En múltiplos de 0,5: con la cámara a ×2 cada píxel de arte ocupa un
-    // número entero de píxeles de pantalla (escalas como 1,37 lo deforman).
+    // In multiples of 0.5: with the camera at ×2 each art pixel covers a
+    // whole number of screen pixels (scales like 1.37 distort it).
     return G.U.clamp(Math.round(110 / h * 2) / 2, 1, 2);
   }
 
   /*
-   * Curas y escudos sobre un jefe (18-10-2026): van con el daño que le estás
-   * haciendo, no con su vida (con 3 curanderos y escudos sobre un jefe de
-   * 20.000 PV no había forma de tumbarlo). rd es el daño recibido con un
-   * olvido de RD_TAU s, así que rd / RD_TAU ≈ daño por segundo de ahora.
-   * Con 3 curanderos encima deshacen como mucho ~1/3 de lo que pegas, y los
-   * escudos (uno cada 6 s) ~1/5: tarda más, pero siempre cae.
+   * Heals and shields on a boss (18-10-2026): they scale with the damage you're
+   * dealing, not with its HP (with 3 healers and shields on a boss with
+   * 20,000 HP there was no way to bring it down). rd is damage taken with a
+   * decay of RD_TAU s, so rd / RD_TAU ≈ current damage per second.
+   * With 3 healers on it they undo at most ~1/3 of what you deal, and
+   * shields (one every 6 s) ~1/5: it takes longer, but it always goes down.
    */
   const RD_TAU = 6, BOSS_HEAL_S = 0.4, BOSS_SHIELD_S = 1.2;
   const bossDps = e => e.rd / RD_TAU;
 
   /*
-   * Veneno (18-10-2026): quita un % de la vida, pero con muchísima vida (los
-   * legendarios de la Sentencia, que doblan cada 5 s) ese % se aplica a una
-   * vida "efectiva" que crece con la raíz: hasta 60.000 PV igual que antes
-   * (los enemigos y jefes normales no pasan de ahí), con 240.000 como si
-   * tuviera 120.000, con 6 millones como si tuviera 600.000.
+   * Poison (18-10-2026): removes a % of HP, but with huge HP (the
+   * Judgment legendaries, which double every 5 s) that % applies to an
+   * "effective" HP that grows with the square root: up to 60,000 HP same as before
+   * (normal enemies and bosses don't go past that), at 240,000 as if
+   * it had 120,000, at 6 million as if it had 600,000.
    */
   const PCT_REF = 60000;
   const pctHp = e => (e.maxHp <= PCT_REF ? e.maxHp : PCT_REF * Math.sqrt(e.maxHp / PCT_REF));
@@ -64,11 +64,11 @@
 
       const types = (G.DEX_BY[def.dex] && G.DEX_BY[def.dex].types) || [];
       this.types = types.length ? types : ['normal'];
-      this.atkType = this.types[0];         // tipo de sus golpes (tabla de tipos)
-      this.mon = G.DEX_BY[def.dex] || null;   // sus Defensas (G.Stats)
-      this.cat = G.Stats.sideOf(this.mon);    // pega con su lado fuerte: físico o especial
-      // Vuelan por encima de rocas y agua sólo los que FLOTAN en su sprite (un
-      // Rowlet camina aunque sea Volador). Los jefes, por su tamaño, también.
+      this.atkType = this.types[0];         // type of its attacks (type chart)
+      this.mon = G.DEX_BY[def.dex] || null;   // its Defenses (G.Stats)
+      this.cat = G.Stats.sideOf(this.mon);    // attacks with its stronger side: physical or special
+      // Only those that FLOAT in their sprite fly over rocks and water (a
+      // Rowlet walks even though it's Flying). Bosses do too, because of their size.
       this.flying = boss || G.Sprites.hovers(def.dex);
 
       this.flash = 0;
@@ -79,32 +79,32 @@
       this.kx = 0; this.ky = 0;
       this.touchCd = 0;
       this.dead = false;
-      this.fade = 0;             // tiempo de desvanecimiento tras caer
+      this.fade = 0;             // fade-out time after fainting
 
-      // embestida
+      // tackle
       this.phase = 'walk'; this.pt = 0; this.dx = 0; this.dy = 0;
-      // distancia
+      // ranged
       this.shotCd = def.shotCd ? G.U.rand(0.3, def.shotCd) : 0;
-      // desatasco
+      // unsticking
       this.stuckT = 0; this.sideT = 0; this.side = 1;
       this.bob = Math.random() * 6.28;
       this.shiny = false;
       this.sparkT = 0;
-      // personalidades
-      this.sc = sc;                       // escala de la run (para sus invocaciones)
-      this.shield = 0; this.shieldT = 0;  // escudo que absorbe daño
-      this.rd = 0;                        // jefes: daño recibido hace poco (ver bossDps)
-      this.skillCd = G.U.rand(1, 4);      // escudos / saltos
+      // personalities
+      this.sc = sc;                       // run scaling (for its summons)
+      this.shield = 0; this.shieldT = 0;  // shield that absorbs damage
+      this.rd = 0;                        // bosses: recent damage taken (see bossDps)
+      this.skillCd = G.U.rand(1, 4);      // shields / leaps
       this.minions = [];
       this.jump = null;                   // { sx, sy, tx, ty, t, dur }
-      // Rezagados: si se quedan atrás, fuera de la vista, mientras huyes,
-      // vuelven a salir por delante (ver EnemyMgr.update).
+      // Stragglers: if they fall behind, out of view, while you flee,
+      // they reappear ahead of you (see EnemyMgr.update).
       this.lagT = 0;
     }
 
     cy() { return this.y; }
 
-    /** Lo convierte en shiny: otro sprite, más aguante y mucha más XP. */
+    /** Turns it shiny: different sprite, more toughness and much more XP. */
     makeShiny() {
       this.shiny = true;
       this.anim = new G.Sprites.Animator(this.dex, this.scale, true);
@@ -113,19 +113,19 @@
       G.Sprites.preload([this.dex], 4000, true);
     }
 
-    /** Hora dorada (events.js): doble de experiencia y a veces monedas. */
+    /** Golden hour (events.js): double experience and sometimes coins. */
     makeGolden() {
       if (this.golden || this.boss || this.behavior === 'thief') return;
       this.golden = true;
       this.xp *= 2;
     }
 
-    /** @param eff  'super' | 'weak' | null (tabla de tipos, sólo para enseñarlo) */
+    /** @param eff  'super' | 'weak' | null (type chart, display only) */
     hurt(amount, color = '#fff', dirX = 0, dirY = 0, knock = 0, eff = null) {
       if (this.dead) return;
       const d = Math.max(1, Math.round(amount));
-      // Copia de un enemigo del anfitrión: el golpe se le manda a él, que es
-      // quien decide si cae. Aquí sólo se ve (número, destello y animación).
+      // Copy of a host enemy: the hit is sent to the host, who is the one
+      // deciding whether it faints. Here it's only shown (number, flash and animation).
       if (this.remote) {
         G.Coop.hit(this, d, color, dirX, dirY, knock);
         this.hp = Math.max(1, this.hp - d);
@@ -133,7 +133,7 @@
         return;
       }
       if (this.boss) this.rd += d;
-      // Escudo: absorbe primero.
+      // Shield: absorbs first.
       if (this.shield > 0) {
         const a = Math.min(this.shield, d);
         this.shield -= a;
@@ -152,10 +152,10 @@
       if (this.hp <= 0) this.die();
     }
 
-    /** Lo que se VE al recibir un golpe. */
+    /** What is SHOWN when taking a hit. */
     showHurt(d, color, dirX = 0, dirY = 0, eff = null) {
       this.flash = 0.09;
-      // Muy eficaz: número amarillo y grande. Poco eficaz: gris. Crítico: naranja y grande.
+      // Super effective: big yellow number. Not very effective: gray. Critical: big and orange.
       G.FX.dmgText(this.x, this.y - this.bodyH - 4, d, eff === 'crit' ? '#ff9a3c' : eff === 'super' ? '#ffe14d' : eff === 'weak' ? '#a3abb8' : color,
                    this.boss || eff === 'super' || eff === 'crit');
       G.FX.spark(this.x, this.y - this.bodyH * 0.5, color, dirX, dirY, 3);
@@ -163,7 +163,7 @@
       G.Audio.sfx('hit');
     }
 
-    /** Aturdido: se queda quieto y no ataca `dur` s (Onda Trueno, Tumba Rocas...). */
+    /** Stunned: stays still and doesn't attack for `dur` s (Thunder Wave, Rock Tomb...). */
     applyStun(dur) {
       if (this.remote) { G.Coop.status(this, 't', dur); return; }
       this.stunT = Math.max(this.stunT || 0, dur);
@@ -192,23 +192,23 @@
       const cy = this.y - this.bodyH * 0.5;
       G.FX.burst(this.x, cy, col, this.boss ? 34 : 9, this.boss ? 260 : 120);
       G.FX.ring(this.x, this.y, this.r, this.r * (this.boss ? 6 : 2.6), col, this.boss ? 0.6 : 0.3, this.boss ? 6 : 3);
-      // En una copia, el botín y los shinies los reparte el anfitrión.
+      // On a copy, loot and shinies are handed out by the host.
       if (this.remote) {
         if (this.boss) G.Camera.kick(0.9);
         G.Audio.sfx(this.boss ? 'bossDown' : 'faint');
         if (this.shiny) { G.FX.burst(this.x, cy, '#ffe9a0', 30, 220); G.FX.ring(this.x, this.y, this.r, this.r * 7, '#9ae6ff', 0.7, 5); }
         return;
       }
-      // (Los legendarios de la Sentencia de Arceus sólo dan experiencia.)
+      // (The Judgment of Arceus legendaries only give experience.)
       if (this.boss && !this.judge) {
         G.Camera.kick(0.9);
         for (let i = 0; i < 10; i++) G.Pickups.drop('coin', this.x + G.U.rand(-40, 40), this.y + G.U.rand(-30, 30), 5);
-        // Los jefes siempre sueltan un objeto equipable.
+        // Bosses always drop an equippable item.
         G.Pickups.drop('item', this.x - 26, this.y - 10, G.Items.roll());
       }
       G.Pickups.dropXp(this.x, this.y, this.xp, this.boss, !!this.legend, !!this.judge);
       if (this.golden && Math.random() < 0.35) G.Pickups.drop('coin', this.x + 6, this.y - 4, 3);
-      // Duende del tesoro: Meowth suelta monedas; Gholdengo, un ticket ×10.
+      // Treasure goblin: Meowth drops coins; Gholdengo, a ×10 ticket.
       if (this.behavior === 'thief') {
         const n = this.def.loot === 'ticket10' ? 6 : 20;
         for (let i = 0; i < n; i++) G.Pickups.drop('coin', this.x + G.U.rand(-36, 36), this.y + G.U.rand(-26, 26), 5);
@@ -216,8 +216,8 @@
         G.FX.ring(this.x, this.y, this.r, this.r * 5, '#ffd23f', 0.6, 4);
       }
       if (this.legend) {
-        // El legendario de la grieta: tickets sueltos y monedas (el ×10, como
-        // la mitad de las veces; antes daba 2 siempre).
+        // The rift legendary: single tickets and coins (the ×10 about
+        // half the time; it used to always give 2).
         for (let i = 0; i < 3; i++) G.Pickups.drop('ticket', this.x + G.U.rand(-30, 30), this.y + G.U.rand(-20, 20), 1);
         for (let i = 0; i < 10; i++) G.Pickups.drop('coin', this.x + G.U.rand(-50, 50), this.y + G.U.rand(-35, 35), 8);
       }
@@ -230,9 +230,9 @@
     }
 
     /**
-     * Copia de un enemigo del anfitrión: va hacia la última posición recibida
-     * (más la velocidad estimada, para que no avance a saltos) y anima según
-     * se mueva o según la animación que tenga en el anfitrión.
+     * Copy of a host enemy: moves toward the last received position
+     * (plus the estimated velocity, so it doesn't move in jumps) and animates based on
+     * whether it moves or on the animation it has on the host.
      */
     netUpdate(dt) {
       this.anim.update(dt);
@@ -246,7 +246,7 @@
       }
       const n = this.net;
       if (!n) return;
-      // Se adelanta hasta 0,3 s (por si llegan pocas posiciones por segundo).
+      // Extrapolates up to 0.3 s ahead (in case few positions arrive per second).
       const lead = Math.min(0.3, n.age);
       n.age += dt;
       const tx = n.x + n.vx * lead, ty = n.y + n.vy * lead;
@@ -256,7 +256,7 @@
       const vx = (this.x - ox) / (dt || 1), vy = (this.y - oy) / (dt || 1);
       const moving = Math.abs(vx) + Math.abs(vy) > 8;
       this.anim.dir = n.dir;
-      // Animaciones de una vez (embestida, disparo...) que ha empezado el anfitrión.
+      // One-shot animations (tackle, shot...) started by the host.
       if (n.anim !== this.lastNetAnim) {
         this.lastNetAnim = n.anim;
         const a = G.Coop.ANIMS[n.anim];
@@ -266,7 +266,7 @@
     }
 
     update(dt, pl) {
-      // Fuera de pantalla no hace falta animar (sí moverse y pensar).
+      // Off-screen there's no need to animate (it still moves and thinks).
       const seen = G.Camera.sees(this.x, this.y, 120);
       if (seen || this.dead) this.anim.update(dt);
       if (this.flash > 0) this.flash -= dt;
@@ -282,7 +282,7 @@
       if (this.rd > 0) this.rd *= Math.exp(-dt / RD_TAU);
       this.bob += dt * 6;
 
-      // --- estados ---
+      // --- states ---
       if (this.slowT > 0) { this.slowT -= dt; if (this.slowT <= 0) this.slow = 0; }
       if (this.burn > 0) {
         this.burnT -= dt; this.burnTick -= dt;
@@ -296,9 +296,9 @@
       }
       if (this.dead) return;
 
-      // --- terreno ---
+      // --- terrain ---
       let terrainMul = 1;
-      // (El legendario está en su casa: su arena no le afecta. Los de Arceus, tampoco.)
+      // (The legendary is on home turf: its arena doesn't affect it. Nor does it affect the Arceus ones.)
       if (!this.flying && !this.legend && !this.judge && G.World.isLiquid(this.x, this.y)) {
         const le = G.World.liquidEffect(this.types);
         if (le.dmg) {
@@ -313,7 +313,7 @@
       const spd = this.spd * (1 - this.slow) * terrainMul * G.Weather.speedFor(this.types);
       let [dx, dy] = G.U.norm(pl.x - this.x, pl.y - this.y);
       const dist = G.U.dist(this.x, this.y, pl.x, pl.y);
-      // Duende del tesoro: huye de ti (en zigzag) en cuanto te acercas.
+      // Treasure goblin: flees from you (zigzagging) as soon as you get close.
       if (this.behavior === 'thief') {
         this.zig = (this.zig || 0) + dt;
         const near = dist < 300, a = Math.atan2(-dy, -dx) + Math.sin(this.zig * 2.2) * 0.7;
@@ -328,14 +328,14 @@
         this.anim.loop('Walk', 1.4);
         return;
       }
-      // Corredor: va a donde VAS a estar (te corta el paso si sólo huyes).
+      // Runner: heads to where you're GOING to be (cuts you off if you just flee).
       if (this.behavior === 'runner' && pl._vx != null) {
         const lead = G.U.clamp(dist / Math.max(60, spd), 0, 1.4);
         [dx, dy] = G.U.norm(pl.x + pl._vx * lead - this.x, pl.y + pl._vy * lead - this.y);
         if (G.Camera.sees(this.x, this.y, 0) && Math.random() < dt * 10) G.FX.px(this.x - dx * 8 + G.U.rand(-4, 4), this.y, '#e8dcc0', { vy: -12, life: 0.35 });
       }
 
-      // --- personalidad (escudos, saltos, explosión) ---
+      // --- personality (shields, leaps, explosion) ---
       if (this.shieldT > 0 && (this.shieldT -= dt) <= 0) this.shield = 0;
       if (this.jump) { this.updateJump(dt); return; }
       if (this.behavior === 'bomber' && this.phase === 'fuse') {
@@ -355,14 +355,14 @@
         }
       }
 
-      // Si lleva rato atascado contra algo, rodea por un lado.
+      // If it's been stuck against something for a while, go around one side.
       if (this.sideT > 0) {
         this.sideT -= dt;
         const a = Math.atan2(dy, dx) + this.side * 1.25;
         dx = Math.cos(a); dy = Math.sin(a);
       }
 
-      // Camino alrededor de los obstáculos (los que no vuelan).
+      // Path around obstacles (non-flyers).
       if (!this.flying && this.phase !== 'dash' && this.sideT <= 0) {
         const pd = G.Path.dirFor(this, pl);
         if (pd && !(this.keepsDistance() && dist < (this.def.range || 200) * 0.82)) { dx = pd[0]; dy = pd[1]; }
@@ -395,7 +395,7 @@
       } else if (this.keepsDistance()) {
         const range = this.def.range || 200;
         const keep = range * 0.82;
-        // Recta hacia ti (no el camino) para alejarse.
+        // Straight line toward you (not the path) to back away.
         const [ddx, ddy] = G.U.norm(pl.x - this.x, pl.y - this.y);
         if (dist < keep * 0.75) { vx = -ddx * spd * 0.8; vy = -ddy * spd * 0.8; }
         else if (dist < keep) { vx *= 0.1; vy *= 0.1; animBase = 'Idle'; }
@@ -406,14 +406,14 @@
         }
       }
 
-      // --- integración ---
+      // --- integration ---
       const ox = this.x, oy = this.y;
       this.x += this.kx * dt; this.y += this.ky * dt;
       this.kx *= Math.pow(0.0015, dt); this.ky *= Math.pow(0.0015, dt);
       this.x += vx * dt; this.y += vy * dt;
 
       if (!this.flying && G.World.collide(this)) {
-        // ¿Ha avanzado bastante menos de lo que quería?
+        // Did it move much less than it wanted to?
         const want = Math.hypot(vx, vy) * dt;
         const got = Math.hypot(this.x - ox, this.y - oy);
         if (want > 0.5 && got < want * 0.35) {
@@ -425,7 +425,7 @@
         } else this.stuckT = 0;
       }
 
-      // --- animación ---
+      // --- animation ---
       const moving = Math.abs(vx) + Math.abs(vy) > 2;
       const faceA = this.phase === 'dash' ? Math.atan2(this.dy, this.dx)
                   : moving ? Math.atan2(vy, vx) : Math.atan2(pl.y - this.y, pl.x - this.x);
@@ -433,13 +433,13 @@
       this.anim.loop(moving ? animBase : 'Idle', moving ? Math.max(0.6, spd / 70) : 1);
     }
 
-    // ---------------- jefes ----------------
-    // Cada jefe (y cada legendario de las grietas) tiene 4 ataques: 2 de
-    // cerca (Pisotón siempre + Embestida o Salto) y 2 de lejos según su tipo.
-    // Va alternando entre ir a por ti y pelear a distancia, así que el que
-    // dispara también se te echa encima y el de cuerpo a cuerpo también
-    // dispara. Todo avisa en el suelo. Por debajo de la mitad de vida se
-    // enfurece: más rápido, menos espera y a veces encadena dos ataques.
+    // ---------------- bosses ----------------
+    // Each boss (and each rift legendary) has 4 attacks: 2 close-range
+    // (always Stomp + Charge or Leap) and 2 ranged based on its type.
+    // It alternates between coming at you and fighting at range, so the
+    // shooter also rushes you and the melee one also
+    // shoots. Everything is telegraphed on the ground. Below half HP it
+    // enrages: faster, shorter waits and sometimes chains two attacks.
 
     bossInit() {
       const T = this.types, has = (...xs) => xs.some(x => T.includes(x));
@@ -461,7 +461,7 @@
       const k = ai.fury ? 1.25 : 1;
       if (ai.cast) return this.bossCast(dt, pl);
       ai.modeT -= dt; ai.cd -= dt * k;
-      // Alterna siempre: en su distancia favorita está más rato (7-9 s) que en la otra (4-5 s).
+      // Always alternates: it stays longer at its favorite range (7-9 s) than at the other (4-5 s).
       if (ai.modeT <= 0) {
         ai.mode = ai.mode === 'far' ? 'close' : 'far';
         ai.modeT = (ai.mode === 'far') === (ai.farLike > 0.5) ? G.U.rand(7, 9) : G.U.rand(4, 5);
@@ -471,13 +471,13 @@
       const [ddx, ddy] = G.U.norm(pl.x - this.x, pl.y - this.y);
       if (ai.mode === 'far') {
         if (dist < 170) { vx = -ddx * spd; vy = -ddy * spd; }
-        else if (dist < 300) { vx = -ddy * spd * 0.55 * ai.side; vy = ddx * spd * 0.55 * ai.side; }   // te rodea
+        else if (dist < 300) { vx = -ddy * spd * 0.55 * ai.side; vy = ddx * spd * 0.55 * ai.side; }   // circles you
       }
       if (ai.cd <= 0) {
         let id = null;
         if (ai.mode === 'close') {
           const ok = ai.melee.filter(m => m === 'slam' ? dist < 125 : dist < 320);
-          // De vez en cuando, aunque esté cerca, también dispara.
+          // Every now and then, even when close, it also shoots.
           id = ok.length && Math.random() < 0.8 ? G.U.pick(ok) : dist < 480 ? G.U.pick(ai.ranged) : null;
         } else {
           id = dist < 115 ? 'slam' : dist < 430 ? G.U.pick(ai.ranged) : null;
@@ -490,7 +490,7 @@
     enrage() {
       this.ai.fury = true;
       this.spd *= 1.15;
-      if (!this.judge) G.Spawner.say('¡' + this.name + ' se ha enfurecido!', 2.4);
+      if (!this.judge) G.Spawner.say(`${this.name} is enraged!`, 2.4);
       G.FX.ring(this.x, this.y, this.r, this.r * 5, '#ff4a4a', 0.6, 5);
       G.Camera.kick(0.5);
       G.Audio.sfx('boss');
@@ -502,24 +502,24 @@
       const ang = Math.atan2(pl.y - this.y, pl.x - this.x);
       const c = ai.cast = { id, t: 0, wind: 0.6 * f, after: 0.35, ang };
       switch (id) {
-        case 'slam':       // pisotón: onda alrededor
+        case 'slam':       // stomp: shockwave around it
           c.wind = 0.85 * f;
           this.hazard({ kind: 'zone', x: this.x, y: this.y, r: 96 + this.r, delay: c.wind, dmg: this.dmg * 1.3, type, color: col });
           this.anim.play('Charge', { speed: 1.2 });
           break;
-        case 'dash':       // embestida en línea recta
+        case 'dash':       // straight-line tackle
           c.wind = 0.75 * f; c.len = 330; c.dur = 0.32;
           this.hazard({ kind: 'beam', x: this.x, y: this.y, angle: ang, len: c.len + this.r, w: this.r * 2 + 16,
                           delay: c.wind + c.dur, dmg: this.dmg * 1.2, type, color: col });
           this.anim.play('Charge', { speed: 1.3 });
           break;
-        case 'leap':       // salto y caída sobre ti
+        case 'leap':       // leap and land on you
           this.jump = { sx: this.x, sy: this.y, tx: pl.x, ty: pl.y, t: -0.5 * f, dur: 0.65 };
           this.hazard({ kind: 'zone', x: pl.x, y: pl.y, r: 82, delay: 0.5 * f + 0.65, dmg: this.dmg * 1.25, type, color: col });
           this.anim.play('Charge', { speed: 1.4 });
           ai.cast = null; ai.cd = G.U.rand(1.4, 2) + 0.6;
           break;
-        case 'rain': {     // zonas que caen alrededor de ti
+        case 'rain': {     // zones falling around you
           const n = ai.fury ? 6 : 4;
           for (let i = 0; i < n; i++) {
             const a = i ? Math.random() * 6.2832 : 0, d = i ? G.U.rand(40, 120) : 0;
@@ -529,7 +529,7 @@
           c.wind = 0.5; this.anim.play('Shoot');
           break;
         }
-        case 'beam': {     // rayos en abanico
+        case 'beam': {     // fan of beams
           const n = ai.fury ? 5 : 3, sp = ai.fury ? 0.42 : 0.5;
           for (let i = 0; i < n; i++) {
             this.hazard({ kind: 'beam', x: this.x, y: this.y, angle: ang + (i - (n - 1) / 2) * sp, len: 400, w: 26,
@@ -538,8 +538,8 @@
           c.wind = 1.0; c.after = 0.25; this.anim.play('Charge', { speed: 1.1 });
           break;
         }
-        case 'volley':     // abanico de disparos
-        case 'nova':       // anillo de disparos
+        case 'volley':     // fan of shots
+        case 'nova':       // ring of shots
           c.wind = (id === 'nova' ? 0.7 : 0.5) * f;
           this.anim.play('Charge', { speed: 1.4 });
           G.FX.ring(this.x, this.y, this.r, this.r * 2.4, col, c.wind, 2);
@@ -571,7 +571,7 @@
       const ai = this.ai;
       ai.cast = null;
       ai.cd = G.U.rand(1.3, 2.0);
-      if (ai.fury && Math.random() < 0.35) ai.cd = 0.3;    // encadena otro
+      if (ai.fury && Math.random() < 0.35) ai.cd = 0.3;    // chains another
       return [0, 0, 'Idle'];
     }
 
@@ -579,7 +579,7 @@
 
     shotDmg() { return (this.def.shotDmg || 10) * (this.dmg / this.def.dmg); }
 
-    /** Disparo normal de enemigo (uno, o varios en abanico). */
+    /** Normal enemy shot (one, or several in a fan). */
     shoot(ax, ay, spread = 0, n = 1, k = 1) {
       const sp = 190, type = this.atkType;
       const base = Math.atan2(ay, ax);
@@ -596,16 +596,16 @@
       G.FX.ring(this.x, this.y - G.LIFT, 4, 14, '#ff7a9e', 0.2, 2);
     }
 
-    /** Zona o rayo con aviso, con la categoría de sus golpes (tu defensa que la para). */
+    /** Telegraphed zone or beam, with its attack category (which of your defenses blocks it). */
     hazard(o) { G.Hazards.add(Object.assign({ cat: this.cat }, o)); }
 
-    /** Lo que hace cada personalidad cuando le toca (anfitrión / solitario). */
+    /** What each personality does when its turn comes (host / solo). */
     special(pl, dx, dy) {
       const col = G.U.TYPE_COLOR[this.atkType] || '#ff7a9e';
       switch (this.behavior) {
         case 'fan': { const n = this.def.fanN || 5; this.shoot(dx, dy, n === 3 ? 0.6 : 0.9, n, 0.65); break; }
         case 'beamer':
-          // Rayo con aviso: primero se ve la franja en el suelo.
+          // Telegraphed beam: the strip on the ground shows first.
           this.hazard({ kind: 'beam', x: this.x, y: this.y, angle: Math.atan2(dy, dx), len: 360, w: 22,
                           delay: 1.0, dmg: this.shotDmg() * 1.05, type: this.atkType, color: col });
           this.anim.play('Charge', { speed: 1.2 });
@@ -626,16 +626,16 @@
     }
 
     healAround() {
-      // 7 % de la vida (era 15 %: con varios curanderos curaban más de lo que
-      // pegabas), y más cuanto más fuerte pegas, pero cada vez menos: con el
-      // doble de ataque cura un 27 % más, con 10 veces más un 124 %, y como
-      // mucho ×2,5. (Como los enemigos que tienen más vida si haces más daño.)
+      // 7 % of HP (was 15 %: with several healers they healed more than
+      // you dealt), and more the harder you hit, but with diminishing returns: with
+      // double attack it heals 27 % more, with 10 times more 124 %, and at
+      // most ×2.5. (Like enemies having more HP if you deal more damage.)
       const pow = Math.max(1, ...G.Game.everyone().map(p => (p.atk > 0 && p.baseAtk > 0 ? p.atk / p.baseAtk : 1)));
       const k = 0.07 * Math.min(2.5, Math.pow(pow, 0.35));
       let n = 0;
       for (const e of G.EnemyMgr.queryCircle(this.x, this.y, 150)) {
         if (e.dead || e.hp >= e.maxHp) continue;
-        // A un jefe, como mucho lo que le quitas en 0,4 s: así nunca se vuelve inmatable.
+        // On a boss, at most what you deal in 0.4 s: so it never becomes unkillable.
         const heal = e.maxHp * k;
         e.hp = Math.min(e.maxHp, e.hp + (e.boss ? Math.min(heal, bossDps(e) * BOSS_HEAL_S) : heal));
         G.FX.burst(e.x, e.y - e.bodyH * 0.6, '#7dffb0', 5, 60);
@@ -650,8 +650,8 @@
     castShields() {
       const near = G.EnemyMgr.queryCircle(this.x, this.y, 160).filter(e => !e.dead)
         .sort((a, b) => G.U.dist2(a.x, a.y, this.x, this.y) - G.U.dist2(b.x, b.y, this.x, this.y)).slice(0, 6);
-      // A un jefe, el escudo es lo que le quitas en 1,2 s (no un 35 % de su vida
-      // enorme), y uno cada 6 s aunque haya varios escuderos (shieldT empieza en 8).
+      // On a boss, the shield is what you deal in 1.2 s (not 35 % of its huge
+      // HP), and one every 6 s even with several shielders (shieldT starts at 8).
       for (const e of near) {
         if (e.boss && e.shieldT > 2) continue;
         const s = e.boss ? Math.min(e.maxHp * 0.35, bossDps(e) * BOSS_SHIELD_S) : e.maxHp * 0.35;
@@ -664,7 +664,7 @@
 
     summon() {
       this.minions = this.minions.filter(m => !m.dead && G.EnemyMgr.get(m.id));
-      // Con el tope general de enemigos (menos Pokémon en pantalla), con un pequeño margen.
+      // Within the global enemy cap (fewer Pokémon on screen), with a small margin.
       if (this.minions.length >= 4 || G.EnemyMgr.count > G.Spawner.CAP + 15) return;
       const dex = this.def.minion || this.dex;
       const mon = G.DEX_BY[dex];
@@ -694,7 +694,7 @@
                       color: G.U.TYPE_COLOR[this.atkType] || '#ff7a9e' });
     }
 
-    /** Salto: se agacha, vuela en arco y cae donde estabas. */
+    /** Leap: crouches, flies in an arc and lands where you were. */
     updateJump(dt) {
       const j = this.jump;
       j.t += dt;
@@ -711,7 +711,7 @@
       }
     }
 
-    /** Lo llama combat.js cuando te toca: anima el golpe. */
+    /** Called by combat.js when it touches you: animates the hit. */
     strike(pl) {
       if (!this.anim.busy()) {
         this.anim.dir = G.Sprites.dirFromAngle(Math.atan2(pl.y - this.y, pl.x - this.x));
@@ -735,14 +735,14 @@
       ctx.save();
       ctx.globalAlpha = alpha;
       G.Sprites.drawShadow(ctx, this.dex, this.x, this.y, this.scale);
-      // Los que flotan ya van en el aire en su sprite: sólo se mecen un poco.
-      // (Y los que saltan, en arco.)
+      // Floaters are already airborne in their sprite: they just bob a little.
+      // (And leapers, in an arc.)
       const lift = (this.flying && !this.boss ? 1 + Math.sin(this.bob) * 1.5 : 0) + (this.jumpLift || 0);
       this.anim.draw(ctx, this.x, this.y - lift, { flash: this.flash > 0, alpha });
       ctx.restore();
 
       if (this.dead) return;
-      // Aturdido: estrellitas girando sobre la cabeza.
+      // Stunned: little stars spinning over the head.
       if (this.stunT > 0) {
         const now = performance.now() / 1000;
         for (let i = 0; i < 3; i++) {
@@ -751,7 +751,7 @@
         }
       }
 
-      // Escudo: burbuja azul.
+      // Shield: blue bubble.
       if (this.shield > 0 || (this.net && this.net.st & 4)) {
         ctx.save();
         ctx.globalAlpha = 0.35 + Math.sin(this.bob) * 0.08;
@@ -770,7 +770,7 @@
         ctx.restore();
       }
 
-      // Apoyos: icono encima, para saber a quién ir primero.
+      // Supports: icon on top, so you know whom to go for first.
       const SUP = { healer: 'heart', shielder: 'shield', summoner: 'friends' };
       if (SUP[this.behavior]) G.Icons.draw(ctx, SUP[this.behavior], Math.round(this.x - 6), Math.round(this.y - this.bodyH - (this.hp < this.maxHp ? 26 : 18)), 12);
 
@@ -785,13 +785,13 @@
     }
   }
 
-  // ---------------- gestor ----------------
+  // ---------------- manager ----------------
 
   G.Enemy = Enemy;
 
   G.EnemyMgr = (() => {
-    let list = [];            // vivos
-    let corpses = [];         // cayendo / desvaneciéndose
+    let list = [];            // alive
+    let corpses = [];         // fainting / fading out
     const CELL = 52;
     const grid = new Map();
 
@@ -806,7 +806,7 @@
     }
     function get(id) { return byId.get(id); }
 
-    /** Copia local de un enemigo del anfitrión (cooperativo). */
+    /** Local copy of a host enemy (co-op). */
     function addRemote(o) {
       if (byId.has(o.id)) return byId.get(o.id);
       const def = { dex: o.dex, hp: o.hp, spd: 0, dmg: o.dmg, xp: 0, behavior: o.beh || 'remote' };
@@ -821,17 +821,17 @@
       return e;
     }
 
-    // --- arena de la grieta ---
+    // --- rift arena ---
     let stashed = null;
 
-    /** Guarda los enemigos del mapa mientras dura la arena. */
+    /** Stores the map's enemies while the arena lasts. */
     function stash() {
       stashed = list.filter(e => !e.dead);
       for (const e of stashed) byId.delete(e.id);
       list = []; corpses = [];
     }
 
-    /** Al volver: quita los de la arena y devuelve los del mapa (avisando a los demás). */
+    /** On return: removes the arena's enemies and restores the map's (notifying the others). */
     function restore() {
       for (const e of list) { byId.delete(e.id); if (G.Coop.isHost) G.Coop.enemyGone(e, false); }
       list = []; corpses = [];
@@ -839,14 +839,14 @@
       stashed = null;
     }
 
-    /** Invitado: borra las copias (llegarán otra vez del anfitrión). */
+    /** Guest: clears the copies (they'll arrive again from the host). */
     function clearRemote() {
       for (const e of list) if (e.remote) byId.delete(e.id);
       list = list.filter(e => !e.remote);
       corpses = corpses.filter(e => !e.remote);
     }
 
-    /** Quita una copia (el anfitrión dice que ha caído o que se ha alejado). */
+    /** Removes a copy (the host says it fainted or moved away). */
     function removeRemote(id, died) {
       const e = byId.get(id);
       if (!e) return;
@@ -870,7 +870,7 @@
       }
     }
 
-    /** Enemigos vivos cuyo círculo toca este círculo. */
+    /** Living enemies whose circle touches this circle. */
     function queryCircle(x, y, r) {
       const out = [];
       const c0x = Math.floor((x - r) / CELL) - 1, c1x = Math.floor((x + r) / CELL) + 1;
@@ -919,7 +919,7 @@
       }
     }
 
-    /** El jugador vivo más cercano (los caídos no atraen a nadie). */
+    /** The nearest living player (fainted ones attract no one). */
     function nearestPlayer(players, x, y) {
       let best = null, bd = Infinity;
       for (const p of players) {
@@ -931,22 +931,22 @@
     }
 
     /**
-     * @param players  [jugador local, ...compañeros]. Las estadísticas de la
-     *                 run (derrotados, jefes) se apuntan en el primero.
+     * @param players  [local player, ...teammates]. The run's stats
+     *                 (defeated, bosses) are recorded on the first one.
      */
-    // Segundos que un rezagado tiene que llevar fuera de la vista antes de volver por delante.
+    // Seconds a straggler must have been out of view before reappearing ahead.
     const LAG_T = 2.5;
-    const BOSS_FAR = 2500;    // jefe más lejos que esto de todos: se ha perdido (ver update)
+    const BOSS_FAR = 2500;    // boss farther than this from everyone: it's lost (see update)
 
     function update(dt, players) {
       if (!Array.isArray(players)) players = [players];
       const pl = players[0];
-      // Velocidad suavizada de cada jugador (vale también para los compañeros).
+      // Smoothed velocity of each player (works for teammates too).
       for (const p of players) {
         if (p._px != null && dt > 0) {
           const k = Math.min(1, dt * 5);
           p._vx += ((p.x - p._px) / dt - p._vx) * k; p._vy += ((p.y - p._py) / dt - p._vy) * k;
-          if (Math.abs(p.x - p._px) > 200 || Math.abs(p.y - p._py) > 200) p._vx = p._vy = 0;    // teletransporte
+          if (Math.abs(p.x - p._px) > 200 || Math.abs(p.y - p._py) > 200) p._vx = p._vy = 0;    // teleport
         } else { p._vx = 0; p._vy = 0; }
         p._px = p.x; p._py = p.y;
       }
@@ -970,25 +970,25 @@
           continue;
         }
         const near = nearestPlayer(players, e.x, e.y) || pl;
-        // El duende del tesoro se escapa si no lo atrapas a tiempo.
+        // The treasure goblin escapes if you don't catch it in time.
         if (e.behavior === 'thief' && (e.life -= dt) <= 0) {
           G.FX.burst(e.x, e.y - 10, '#ffd23f', 16, 140);
-          G.Spawner.say('¡' + e.name + ' se ha escapado!', 2.4);
+          G.Spawner.say(`${e.name} got away!`, 2.4);
           list.splice(i, 1); byId.delete(e.id);
           if (G.Coop.isHost) G.Coop.enemyGone(e, false);
           continue;
         }
-        // Jefe lejísimos de todos (salió junto a un compañero que aún volvía de la
-        // grieta, o se quedó atrás): a los 4 s vuelve a salir cerca, fuera de la vista.
-        // Si no, no se le encontraba y, con un jefe vivo, no salen grietas.
+        // Boss extremely far from everyone (it spawned next to a teammate still returning from the
+        // rift, or it fell behind): after 4 s it respawns nearby, out of view.
+        // Otherwise it couldn't be found and, with a boss alive, no rifts spawn.
         if (e.boss && !e.judge && !G.Rift.inArena) {
           e.lagT = G.U.dist2(e.x, e.y, near.x, near.y) > BOSS_FAR * BOSS_FAR ? e.lagT + dt : 0;
           if (e.lagT > 4) { e.lagT = 0; G.Spawner.ahead(e, near); }
         }
         if (e.boss || e.shiny || G.Rift.inArena) continue;
-        // Rezagados: los que se quedan atrás mientras corres y llevan un rato
-        // FUERA DE LA VISTA (de todos) vuelven a salir por delante de ti. Así
-        // no se puede huir sin más, y nunca desaparece uno que estés viendo.
+        // Stragglers: those left behind while you run that have been
+        // OUT OF VIEW (of everyone) for a while reappear ahead of you. That way
+        // you can't just run away, and one you're looking at never disappears.
         const d2 = G.U.dist2(e.x, e.y, near.x, near.y);
         const R = G.Camera.outerRadius() + 40;
         const unseen = d2 > R * R && !G.Camera.sees(e.x, e.y, 60);
@@ -1008,7 +1008,7 @@
       if (corpses.length > 120) corpses.splice(0, corpses.length - 120);
     }
 
-    /** Lo que hay que dibujar ordenado por Y junto al resto de la escena. */
+    /** What to draw, Y-sorted together with the rest of the scene. */
     function drawables(cam) {
       const out = [];
       for (const e of corpses) if (cam.sees(e.x, e.y, 80)) out.push(e);

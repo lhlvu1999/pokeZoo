@@ -1,0 +1,398 @@
+{
+ "buildings/welcome-center@1": {
+  "w": 48,
+  "h": 48,
+  "b": {
+   "x0": 1,
+   "y0": 3,
+   "x1": 40,
+   "y1": 45
+  },
+  "sha": "c1aae5985bb76579b1b9a19460910fcdeaf3bff9"
+ },
+ "buildings/welcome-center@2": {
+  "w": 96,
+  "h": 96,
+  "b": {
+   "x0": 2,
+   "y0": 6,
+   "x1": 81,
+   "y1": 91
+  },
+  "sha": "1e185a913cda16e87fa29f2cb8b288da2a2dc05d"
+ },
+ "buildings/welcome-center-construction@1": {
+  "w": 48,
+  "h": 48,
+  "b": {
+   "x0": 4,
+   "y0": 8,
+   "x1": 47,
+   "y1": 47
+  },
+  "sha": "85b2f92f2a9956669715a09b1c359bad6bf6b61a"
+ },
+ "buildings/welcome-center-construction@2": {
+  "w": 96,
+  "h": 96,
+  "b": {
+   "x0": 8,
+   "y0": 16,
+   "x1": 94,
+   "y1": 94
+  },
+  "sha": "d15df3012f02de2d339957cbce8ca02875d8158f"
+ },
+ "buildings/care-center-construction@1": {
+  "w": 48,
+  "h": 48,
+  "b": {
+   "x0": 5,
+   "y0": 5,
+   "x1": 47,
+   "y1": 47
+  },
+  "sha": "7d41d0b903d5c6cc62ad156cf2c769b47d0e4c35"
+ },
+ "buildings/care-center-construction@2": {
+  "w": 96,
+  "h": 96,
+  "b": {
+   "x0": 10,
+   "y0": 10,
+   "x1": 94,
+   "y1": 94
+  },
+  "sha": "b02ff5a5705312d3a5464096bf3cdbed266db79b"
+ },
+ "props/tree-oak-a@1": {
+  "w": 32,
+  "h": 48,
+  "b": {
+   "x0": 1,
+   "y0": 19,
+   "x1": 27,
+   "y1": 47
+  },
+  "sha": "cb084db189543341bdcbf54c1a232747eec348bd"
+ },
+ "props/tree-oak-a@2": {
+  "w": 64,
+  "h": 96,
+  "b": {
+   "x0": 2,
+   "y0": 39,
+   "x1": 54,
+   "y1": 94
+  },
+  "sha": "5e011d5509a85b8a64c33ef41e9c6285627c607b"
+ },
+ "props/bench@1": {
+  "w": 24,
+  "h": 24,
+  "b": {
+   "x0": 1,
+   "y0": 2,
+   "x1": 23,
+   "y1": 23
+  },
+  "sha": "415f759451a35f103d751ec609af75806a359b14"
+ },
+ "props/bench@2": {
+  "w": 48,
+  "h": 48,
+  "b": {
+   "x0": 2,
+   "y0": 3,
+   "x1": 46,
+   "y1": 46
+  },
+  "sha": "a3de35c8eafe3ffbea06e789ffc05d9d4d254217"
+ },
+ "props/gate-start@1": {
+  "w": 32,
+  "h": 48,
+  "b": {
+   "x0": 1,
+   "y0": 23,
+   "x1": 31,
+   "y1": 47
+  },
+  "sha": "cfc2e869d84f7dbe0c0bec905ece2ecb1ca28d77"
+ },
+ "props/gate-start@2": {
+  "w": 64,
+  "h": 96,
+  "b": {
+   "x0": 2,
+   "y0": 47,
+   "x1": 62,
+   "y1": 94
+  },
+  "sha": "b521849fb2c9e25fbae0a3d3c010fc81038e0640"
+ },
+ "props/site-berries-ripe@1": {
+  "w": 24,
+  "h": 24,
+  "b": {
+   "x0": 1,
+   "y0": 8,
+   "x1": 21,
+   "y1": 23
+  },
+  "sha": "00ec07f682055f1f8ebcde0d8e00f6d36b6cd7a2"
+ },
+ "props/site-berries-ripe@2": {
+  "w": 48,
+  "h": 48,
+  "b": {
+   "x0": 2,
+   "y0": 16,
+   "x1": 42,
+   "y1": 46
+  },
+  "sha": "21329649018c8f661dc579c44caec029b34bfab6"
+ },
+ "props/pond-small@1": {
+  "w": 32,
+  "h": 32,
+  "b": {
+   "x0": 1,
+   "y0": 9,
+   "x1": 31,
+   "y1": 31
+  },
+  "sha": "4459003398ee283f718d70de45314808d77527bb"
+ },
+ "props/pond-small@2": {
+  "w": 64,
+  "h": 64,
+  "b": {
+   "x0": 2,
+   "y0": 18,
+   "x1": 62,
+   "y1": 62
+  },
+  "sha": "463a02e3b07a0cc1acc4fa340570daf4f0ab1703"
+ },
+ "icons/lock@1": {
+  "w": 16,
+  "h": 16,
+  "b": {
+   "x0": 3,
+   "y0": 1,
+   "x1": 13,
+   "y1": 15
+  },
+  "sha": "8cc4462cbb42b7c012adf2ad2ae64fc1a36e97e6"
+ },
+ "icons/lock@2": {
+  "w": 32,
+  "h": 32,
+  "b": {
+   "x0": 5,
+   "y0": 2,
+   "x1": 27,
+   "y1": 30
+  },
+  "sha": "e336508d9a7cd8fef71d5e68a0d42c4fa67ec123"
+ },
+ "icons/team@1": {
+  "w": 16,
+  "h": 16,
+  "b": {
+   "x0": 1,
+   "y0": 4,
+   "x1": 15,
+   "y1": 11
+  },
+  "sha": "8753e7f166bb191ce1d4db478b59449dc45380ee"
+ },
+ "icons/team@2": {
+  "w": 32,
+  "h": 32,
+  "b": {
+   "x0": 2,
+   "y0": 8,
+   "x1": 30,
+   "y1": 23
+  },
+  "sha": "9d7c58a8c6553b6b7c8ea4b15bfe61ede9d73b4f"
+ },
+ "icons/res-coin@1": {
+  "w": 16,
+  "h": 16,
+  "b": {
+   "x0": 1,
+   "y0": 1,
+   "x1": 15,
+   "y1": 15
+  },
+  "sha": "5b220424a706f8daff38309fdeeadd380404b6f3"
+ },
+ "icons/res-coin@2": {
+  "w": 32,
+  "h": 32,
+  "b": {
+   "x0": 2,
+   "y0": 2,
+   "x1": 30,
+   "y1": 30
+  },
+  "sha": "f330844fa4b437710a283ea8bbeb862432bf5c3a"
+ },
+ "items/ball-poke@1": {
+  "w": 24,
+  "h": 24,
+  "b": {
+   "x0": 2,
+   "y0": 1,
+   "x1": 22,
+   "y1": 23
+  },
+  "sha": "c45d72410af758cc279951c47a223c6eb24c36d9"
+ },
+ "items/ball-poke@2": {
+  "w": 48,
+  "h": 48,
+  "b": {
+   "x0": 3,
+   "y0": 2,
+   "x1": 45,
+   "y1": 46
+  },
+  "sha": "3c732b343261a15abb9798756c4ff830ed59e726"
+ },
+ "items/fire_stone@1": {
+  "w": 24,
+  "h": 24,
+  "b": {
+   "x0": 3,
+   "y0": 1,
+   "x1": 21,
+   "y1": 23
+  },
+  "sha": "c13a77c221f114143c63173b8d1626f1a49b7998"
+ },
+ "items/fire_stone@2": {
+  "w": 48,
+  "h": 48,
+  "b": {
+   "x0": 6,
+   "y0": 2,
+   "x1": 42,
+   "y1": 46
+  },
+  "sha": "690161b38c4499b72528fc47a32d93ae6662915d"
+ },
+ "biomes/cave@1": {
+  "w": 24,
+  "h": 24,
+  "b": {
+   "x0": 1,
+   "y0": 1,
+   "x1": 23,
+   "y1": 23
+  },
+  "sha": "6d08c798277617e3e8c6f3dda63645840b1541db"
+ },
+ "biomes/cave@2": {
+  "w": 48,
+  "h": 48,
+  "b": {
+   "x0": 2,
+   "y0": 2,
+   "x1": 46,
+   "y1": 46
+  },
+  "sha": "4e9dadacece9c9dc79aa6c365154509d375b27d3"
+ },
+ "scenes/meadow@1": {
+  "w": 256,
+  "h": 96,
+  "b": {
+   "x0": 0,
+   "y0": 0,
+   "x1": 256,
+   "y1": 96
+  },
+  "sha": "2e50bae3e5b71475634cf86f8f8ab98563cbc81f"
+ },
+ "scenes/meadow@2": {
+  "w": 512,
+  "h": 192,
+  "b": {
+   "x0": 0,
+   "y0": 0,
+   "x1": 512,
+   "y1": 192
+  },
+  "sha": "fbccaf92ab1849f8d22d5a54f51c5c6347608b98"
+ },
+ "tiles/gap-open@1": {
+  "w": 16,
+  "h": 16,
+  "b": {
+   "x0": 2,
+   "y0": 1,
+   "x1": 15,
+   "y1": 14
+  },
+  "sha": "61177f54466402ff6dad8f10f3564be2aabd89ed"
+ },
+ "tiles/gap-open@2": {
+  "w": 32,
+  "h": 32,
+  "b": {
+   "x0": 3,
+   "y0": 3,
+   "x1": 30,
+   "y1": 29
+  },
+  "sha": "61190226608eef8a688b7b3386412868f5163e03"
+ },
+ "tiles/gate-closed@1": {
+  "w": 16,
+  "h": 16,
+  "b": {
+   "x0": 1,
+   "y0": 4,
+   "x1": 13,
+   "y1": 12
+  },
+  "sha": "a6c77303acc8cc5bd1fae1c49b089b8f9b1b8128"
+ },
+ "tiles/gate-closed@2": {
+  "w": 32,
+  "h": 32,
+  "b": {
+   "x0": 2,
+   "y0": 9,
+   "x1": 27,
+   "y1": 23
+  },
+  "sha": "877f8421ad260d3c1e9a1028fd2f0191cf073235"
+ },
+ "tiles/deepwater-closed@1": {
+  "w": 16,
+  "h": 16,
+  "b": {
+   "x0": 1,
+   "y0": 2,
+   "x1": 14,
+   "y1": 14
+  },
+  "sha": "ae1117a3fb43d9ef8ab4e52b36b93e8cba924b1d"
+ },
+ "tiles/deepwater-closed@2": {
+  "w": 32,
+  "h": 32,
+  "b": {
+   "x0": 2,
+   "y0": 3,
+   "x1": 29,
+   "y1": 29
+  },
+  "sha": "7012d6152d50065242e11626dd2d216f8ce962d0"
+ }
+}

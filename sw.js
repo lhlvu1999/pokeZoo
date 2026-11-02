@@ -1,9 +1,9 @@
-/* ============ sw.js — para poder instalar el juego como app ============
- * - Código del juego (html, js, css): primero la red, así cada actualización
- *   llega al momento; si no hay conexión, la última copia guardada.
- * - Sprites, iconos y fuente: no cambian nunca, se sirven de la caché
- *   (se van guardando según se usan: no se descarga todo de golpe).
- * - Firebase y demás servicios de fuera no se tocan.
+/* ============ sw.js — lets the game be installed as an app ============
+ * - Game code (html, js, css): network first, so every update arrives
+ *   immediately; when offline, the last cached copy.
+ * - Sprites, icons and font: they never change, so they're served from the cache
+ *   (cached as they're used: nothing is downloaded all at once).
+ * - Firebase and other external services are left untouched.
  */
 const CODE = 'ps-code-v1', ART = 'ps-art-v1';
 
@@ -37,8 +37,8 @@ self.addEventListener('fetch', e => {
     if (res.ok) { const copy = res.clone(); caches.open(CODE).then(c => c.put(req, copy)); }
     return res;
   }).catch(async () => {
-    // Sin red: la copia guardada. La página de inicio sólo sirve de respaldo
-    // al abrir la web (nunca en lugar de un script o una imagen).
+    // Offline: the cached copy. The home page is only a fallback when
+    // opening the site (never in place of a script or an image).
     const hit = await caches.match(req);
     if (hit) return hit;
     if (req.mode === 'navigate') return (await caches.match('./index.html')) || Response.error();

@@ -1,41 +1,41 @@
-/* ============ stats.js — ataque físico / especial y defensas ============
- * Como en los juegos: cada ataque es físico o especial (G.Moves, m.cat). Los
- * físicos pegan con el Ataque de tu Pokémon (mon.pa) y los especiales con su
- * Ataque Especial (mon.sa); 'atk' sigue siendo el mayor de los dos, así que
- * con los ataques de su lado bueno pega lo mismo que antes del 18-10-2026.
+/* ============ stats.js — physical / special attack and defenses ============
+ * As in the games: every attack is physical or special (G.Moves, m.cat).
+ * Physical ones hit with your Pokémon's Attack (mon.pa) and special ones with its
+ * Special Attack (mon.sa); 'atk' is still the higher of the two, so
+ * with attacks on its strong side it hits the same as before 18-10-2026.
  *
- * Defensas (mon.df / mon.sd, las base de los juegos), en suave para que
- * ninguna se vuelva imposible: con 75 (la media) igual; con mucha, hasta un
- * 22 % menos de daño; con poca, hasta un 25 % más.
- *   - Los enemigos se defienden de tus ataques físicos con su Defensa y de
- *     los especiales con su Defensa Especial.
- *   - Cada enemigo pega con su lado fuerte (físico si su Ataque es mayor que
- *     su Ataque Especial) y tú te defiendes con la defensa que toque.
- * El daño de Arceus (pure) y de las trampas ignora todo esto.
+ * Defenses (mon.df / mon.sd, the games' base stats), softened so that
+ * none becomes impossible: at 75 (the average) no change; with a lot, up to
+ * 22 % less damage; with little, up to 25 % more.
+ *   - Enemies defend against your physical attacks with their Defense and against
+ *     special ones with their Special Defense.
+ *   - Each enemy hits with its strong side (physical if its Attack is higher than
+ *     its Special Attack) and you defend with the matching defense.
+ * Damage from Arceus (pure) and from traps ignores all of this.
  */
 G.Stats = (() => {
   const REF = 75, EXP = 0.35, LO = 0.78, HI = 1.25;
-  const NAME = { physical: 'Físico', special: 'Especial' };
+  const NAME = { physical: 'Physical', special: 'Special' };
 
-  /** Multiplicador del daño que recibe quien tiene esa defensa base. */
+  /** Damage-taken multiplier for whoever has that base defense. */
   function guard(def) { return G.U.clamp(Math.pow(REF / Math.max(5, def || REF), EXP), LO, HI); }
 
   return {
     NAME,
     /**
-     * Daño que recibe un Pokémon (mon con df/sd) de un golpe de categoría cat.
-     * Sin categoría o sin datos: ×1.
+     * Damage a Pokémon (mon with df/sd) takes from a hit of category cat.
+     * No category or no data: ×1.
      */
     taken(mon, cat) {
       if (!mon || !cat) return 1;
       return guard(cat === 'special' ? mon.sd : mon.df);
     },
-    /** Lado fuerte de un Pokémon: 'physical' | 'special' (empate: físico). */
+    /** A Pokémon's strong side: 'physical' | 'special' (tie: physical). */
     sideOf(mon) {
       if (!mon || mon.pa == null || mon.sa == null) return 'physical';
       return mon.sa > mon.pa ? 'special' : 'physical';
     },
-    /** Lo que rinde un ataque con este Pokémon respecto a su lado bueno (1 = igual). */
+    /** How well an attack performs with this Pokémon relative to its strong side (1 = same). */
     fit(mon, cat) {
       if (!mon || !cat || mon.pa == null) return 1;
       return (cat === 'special' ? mon.sa : mon.pa) / mon.atk;
