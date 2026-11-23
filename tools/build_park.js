@@ -175,6 +175,13 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/park/research.js', 'js/park/park.js'],
     ['js/park/research.js', 'js/ui/park-research-ui.js'],
     ['js/ui/park-research-ui.js', 'js/ui/park-ui.js'],
+    // The legend trails: the table before the decoration catalog (it sells the shrines) and the rules, the rules before the walk host and the screens, the popup before the page.
+    ['js/park/decor-config.js', 'js/park/legends-config.js'],
+    ['js/park/legends-config.js', 'js/park/legends.js'],
+    ['js/park/legends.js', 'js/park/expedition.js'],
+    ['js/park/legends.js', 'js/park/explore-host.js'],
+    ['js/park/legends.js', 'js/ui/park-legends-ui.js'],
+    ['js/ui/park-legends-ui.js', 'js/ui/park-ui.js'],
     ['js/link/link.js', 'js/ui/park-ui.js']
   ];
   const leaked = files.find(f => DEV_FILE.test(f));

@@ -311,6 +311,12 @@ G.Park.AudioConfig = (() => {
     // the visitor requests (js/ui/park-requests-ui.js): claiming plays the jingle, a reroll the soft tick
     "req-claim": "park.request",
     "req-reroll": "ui.tab",
+    // the legend trails (js/ui/park-legends-ui.js): starting a trail has its own sound; the cards of the trust scene play their own (legend.trust, legend.trustdown)
+    "legend-start": "legend.start",
+    "legend-answer": "ui.click",
+    "legend-pick": "",
+    "legend-shrine": "ui.click",
+    "legend-park": "ui.click",
     save: "ui.confirm",
     logout: "ui.click",
     // the edit mode: placing, removing and turning play their own sound where the rule runs (park-edit-ui.js)
@@ -411,6 +417,8 @@ G.Park.AudioConfig = (() => {
    */
   C.EVENT_CRY = {
     "catch.start": ["encounter", 0.12],
+    "legend.answers": ["encounter", 0.2], // the guardian answers: its own cry, after the soft bed
+    "legend.stays": ["calmed", 0.7], // it stays: its cry after the fanfare
     "catch.caught": ["caught", 0.5],
     "catch.calm": ["calmed", 0.15],
     "walk.notice": ["notice", 0],
@@ -435,6 +443,8 @@ G.Park.AudioConfig = (() => {
     "walk.finish.returned",
     "park.welcome",
     "park.request",
+    "legend.stays",
+    "jingle.legend",
     "jingle.hatch",
     "jingle.shiny",
     "jingle.shinyGet",

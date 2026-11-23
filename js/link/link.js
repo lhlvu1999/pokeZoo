@@ -375,7 +375,7 @@ G.Link = (() => {
     return { ok: true, n: g.n, week: g.week };
   }
 
-  /** What the park has achieved, for the titles: { started, rank, species, hatched, parks, biomes, shinies }. */
+  /** What the park has achieved, for the titles: { started, rank, species, hatched, parks, biomes, shinies, guardians }. */
   function parkFacts(park) {
     if (!isObj(park) || !park.started)
       return {
@@ -386,6 +386,7 @@ G.Link = (() => {
         parks: 0,
         biomes: 0,
         shinies: 0,
+        guardians: 0,
       };
     const dex = isObj(park.dex) ? park.dex : {};
     const parks = Array.isArray(park.parks) ? park.parks.filter(isObj) : [];
@@ -399,6 +400,7 @@ G.Link = (() => {
       parks: parks.length,
       biomes: new Set(parks.map((x) => x.biome)).size,
       shinies: Math.min(99999, num(park.shiny && park.shiny.found)), // shinies caught or hatched in the park (the Shiny Sign's counter)
+      guardians: Math.min(99, num(park.legends && park.legends.done)), // legend trails finished (the guardians that live in the park)
     };
   }
   /** The titles the park earned this save: [ { id, title } ] (the Survivor profile list adds them to the achievement titles). */

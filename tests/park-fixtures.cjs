@@ -41,6 +41,7 @@ const FILES = [
   'js/park/shiny-fx.js',
   'js/park/wild.js',
   'js/park/decor-config.js',
+  'js/park/legends-config.js',
   'js/park/art-reduce.js',
   'js/park/art.js',
   'js/park/art-ui.js',
@@ -56,6 +57,7 @@ const FILES = [
   'js/park/nursery.js',
   'js/park/requests-config.js',
   'js/park/requests.js',
+  'js/park/legends.js',
   'js/park/evolution.js',
   'js/park/dex-config.js',
   'js/park/dex.js',
@@ -67,7 +69,7 @@ const FILES = [
 ];
 
 /** The dev-mode scripts (js/park/dev*.js): loaded only by boot({ dev: true }), with `?dev` in the address. */
-const DEV_FILES = ['js/park/dev-data.js', 'js/park/dev.js', 'js/park/dev-lab.js', 'js/park/dev-nursery.js', 'js/park/dev-link.js', 'js/park/dev-shiny.js', 'js/park/dev-requests.js', 'js/park/dev-research.js'];
+const DEV_FILES = ['js/park/dev-data.js', 'js/park/dev.js', 'js/park/dev-lab.js', 'js/park/dev-nursery.js', 'js/park/dev-link.js', 'js/park/dev-shiny.js', 'js/park/dev-requests.js', 'js/park/dev-research.js', 'js/park/dev-legends.js'];
 
 /**
  * Loads everything in a fresh context and returns its G. `o.dev` also loads the dev scripts with `?dev` (or `o.search`) in the

@@ -37,6 +37,7 @@ G.Park.DexConfig = (() => {
    *   released  one was released into the wild
  *   hatched   one hatched from an egg (only species an egg can hatch as have this step: the first stage of a breedable line)
  *   shiny     a shiny one was caught or hatched in a park (only species that can be shiny have this step: shiny sheets, not legendary)
+ *   guardian  its legend trail was finished and it moved in as a guardian (only the guardian species of the trails have this step)
    * At most 17 research and 1.75 reputation per species: a long-term goal, small enough that no step is a shortcut.
    */
   const MILESTONES = [
@@ -54,6 +55,8 @@ G.Park.DexConfig = (() => {
     { id: "released", text: "Release one into the wild", rp: 2, rep: 0 },
     { id: "hatched", text: "Hatch one from an egg", needs: "egg", rp: 2, rep: 0.25 },
     { id: "shiny", text: "Catch or hatch a shiny one", needs: "shiny", rp: 3, rep: 0.5 },
+    // Only the guardian species of the legend trails have this step (legends.js): once, when the guardian moves in.
+    { id: "guardian", text: "Win its trust and welcome it as a guardian", needs: "legend", rp: 6, rep: 0 },
   ];
 
   const SORTS = [

@@ -437,7 +437,9 @@ G.Park.Dex = (() => {
         ? G.Park.Breeding.hatchable(dex)
         : m.needs === "shiny"
           ? G.Park.Shiny.eligible(dex)
-          : true;
+          : m.needs === "legend"
+            ? G.Park.Legends.isGuardian(dex)
+            : true;
   /** Has the player met this step for this species? (The milestone table says what it asks for; `live` as in stateOf.) */
   function met(p, dex, m, live) {
     const r = p.dex[dex] || blank();
@@ -458,6 +460,8 @@ G.Park.Dex = (() => {
         return r.hatched >= 1;
       case "shiny":
         return (r.shiny || 0) >= 1;
+      case "guardian":
+        return G.Park.Legends.befriended(p, dex);
       default:
         return false;
     }

@@ -83,6 +83,13 @@
  * Ball thrown with real clicks), the report, the shiny in the park scene and its profile, the evolution scene, Storage, the Pokédex (the filter, the
  * counter, the normal / shiny switch), the release confirmation and a shiny egg's hatch scene. SMOKE_SHOTS gets the screenshots.
  *   SMOKE_SHINY=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-shiny node tools/smoke_park.js   (and 390x844; and =file for both)
+ * SMOKE_LEGENDS=http (or =file) runs the LEGEND TRAIL steps (design doc 9.3; dev-park.html?dev so the dev API can fulfil the steps that take hours): the
+ * Park popup's Legend trails card and the stacked Legends popup (fifteen trails in three waves, locked with the reason), a trail started with a REAL
+ * click, steps done through the rules, the bar's "the guardian answers" alert (seven launchers still), the guardian expedition from the Expedition popup,
+ * the walk with the guardian (crown, compass, aura) and the TRUST SCENE played with real clicks and the keyboard (three rounds, the meter, the cards with
+ * their reasons), the report, the waiting guardian's habitat checklist, the Guardian shrine placed with real clicks in the edit mode, the guardian moving
+ * in, its profile, the Storage rule and the Pokédex marker; on a phone every button is 44 px and nothing scrolls sideways. SMOKE_SHOTS gets the screenshots.
+ *   SMOKE_LEGENDS=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-legends node tools/smoke_park.js   (and 390x844; and =file for both)
  * It serves the repository root itself (Node's http module only) on a free port of 127.0.0.1 and stops that server at
  * the end. Requests to any other host (Firebase, fonts...) are blocked, so the run never touches the network.
  */
@@ -233,6 +240,9 @@ async function main() {
   const LINK = process.env.SMOKE_LINK || ""; // "file" or "http": the Survivor link run (a Survivor run, then the park, then back) instead of the normal one
   const REQUESTS = process.env.SMOKE_REQUESTS || ""; // "file" or "http": the visitor requests and nicknames run (the board, a claim, a reroll, a nickname)
   const RESEARCH = process.env.SMOKE_RESEARCH || ""; // "file" or "http": the Research Lab and research tree run (build the Lab, buy nodes with real clicks, see the effect)
+  const LEGENDS = process.env.SMOKE_LEGENDS || ""; // "file" or "http": the legend trails run (a trail, the trust scene, the shrine, the guardian moving in)
+  if (LEGENDS && LEGENDS !== "file" && LEGENDS !== "http")
+    throw new Error('SMOKE_LEGENDS must be "file" or "http"');
   if (RESEARCH && RESEARCH !== "file" && RESEARCH !== "http")
     throw new Error('SMOKE_RESEARCH must be "file" or "http"');
   if (REQUESTS && REQUESTS !== "file" && REQUESTS !== "http")
@@ -245,7 +255,7 @@ async function main() {
     throw new Error('SMOKE_NURSERY must be "file" or "http"');
   if (AUDIO && AUDIO !== "file" && AUDIO !== "http")
     throw new Error('SMOKE_AUDIO must be "file" or "http"');
-  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || RESEARCH === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
+  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || RESEARCH === "file" || LEGENDS === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
   if (PLOTS && PLOTS !== "file" && PLOTS !== "http")
     throw new Error('SMOKE_PLOTS must be "file" or "http"');
   const FILE_ROOT = require("url").pathToFileURL(ROOT).href + "/";
@@ -3150,8 +3160,466 @@ async function main() {
       return alive;
     };
 
+    // ---------------- LEGENDS run (SMOKE_LEGENDS=file|http): a legend trail from the first click to the guardian moving in, with real clicks ----------------
+    const legendsRun = async () => {
+      const base = LEGENDS === "file" ? FILE_ROOT : server.url + "/";
+      const tag = (n) => `legends-${LEGENDS}-${vw}x${vh}-${n}`;
+      const ev = (fn, ...a) => page.evaluate(fn, ...a);
+      const pshot = async (n) => (await sleep(420), shot(n)); // (a popup fades and rises for a moment)
+      const ID = "meadow-shaymin";
+      const noOverflow = (what, sel = ".pk-pop:not(.under) .pk-dlg-body") =>
+        ev((sel) => {
+          const d = document.querySelector(sel);
+          return d ? d.scrollWidth - d.clientWidth : 0;
+        }, sel).then((over) => {
+          if (over > 1) throw new Error(what + " sticks out sideways by " + over + " px");
+        });
+      const tooSmall = (sel) => ev((sel) => [...document.querySelectorAll(sel)].filter((b) => b.getBoundingClientRect().height < 43.5 && b.getBoundingClientRect().width > 0).map((b) => (b.dataset.act || b.className) + ":" + Math.round(b.getBoundingClientRect().height)), sel);
+      const scrollTo = (sel) => page.$eval(sel, (e) => e.scrollIntoView({ block: "center" })).catch(() => {});
+      let alive = await step(
+        `open dev-park.html?dev over ${LEGENDS}://: the sandbox starts at once, the bar has seven launchers, no legend alert yet`,
+        async () => {
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev && window.G.ParkDev.legends, "the sandbox park and the legends dev API");
+          await ev(() => {
+            G.ParkUI.closeAll();
+            G.ParkDev.scenarios.apply("fresh");
+            G.ParkUI.closeAll();
+            G.ParkUI.render();
+          });
+          const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
+          if (n !== 7) throw new Error(n + " launchers");
+          if (await ev(() => !!document.querySelector('#park-bar [data-alert="legends"]'))) throw new Error("a legend alert in a new game");
+          return "7 launchers";
+        },
+      );
+      alive =
+        alive &&
+        (await step("the Park popup has a Legend trails card (real click); its button opens the Legends popup stacked on it: three waves, fifteen locked trails with their reasons", async () => {
+          await realClick('#park-bar [data-arg="park"]');
+          await waitFor(() => !!document.querySelector('[data-card="legends"]'), "the Legend trails card");
+          const t = await text('[data-card="legends"]');
+          if (!/0\/15 guardians/.test(t)) throw new Error("the card says: " + t);
+          await noOverflow("the Park popup");
+          await scrollTo('[data-card="legends"]');
+          await pshot(tag("1-park-card"));
+          await realClick('[data-card="legends"] [data-act="push"][data-arg="legends"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="legends"] [data-trail]'), "the Legends popup");
+          const st = await ev(() => ({ waves: [...document.querySelectorAll(".pk-lg-wave")].map((w) => w.dataset.wave), cards: document.querySelectorAll("article.pk-lg").length, locked: document.querySelectorAll('article.pk-lg[data-state="locked"]').length, stack: [...document.querySelectorAll(".pk-pop")].map((e) => e.dataset.popup) }));
+          if (st.waves.join() !== "starter,advanced,new" || st.cards !== 15 || st.locked !== 15 || st.stack.join() !== "park,legends") throw new Error(JSON.stringify(st));
+          const why = await text('[data-trail="meadow-shaymin"] [data-why-locked]');
+          if (!/rank 4/.test(why)) throw new Error("the reason says: " + why);
+          await noOverflow("the Legends popup");
+          await pshot(tag("2-popup-locked"));
+          await scrollTo('[data-trail="forest-celebi"]');
+          await pshot(tag("2b-popup-more"));
+          return `${st.cards} trails, ${st.locked} locked: "${why.slice(0, 70)}"`;
+        }));
+      alive =
+        alive &&
+        (await step("the gate opens (rank, a park of the biome, the region studied, done through the rules): the card says Ready to start and the bar's alert says a trail is ready (seven launchers)", async () => {
+          await ev(() => G.ParkUI.closeAll()); // (a trail that happens while it is on screen is looked at: the alert is for what is new when it is not)
+          await ev(() => {
+            const r = G.ParkDev.legends.step("meadow-shaymin", "gate");
+            if (!r.ok) throw new Error(r.why);
+            G.ParkUI.render();
+          });
+          await waitFor(() => !!document.querySelector('#park-bar [data-alert="legends"]'), "the legend alert");
+          const label = await page.$eval('#park-bar [data-alert="legends"]', (e) => e.getAttribute("aria-label"));
+          if (!/something new/.test(label)) throw new Error("the alert says: " + label);
+          const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
+          if (n !== 7) throw new Error(n + " launchers");
+          await sleep(300);
+          await shot(tag("3a-alert"));
+          await realClick('#park-bar [data-alert="legends"]');
+          await waitFor(() => document.querySelector('.pk-pop[data-popup="legends"] [data-trail="meadow-shaymin"]') && document.querySelector('[data-trail="meadow-shaymin"]').dataset.state === "available", "the available trail");
+          await scrollTo('[data-trail="meadow-shaymin"]');
+          await pshot(tag("3-available"));
+          return label;
+        }));
+      alive =
+        alive &&
+        (await step("a REAL click on 'Start the trail': it is in progress with its five steps, three objectives with bars and the clue collage (seven fragments, none found)", async () => {
+          await realClick('[data-trail="meadow-shaymin"] [data-act="legend-start"]');
+          await waitFor(() => document.querySelector('[data-trail="meadow-shaymin"]').dataset.state === "progress", "the trail to start");
+          const st = await ev(() => ({ steps: [...document.querySelectorAll('[data-trail="meadow-shaymin"] .pk-lg-step')].map((s) => s.dataset.step), objs: document.querySelectorAll('[data-trail="meadow-shaymin"] .pk-lg-objs li').length, bars: document.querySelectorAll('[data-trail="meadow-shaymin"] [role="progressbar"]').length, clues: document.querySelectorAll('[data-trail="meadow-shaymin"] .pk-lg-clue').length, found: document.querySelectorAll('[data-trail="meadow-shaymin"] .pk-lg-clue[data-got="1"]').length, stage: G.ParkUI.park.legends.trails["meadow-shaymin"].stage }));
+          if (st.steps.join() !== "gate,restore,clues,answer,habitat" || st.objs !== 3 || st.clues !== 7 || st.found !== 0 || st.stage !== 1 || st.bars < 5) throw new Error(JSON.stringify(st));
+          await noOverflow("the Legends popup");
+          await scrollTo('[data-trail="meadow-shaymin"]');
+          await pshot(tag("4-in-progress"));
+          return `${st.objs} objectives, ${st.clues} clue slots`;
+        }));
+      alive =
+        alive &&
+        (await step("the restoration and the clues are done through the rules: the collage fills in, the guardian answers, the alert says so and the Park launcher counts it", async () => {
+          await ev(() => {
+            const K = G.ParkDev.legends;
+            for (const s of ["restore"]) {
+              const r = K.step("meadow-shaymin", s);
+              if (!r.ok) throw new Error(s + ": " + r.why);
+            }
+            G.ParkUI.render();
+          });
+          await waitFor(() => document.querySelectorAll('[data-trail="meadow-shaymin"] .pk-lg-obj-t').length === 3, "the objectives");
+          const done = await ev(() => document.querySelectorAll('[data-trail="meadow-shaymin"] .pk-lg-objs li[data-done="1"]').length);
+          if (done !== 3) throw new Error(done + " objectives done");
+          await scrollTo('[data-trail="meadow-shaymin"] .pk-lg-objs');
+          await pshot(tag("5-objectives-done"));
+          await ev(() => {
+            const r = G.ParkDev.legends.step("meadow-shaymin", "clues");
+            if (!r.ok) throw new Error(r.why);
+            G.ParkUI.render();
+          });
+          await waitFor(() => document.querySelector('[data-trail="meadow-shaymin"]').dataset.state === "answers", "the guardian to answer");
+          const found = await ev(() => document.querySelectorAll('[data-trail="meadow-shaymin"] .pk-lg-clue[data-got="1"]').length);
+          if (found < 5) throw new Error(found + " fragments");
+          await scrollTo('[data-trail="meadow-shaymin"] .pk-lg-clues');
+          await pshot(tag("6-collage"));
+          const alert = await ev(() => document.querySelector('#park-bar [data-alert="legends"]').textContent.trim() + " | " + document.querySelector('#park-bar [data-alert="legends"]').getAttribute("aria-label"));
+          if (!/waiting to be answered/.test(alert)) throw new Error("the alert says: " + alert);
+          const park = await ev(() => document.querySelector('#park-bar [data-arg="park"]').getAttribute("aria-label"));
+          if (!/a guardian answers/.test(park)) throw new Error("the Park launcher says: " + park);
+          const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
+          if (n !== 7) throw new Error(n + " launchers");
+          await scrollTo('[data-trail="meadow-shaymin"] [data-answer]');
+          await pshot(tag("7-the-guardian-answers"));
+          return `${found} fragments; ${alert.slice(0, 80)}`;
+        }));
+      alive =
+        alive &&
+        (await step("'Prepare the guardian expedition…' (real click) opens Expedition with the guardian's card; a team of three, then a REAL click on 'Set out to answer Shaymin' starts the walk", async () => {
+          await realClick('[data-trail="meadow-shaymin"] [data-act="legend-answer"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="expedition"] [data-card="legends-exp"]'), "the Expedition popup with the card");
+          const off = await ev(() => document.querySelector('[data-card="legends-exp"] [data-act="depart"]').disabled);
+          if (!off) throw new Error("the guardian button was open without a team");
+          await ev(() => {
+            const r = G.ParkDev.legends.team();
+            if (!r.ok) throw new Error(r.why);
+            G.ParkUI.render();
+          });
+          await waitFor(() => !document.querySelector('[data-card="legends-exp"] [data-act="depart"]').disabled, "the button to open with a team");
+          await noOverflow("the Expedition popup");
+          await scrollTo('[data-card="legends-exp"]');
+          await pshot(tag("8-expedition-card"));
+          await realClick('[data-card="legends-exp"] [data-act="depart"]');
+          await waitFor(() => G.Park.ExploreHost.active && G.Park.ExploreHost.session && document.getElementById("pkx-loading").classList.contains("hidden"), "the walk on screen");
+          const st = await ev(() => ({ legend: G.ParkUI.park.expedition.legend, guardian: G.Park.ExploreHost.session.wild.filter((w) => w.legend).length, rules: !!G.Park.ExploreHost.session.rules.legend, popups: document.querySelectorAll(".pk-pop").length }));
+          if (!st.legend || st.legend.trail !== "meadow-shaymin" || st.guardian !== 1 || !st.rules || st.popups) throw new Error(JSON.stringify(st));
+          await ev(() => G.Park.ExploreHost.debug && (G.Park.ExploreHost.debug.infinite = true));
+          return `a guardian trip (${JSON.stringify(st.legend)})`;
+        }));
+      alive =
+        alive &&
+        (await step("on the walk the guardian is on the compass (crown) until it is met; close to it the crown tag, the aura and the label say Guardian", async () => {
+          const far = await ev(() => {
+            const s = G.Park.ExploreHost.session,
+              TS = G.Explore.Config.TS,
+              w = s.wild.find((x) => x.legend);
+            const out = [];
+            const n = G.Explore.Markers.compassTargets(s, out);
+            const half = G.Camera.w / G.Camera.scale / TS / 2;
+            const d = Math.min(s.vision() + 3, half + 2) * TS;
+            s.members.forEach((m, i) => ((m.x = w.x - d + i * 3), (m.y = w.y + i * 2)));
+            s.revealAll();
+            s.trail = [{ x: s.leader().x, y: s.leader().y }];
+            G.Camera.x = s.leader().x;
+            G.Camera.y = s.leader().y - 10;
+            w.cool = 1e9; // it waits: nothing starts the scene yet
+            return { compass: out.slice(0, n).map((x) => x.id), d: d / TS };
+          });
+          if (!far.compass.includes("legend")) throw new Error("not on the compass: " + far.compass);
+          await sleep(600);
+          await pshot(tag("9-walk-compass"));
+          await ev(() => {
+            const s = G.Park.ExploreHost.session,
+              TS = G.Explore.Config.TS,
+              w = s.wild.find((x) => x.legend);
+            s.members.forEach((m, i) => ((m.x = w.x - 3.2 * TS + i * 3), (m.y = w.y + i * 2)));
+            s.revealAll();
+            s.trail = [{ x: s.leader().x, y: s.leader().y }];
+            G.Camera.x = s.leader().x + 40;
+            G.Camera.y = s.leader().y - 10;
+          });
+          await sleep(500);
+          const lab = await ev(() => G.Explore.Hud && G.Park.ExploreHost.session.wild.some((w) => w.legend && !w.gone));
+          if (!lab) throw new Error("the guardian is not on the map");
+          await pshot(tag("10-walk-guardian-aura"));
+          return `compass: ${far.compass.join(",")}`;
+        }));
+      alive =
+        alive &&
+        (await step("touching it opens the TRUST SCENE over the walk (not a catch): story panel, the guardian with its aura, the Trust meter with the threshold, three round cards with their reasons, Step back", async () => {
+          await ev(() => {
+            const s = G.Park.ExploreHost.session,
+              TS = G.Explore.Config.TS,
+              w = s.wild.find((x) => x.legend);
+            w.cool = 0;
+            s.members.forEach((m, i) => ((m.x = w.x - 0.35 * TS + i * 3), (m.y = w.y + i * 2)));
+          });
+          await waitFor(() => !!document.querySelector("#pkx-catch [data-legend-scene] .pk-lg-card"), "the trust scene");
+          const st = await ev(() => {
+            const box = document.getElementById("pkx-catch");
+            const e = G.ParkUI.park.expedition.enc;
+            return {
+              kind: e.kind,
+              round: box.querySelector("[data-legend-scene]").dataset.round,
+              head: box.querySelector(".pk-head h3").textContent.replace(/\s+/g, " ").trim(),
+              cards: box.querySelectorAll(".pk-lg-card").length,
+              meter: box.querySelector('[role="meter"]').getAttribute("aria-label"),
+              beat: box.querySelector("#pk-lg-beat").textContent.replace(/\s+/g, " ").trim(),
+              aura: !!box.querySelector(".pk-lg-aura"),
+              foe: !!box.querySelector("#pk-foe canvas"),
+              back: !!box.querySelector('[data-arg="back"]'),
+              reasons: box.querySelectorAll(".pk-lg-card .pk-lg-r").length,
+              noBalls: !box.querySelector('[data-act="ball"]'),
+              thresh: e.thresh,
+            };
+          });
+          if (st.kind !== "legend" || st.round !== "0" || !/The guardian answers/.test(st.head) || st.cards !== 3 || !st.aura || !st.foe || !st.back || st.reasons < 6 || !st.noBalls) throw new Error(JSON.stringify(st));
+          if (!new RegExp("It needs " + st.thresh + " to stay").test(st.meter)) throw new Error("the meter says: " + st.meter);
+          if (!/Shaymin watches from inside the flowers/.test(st.beat)) throw new Error("the beat says: " + st.beat);
+          await noOverflow("the trust scene", "#pkx-catch .box");
+          await sleep(400);
+          await shot(tag("11-scene-round-1"));
+          return `round 1 of 3, it needs ${st.thresh}: ${st.meter.slice(0, 60)}`;
+        }));
+      let t1Saved = 0;
+      alive =
+        alive &&
+        (await step("round 1 by a REAL click on the suggested card: the meter moves and the next beat and mood show", async () => {
+          const trust = () => ev(() => G.ParkUI.park.expedition.enc.trust);
+          const t0 = await trust();
+          await realClick("#pkx-catch .pk-lg-card.pk-pri");
+          await waitFor(() => G.ParkUI.park.expedition.enc.round === 1, "round 2");
+          t1Saved = await trust();
+          if (t1Saved <= t0) throw new Error(`trust ${t0} -> ${t1Saved}`);
+          await waitFor(() => document.querySelector("#pkx-catch [data-legend-scene]").dataset.round === "1", "the scene to redraw");
+          const tone = await ev(() => document.querySelector("#pkx-catch [data-legend-scene]").dataset.tone);
+          if (tone !== "curious") throw new Error("round 2 tone: " + tone);
+          await sleep(350);
+          await shot(tag("12-scene-round-2"));
+          return `trust ${t0} -> ${t1Saved}, round 2 is ${tone}`;
+        }));
+      alive =
+        alive &&
+        (await step("a RELOAD in the middle of the scene: the page comes back to the same trust scene at the same round with the same trust (the answer so far is in the save)", async () => {
+          await sleep(400);
+          await page.reload({ waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev && window.G.ParkDev.legends, "the sandbox park after the reload");
+          const st = await ev(() => ({ exp: !!G.ParkUI.park.expedition, round: G.ParkUI.park.expedition && G.ParkUI.park.expedition.enc && G.ParkUI.park.expedition.enc.round, trust: G.ParkUI.park.expedition && G.ParkUI.park.expedition.enc && G.ParkUI.park.expedition.enc.trust, kind: G.ParkUI.park.expedition && G.ParkUI.park.expedition.enc && G.ParkUI.park.expedition.enc.kind }));
+          if (!st.exp || st.kind !== "legend" || st.round !== 1 || st.trust !== t1Saved) throw new Error("the record after the reload: " + JSON.stringify(st) + " (wanted trust " + t1Saved + ")");
+          // a page that loads with a trip in the record resumes the walk by itself: the scene that was open is on screen again
+          await waitFor(() => !!document.querySelector("#pkx-catch [data-legend-scene] .pk-lg-card"), "the trust scene to come back");
+          const back = await ev(() => ({ round: document.querySelector("#pkx-catch [data-legend-scene]").dataset.round, trust: G.ParkUI.park.expedition.enc.trust, meter: document.querySelector('#pkx-catch [role="meter"]').getAttribute("aria-valuenow"), head: document.querySelector("#pkx-catch .pk-head h3").textContent.replace(/\s+/g, " ").trim() }));
+          if (back.round !== "1" || back.trust !== t1Saved || +back.meter !== t1Saved || !/Round 2 of 3/.test(back.head)) throw new Error("the scene came back as " + JSON.stringify(back));
+          await ev(() => G.Park.ExploreHost.debug && (G.Park.ExploreHost.debug.infinite = true));
+          await sleep(400);
+          await shot(tag("12a-scene-after-reload"));
+          return `round 2 again, trust ${back.trust}`;
+        }));
+      alive =
+        alive &&
+        (await step("round 2 by the KEYBOARD (focus, Enter) and round 3 by a real click: the beats and the meter move to the end, won", async () => {
+          const trust = () => ev(() => G.ParkUI.park.expedition.enc.trust);
+          // keyboard: the suggested card gets the focus and Enter plays it
+          await ev(() => document.querySelector("#pkx-catch .pk-lg-card.pk-pri").focus());
+          const focused = await ev(() => document.activeElement && document.activeElement.classList.contains("pk-lg-card"));
+          if (!focused) throw new Error("the card did not take the focus");
+          await sleep(150);
+          await shot(tag("12b-scene-focus-note"));
+          await page.keyboard.press("Enter");
+          await waitFor(() => G.ParkUI.park.expedition.enc.round === 2, "round 3 by the keyboard");
+          const t2 = await trust();
+          if (t2 <= t1Saved) throw new Error(`trust ${t1Saved} -> ${t2}`);
+          await waitFor(() => document.querySelector("#pkx-catch [data-legend-scene]").dataset.round === "2", "the scene to redraw");
+          await sleep(350);
+          await shot(tag("13-scene-round-3"));
+          await realClick("#pkx-catch .pk-lg-card.pk-pri");
+          await waitFor(() => !!document.querySelector("#pkx-catch [data-over]"), "the end of the scene");
+          const over = await ev(() => ({ over: document.querySelector("#pkx-catch [data-over]").dataset.over, trust: G.ParkUI.park.expedition.enc.trust, thresh: G.ParkUI.park.expedition.enc.thresh, text: document.querySelector("#pkx-catch [data-over]").textContent.replace(/\s+/g, " ").trim() }));
+          if (over.over !== "won") throw new Error("the scene was not won: " + JSON.stringify(over));
+          await sleep(500);
+          await shot(tag("14-scene-won"));
+          return `trust ${t1Saved} -> ${t2} -> ${over.trust} (it needed ${over.thresh}): "${over.text.slice(0, 80)}"`;
+        }));
+      alive =
+        alive &&
+        (await step("Continue the walk (real click) writes the answer into the trail at once (stage 3, waiting at the edge); the walk goes on; a retreat from the pause menu brings the team home with the report", async () => {
+          await realClick('#pkx-catch [data-act="continue"]');
+          await waitFor(() => document.getElementById("pkx-catch").classList.contains("hidden"), "the scene to close");
+          const st = await ev(() => ({ stage: G.ParkUI.park.legends.trails["meadow-shaymin"].stage, met: G.Park.ExploreHost.session.legendMet, res: G.ParkUI.park.expedition.legendRes }));
+          if (st.stage !== 3 || !st.met || !st.res || !st.res.won) throw new Error(JSON.stringify(st));
+          await sleep(500);
+          await page.keyboard.press("Escape");
+          await waitFor(() => !document.getElementById("pkx-pause").classList.contains("hidden"), "the pause menu");
+          await realClick('#pkx-pause [data-pkx="retreat"]');
+          await realClick('#pkx-pause [data-pkx="retreat"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="report"]'), "the expedition report");
+          const rep = await text('.pk-pop[data-popup="report"] [data-legend-report]');
+          if (!/Shaymin trusts you/.test(rep)) throw new Error("the report says: " + rep);
+          await noOverflow("the report");
+          await pshot(tag("15-report"));
+          await realClick('.pk-pop[data-popup="report"] [data-act="report-done"]');
+          await waitFor(() => !document.querySelector(".pk-pop") && !document.getElementById("park-app").classList.contains("walking"), "the park view to come back");
+          return rep.slice(0, 120);
+        }));
+      alive =
+        alive &&
+        (await step("the Legends popup shows the guardian WAITING at the edge of the park with what its home needs (shrine, room, health), and the way to place the shrine", async () => {
+          await realClick('#park-bar [data-alert="legends"], #park-bar [data-arg="park"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="legends"], .pk-pop[data-popup="park"]'), "a popup");
+          if (await ev(() => !document.querySelector('.pk-pop[data-popup="legends"]'))) {
+            await realClick('[data-card="legends"] [data-act="push"][data-arg="legends"]');
+            await waitFor(() => !!document.querySelector('.pk-pop[data-popup="legends"]'), "the Legends popup");
+          }
+          await waitFor(() => document.querySelector('[data-trail="meadow-shaymin"]').dataset.state === "waiting", "the waiting state");
+          const st = await ev(() => ({ hab: [...document.querySelectorAll('[data-trail="meadow-shaymin"] [data-hab]')].map((x) => x.dataset.hab + ":" + x.dataset.done), text: document.querySelector('[data-trail="meadow-shaymin"] [data-waiting]').textContent.replace(/\s+/g, " ").trim() }));
+          if (!/Shaymin trusts you/.test(st.text) || !/Place a Meadow shrine/.test(st.text) || !st.hab.includes("shrine:0")) throw new Error(JSON.stringify(st));
+          await noOverflow("the Legends popup");
+          await scrollTo('[data-trail="meadow-shaymin"] [data-waiting]');
+          await pshot(tag("16-waiting"));
+          return st.hab.join(", ");
+        }));
+      alive =
+        alive &&
+        (await step("'Place the shrine…' (real click) enters the edit mode; in the Shop (Functional) a REAL click on the Meadow shrine arms it and a real click on the map places it (3 x 3, coins and research paid)", async () => {
+          // the park has to be able to host it: room for a size-3 guardian and a healthy park (through the rules)
+          await ev(() => {
+            const p = G.ParkUI.park,
+              pk = p.parks[0];
+            p.coins = 5000;
+            p.rp = 200;
+            p.berries = 300;
+            pk.habitats[pk.biome].clean = 100;
+            if (!pk.habitats[pk.biome].fence) G.Park.Habitats.repair(p, pk);
+            for (let i = 0; i < 20 && !G.Park.canHouse(p, 492, pk.id, { skipGuests: true }).ok; i++) {
+              const r = p.residents.filter((x) => x.park === pk.id && !x.legend && !p.team.includes(x.id)).sort((a, b) => b.at - a.at)[0] || p.residents.filter((x) => x.park === pk.id && !x.legend).sort((a, b) => b.at - a.at)[0];
+              if (!r || !G.Park.Storage.store(p, r.id).ok) break;
+            }
+            G.ParkUI.render();
+          });
+          await realClick('[data-trail="meadow-shaymin"] [data-act="legend-shrine"]');
+          await waitFor(() => G.ParkUI.edit.active && !document.querySelector(".pk-pop"), "the edit mode");
+          const c0 = await ev(() => ({ coins: G.ParkUI.park.coins, rp: G.ParkUI.park.rp }));
+          await realClick('#park-edit-bar [data-act="edit-shop"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="shop"]'), "the shop");
+          await realClick('[data-act="shop-cat"][data-arg="functional"]');
+          await waitFor(() => !!document.querySelector('.pk-item[data-item="guardian-shrine-meadow"]'), "the shrine card");
+          const card = await text('.pk-item[data-item="guardian-shrine-meadow"]');
+          if (!/Meadow shrine/.test(card) || !/400 coins/.test(card)) throw new Error("the card says: " + card);
+          await scrollTo('.pk-item[data-item="guardian-shrine-meadow"]');
+          await pshot(tag("17-shop-shrine"));
+          await realClick('.pk-item[data-item="guardian-shrine-meadow"] [data-act="shop-pick"]');
+          await waitFor(() => !document.querySelector(".pk-pop"), "the shop to close");
+          const spot = await ev(() => {
+            const p = G.ParkUI.park,
+              pk = G.Park.currentPark(p);
+            for (let y = 3; y < 13; y++) for (let x = 3; x < 21; x++) if (G.Park.Decor.canPlace(p, pk, "guardian-shrine-meadow", x, y, 0).ok) return [x, y];
+            return null;
+          });
+          if (!spot) throw new Error("no spot for the shrine");
+          const at = await ev((spot) => {
+            const r = document.getElementById("park-cv").getBoundingClientRect(),
+              c = G.Camera,
+              T = G.Park.Map.TS;
+            // the ghost of a 3 x 3 object is centred on the pointer's tile (the edit mode's rule): its top-left tile is one up and one left of it
+            return [r.left + ((spot[0] + 1.5) * T - c.left()) * c.scale, r.top + ((spot[1] + 1.5) * T - c.top()) * c.scale];
+          }, spot);
+          await page.mouse.move(at[0], at[1]);
+          await sleep(200);
+          await shot(tag("18-shrine-ghost"));
+          await page.mouse.click(at[0], at[1]);
+          await sleep(250);
+          const st = await ev(() => ({ n: G.Park.currentPark(G.ParkUI.park).decor.filter((d) => d.kind === "guardian-shrine-meadow").length, coins: G.ParkUI.park.coins, rp: G.ParkUI.park.rp }));
+          if (st.n !== 1 || st.coins !== c0.coins - 400 || st.rp !== c0.rp - 12) throw new Error("the click did not place and pay: " + JSON.stringify(st) + " from " + JSON.stringify(c0));
+          await sleep(200);
+          await shot(tag("19-shrine-placed"));
+          return `shrine at ${spot}, coins ${c0.coins} -> ${st.coins}, research ${c0.rp} -> ${st.rp}`;
+        }));
+      alive =
+        alive &&
+        (await step("Done and Keep (real clicks): the save is written and the guardian MOVES IN at once: a toast, the card says it lives in the park, the resident is a guardian with its presence", async () => {
+          await ev(() => {
+            window.__toasts = [];
+            const t = G.UI.toast;
+            G.UI.toast = (m, ms) => (window.__toasts.push(String(m)), t.call(G.UI, m, ms)); // (a toast replaces the one before it: all of them are kept here)
+          });
+          await realClick('#park-edit-bar [data-act="edit-done"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="editsum"]'), "the Done summary");
+          await realClick('.pk-pop[data-popup="editsum"] [data-act="edit-keep"]');
+          await waitFor(() => !document.getElementById("park-app").classList.contains("editing") && !document.querySelector(".pk-pop"), "the edit mode to close");
+          await waitFor(() => G.ParkUI.park.residents.some((r) => r.dex === 492 && r.legend), "the guardian to move in");
+          const st = await ev(() => {
+            const p = G.ParkUI.park,
+              g = p.residents.find((r) => r.dex === 492);
+            return { friend: g.friend, lvl: g.lvl, job: g.job, from: g.from, stage: p.legends.trails["meadow-shaymin"].stage, done: p.legends.done, pres: G.Park.Legends.presence(p, p.parks[0]), toast: window.__toasts.join(" | ") };
+          });
+          if (st.friend !== 60 || st.lvl !== 40 || st.job !== null || st.from !== "legend" || st.stage !== 4 || st.done !== 1 || !st.pres) throw new Error(JSON.stringify(st));
+          if (!/Shaymin has moved in/.test(st.toast)) throw new Error("the toast says: " + st.toast);
+          await sleep(500);
+          await shot(tag("20-guardian-in-the-park"));
+          return `Shaymin lives in the park (friendship ${st.friend}, level ${st.lvl}); presence ${JSON.stringify(st.pres)}`;
+        }));
+      alive =
+        alive &&
+        (await step("the Legends card is DONE with the guardian's line; the Pokédex has the marker and the Guardian card; the profile names Guardian presence; Storage keeps it but gives no Release", async () => {
+          await realClick('#park-bar [data-arg="park"]');
+          await waitFor(() => !!document.querySelector('[data-card="legends"]'), "the card");
+          await realClick('[data-card="legends"] [data-act="push"][data-arg="legends"]');
+          await waitFor(() => document.querySelector('[data-trail="meadow-shaymin"]') && document.querySelector('[data-trail="meadow-shaymin"]').dataset.state === "done", "the done state");
+          const done = await text('[data-trail="meadow-shaymin"] [data-done-line]');
+          if (!/Shaymin settles/.test(done)) throw new Error("the card says: " + done);
+          await scrollTo('[data-trail="meadow-shaymin"]');
+          await pshot(tag("21-done"));
+          await ev(() => G.ParkUI.closeAll());
+          await ev(() => G.ParkUI.open("dexentry", 492));
+          await waitFor(() => !!document.querySelector("[data-dex-guardian] [data-befriended]"), "the Befriended chip");
+          await pshot(tag("22-dex-entry"));
+          await ev(() => G.ParkUI.closeAll());
+          const sk = await ev(() => G.Park.Species.skill(492).name);
+          if (sk !== "Guardian presence") throw new Error("the skill is " + sk);
+          const rel = await ev(() => {
+            const p = G.ParkUI.park,
+              g = p.residents.find((r) => r.dex === 492);
+            const s = G.Park.Storage.store(p, g.id);
+            G.ParkUI.render();
+            return s.ok;
+          });
+          if (!rel) throw new Error("the guardian could not rest in Storage");
+          await ev(() => G.ParkUI.open("storage"));
+          await waitFor(() => !!document.querySelector(".pk-store-item [data-guardian-stays]"), "the Storage item");
+          if (await ev(() => !!document.querySelector('.pk-store-item [data-arg="release"]'))) throw new Error("a Release button for a guardian");
+          await pshot(tag("23-storage"));
+          const back = await ev(() => {
+            const p = G.ParkUI.park,
+              b = G.Park.Storage.box(p).find((r) => r.dex === 492);
+            const w = G.Park.Storage.withdraw(p, b.id, p.parks[0].id);
+            G.ParkUI.closeAll();
+            G.ParkUI.render();
+            return w.ok;
+          });
+          if (!back) throw new Error("the guardian could not come back from Storage");
+          return `skill ${sk}; it rests in Storage and comes back`;
+        }));
+      alive =
+        alive &&
+        (await step(vw < 700 ? "the phone rules: every button of the Legends popup is at least 44 px tall, nothing scrolls sideways" : "desktop: the Legends popup does not scroll sideways and its buttons are comfortable", async () => {
+          await realClick('#park-bar [data-arg="park"]');
+          await waitFor(() => !!document.querySelector('[data-card="legends"]'), "the card");
+          await realClick('[data-card="legends"] [data-act="push"][data-arg="legends"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="legends"] [data-trail]'), "the Legends popup");
+          await noOverflow("the Legends popup");
+          const small = await tooSmall(".pk-pop:not(.under) .pk-lg .btn");
+          if (vw < 700 && small.length) throw new Error(small.length + " buttons are under 44 px: " + small.slice(0, 4).join(", "));
+          await ev(() => G.ParkUI.closeAll());
+          return vw < 700 ? "44 px buttons on the phone" : "no overflow";
+        }));
+      return alive;
+    };
+
     let alive = true;
     if (DEV) alive = await devRun();
+    else if (LEGENDS) alive = await legendsRun();
     else if (RESEARCH) alive = await researchRun();
     else if (LINK) alive = await linkRun();
     else if (NURSERY) alive = await nurseryRun();

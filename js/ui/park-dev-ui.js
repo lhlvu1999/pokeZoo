@@ -975,7 +975,42 @@
       tabLnk() + // the link lab (js/park/dev-link.js), sections of Tools
       tabShiny() + // the Shiny lab (js/park/dev-shiny.js)
       tabRequests() + // the visitor requests lab (js/park/dev-requests.js)
-      (D.research ? tabResearch() : "") // the research lab (js/park/dev-research.js)
+      (D.research ? tabResearch() : "") + // the research lab (js/park/dev-research.js)
+      (D.legends ? tabLegends() : "") // the Legends lab (js/park/dev-legends.js)
+    );
+  }
+
+  // ================= the Legends lab (Tools) =================
+
+  /** The legend trails of the sandbox: every trail with its steps (fulfilled through the rules, one at a time or all), the trust of a scene, the clock and the self-check. */
+  function tabLegends() {
+    const k = D.legends,
+      st = k.state();
+    const rows = st.cards
+      .map((c) => {
+        return `<tr data-lg="${c.id}"><td><b>${esc(c.name)}</b><br><span class="dv-note">${esc(c.id)} · ${esc(c.guardian)} · rank ${c.rank} · ${esc(c.biomeName)}</span></td>
+          <td>${tag(c.state, c.state === "done" ? "ok" : c.state === "locked" ? "bad" : "")}<br><span class="dv-note">stage ${c.stage}${c.rec ? ` · clues ${c.rec.clues.length} · tryDay ${c.rec.tryDay} · wait ${c.rec.wait}` : ""}</span></td>
+          <td>${c.objectives.map((o) => `<span class="dv-note">${o.done ? "✓" : "·"} ${esc(o.title)} (${o.have}/${o.need})</span>`).join("<br>")}</td>
+          <td>${btn("lgStep", "Gate", c.id + ":gate", "ghost")} ${btn("lgStep", "Start", c.id + ":start", "ghost")} ${btn("lgStep", "Restore", c.id + ":restore", "ghost")} ${btn("lgStep", "Clues", c.id + ":clues", "ghost")} ${btn("lgStep", "Answer", c.id + ":answer", "ghost")} ${btn("lgStep", "Habitat", c.id + ":habitat", "ghost")}<br>
+            ${btn("lgAll", "Complete all steps", c.id, "gold")} ${btn("lgForce", "Force the encounter", c.id)} ${btn("lgShrine", "Place the shrine", c.id, "ghost")} ${btn("lgSpawn", "Spawn the guardian", c.id, "ghost")} ${btn("lgReset", "Reset", c.id, "ghost")}</td></tr>`;
+      })
+      .join("");
+    const ck = ui.lgCheck;
+    return (
+      sec(
+        "Legends lab: the trails",
+        `<p class="dv-note" data-lg-state>${st.done}/${st.total} guardians · park day ${st.day} · local day ${st.today} (moved ${st.offset})</p>` +
+          `<table class="dv-table" data-lg-table><tr><th>Trail</th><th>State</th><th>Objectives</th><th>Do it through the rules</th></tr>${rows}</table>`,
+        "Each button does what the step asks, with the game's own rule functions (the Pokédex, the edit rules, a real expedition and trust scene): nothing writes a result. Force the encounter fulfils steps 1 to 3 and starts the guardian trip from its park: Continue the expedition from Expedition.",
+      ) +
+      sec(
+        "Trust, time and the self-check",
+        row(num("lgTrust", 80, 0, 100), btn("lgSetTrust", "Set the trust of the scene on screen"), btn("lgDay", "Local day +1 (it answers again)", "", "ghost"), btn("lgCheck", "Self-check: every trail from a fresh sandbox", "", "gold")) +
+          (ck
+            ? `<p class="dv-msg ${ck.ok ? "ok" : "bad"}" data-lg-check>${ck.trails.length} trails checked: ${ck.ok ? "the tables are sound and every trail was completed through the real rules (a guardian resident with legend, housed, once, not releasable, the save round-trips)" : "PROBLEMS"}${ck.problems.length ? `<br>${ck.problems.map(esc).join("<br>")}` : ""}</p>`
+            : ""),
+        "Builds a scratch park for each of the fifteen trails and runs the five steps in order; the sandbox is not touched.",
+      )
     );
   }
 
@@ -2112,6 +2147,38 @@
     rsCheck() {
       ui.rsCheck = D.research.selfCheck();
       say(ui.rsCheck.ok, ui.rsCheck.ok ? `Self-check: ${ui.rsCheck.checked} nodes, ${ui.rsCheck.keys} keys applied` : `${ui.rsCheck.failures.length} problems`);
+    },
+    // Legends lab
+    lgStep(arg) {
+      const [id, step] = arg.split(":");
+      const r = D.legends.step(id, step);
+      say(r, r.ok ? `${id}: ${step} done through the rules` : r.why);
+    },
+    lgAll(arg) {
+      const r = D.legends.completeAll(arg);
+      say(r, r.ok ? "The guardian moved in" : `${r.step}: ${r.why}`);
+    },
+    lgReset: (arg) => say(D.legends.reset(arg), "The trail is forgotten (a guardian rests in Storage)"),
+    lgSpawn(arg) {
+      const r = D.legends.spawnGuardian(arg);
+      say(r, r.ok ? (r.housed ? "The guardian lives in its park" : "No room: the guardian rests in Storage") : r.why);
+    },
+    lgShrine(arg) {
+      const r = D.legends.placeShrine(arg);
+      say(r, r.ok ? "The shrine stands" : r.why);
+    },
+    lgForce(arg) {
+      const r = D.legends.forceEncounter(arg);
+      say(r, r.ok ? "The guardian trip is ready: continue it from Expedition" : r.why);
+    },
+    lgSetTrust() {
+      const r = D.legends.setTrust(val("lgTrust", 80));
+      say(r, r.ok ? `Trust ${r.trust}` : r.why);
+    },
+    lgDay: () => say(D.legends.skipCooldown(), "The local day moved by one"),
+    lgCheck() {
+      ui.lgCheck = D.legends.selfCheck();
+      say(ui.lgCheck.ok, ui.lgCheck.ok ? "Every trail can be completed" : `${ui.lgCheck.problems.length} problems`);
     },
     // visitor requests lab
     rqComplete: (arg) => say(D.requests.complete(+arg, field("rqPark") || undefined), "Request met: it waits to be claimed"),

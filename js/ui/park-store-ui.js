@@ -73,7 +73,7 @@ G.ParkStoreUI = (() => {
             <div class="pk-muted">Stored ${esc(fmtDate(r.storedAt))}${home ? " · from " + esc(home.name) : ""}</div></div></div>
           <div class="pk-actions"><button type="button" class="btn small gold" data-act="push" data-arg="storepark" data-id="${r.id}">Send to a park…</button>
             <button type="button" class="btn small" data-act="push" data-arg="storedprofile" data-id="${r.id}">Open profile</button>
-            <button type="button" class="btn small ghost" data-act="push" data-arg="release" data-id="${r.id}">Release into the wild</button></div></div>`;
+            ${r.legend ? `<span class="pk-chip" data-guardian-stays title="A guardian stays by its own choice. It can rest in Storage.">${u.ico("crown", 12)} Stays by its own choice</span>` : `<button type="button" class="btn small ghost" data-act="push" data-arg="release" data-id="${r.id}">Release into the wild</button>`}</div></div>`;
       })
       .join("");
   }
@@ -229,7 +229,7 @@ G.ParkStoreUI = (() => {
         ${lessons ? `<p>Lessons: ${lessons}</p>` : ""}
         ${hist ? `<details class="pk-why"><summary>History (${r.hist.length})</summary><ul>${hist}</ul></details>` : ""}
         <div class="pk-actions"><button type="button" class="btn small gold" data-act="push" data-arg="storepark" data-id="${r.id}">Send to a park…</button>
-          <button type="button" class="btn small ghost" data-act="push" data-arg="release" data-id="${r.id}">Release into the wild</button>
+          ${r.legend ? `<span class="pk-chip" data-guardian-stays>${u.ico("crown", 12)} A guardian stays by its own choice. It can rest in Storage.</span>` : `<button type="button" class="btn small ghost" data-act="push" data-arg="release" data-id="${r.id}">Release into the wild</button>`}
           <button type="button" class="btn small ghost" data-act="push" data-arg="dexentry" data-id="${r.dex}">See in Pokédex</button></div></div>
       <div class="pk-card" data-evo-off>${u.evoPanel(p, r)}</div>`;
   }

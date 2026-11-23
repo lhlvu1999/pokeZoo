@@ -558,13 +558,14 @@ test('props: every catalog item of the edit mode has delivered art, at the size 
   }
   // The 28 items of step 2 (one biome each, docs/ART_PROMPTS.md 13.5) are code-drawn until the owner delivers them; so is the seeded tall grass.
   const STEP2 = ['tesla-coil', 'pylon', 'ice-pillar', 'igloo', 'tree-mangrove', 'mangrove-root', 'reed-cattail', 'bush-fern', 'lamp-bog', 'mud-wallow', 'rock-pillar', 'rock-cairn', 'flower-alpine', 'climbing-wall', 'wind-banner', 'hot-spring', 'tree-palm', 'driftwood', 'shells', 'beach-umbrella', 'tide-pool', 'beacon', 'tree-cactus', 'bush-cactus', 'rock-sandstone', 'bones', 'tumbleweed', 'shade-awning'];
-  const want = ['grass-tuft'];
+  // The ten Guardian shrines of the legend trails (docs/ART_PROMPTS.md section 17, props/guardian-shrine-<biome>, 48 x 48) are code-drawn too until delivered.
+  const want = ['grass-tuft', ...DC.SHRINE.biomes.map(b => DC.SHRINE.idOf(b))];
   for (const id of STEP2) {
     const it = DC.ITEMS[id];
     assert.ok(it, id + ' is in the catalog');
     want.push(...(it.variants.length ? it.variants.map(v => `${id}-${v}`) : [id]));
   }
-  eq([...noArt].sort(), want.sort(), 'only the seeded tall grass and the items of step 2 are code-drawn');
+  eq([...noArt].sort(), want.sort(), 'only the seeded tall grass, the items of step 2 and the shrines of step 3 are code-drawn');
 });
 
 // ---------------- the building plots of the map ----------------

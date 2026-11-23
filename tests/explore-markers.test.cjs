@@ -54,9 +54,9 @@ const setArt = (on) => C.setArt(on ? (g, id) => ({ img: { width: 32, id }, w: 16
 const SA0 = { top: 0, right: 0, bottom: 0, left: 0 };
 
 test("config: every marker has art id, size and animation data", () => {
-  for (const k of Object.keys(M.art)) assert.match(M.art[k], /^mark-[a-z]+$/, k);
-  assert.deepEqual(Object.values(M.art).sort(), ["mark-gate", "mark-injured", "mark-landmark", "mark-leader", "mark-objective", "mark-rescued", "mark-sighting"]);
-  for (const k of ["leader", "injured", "rescued", "sighting", "objective", "badge", "edge", "row"]) assert.ok(M.size[k] > 0, k);
+  for (const k of Object.keys(M.art)) assert.match(M.art[k], /^(mark-[a-z]+|icon-legend)$/, k); // icon-legend: the guardian of a legend trail (docs/ART_PROMPTS.md section 17)
+  assert.deepEqual(Object.values(M.art).sort(), ["icon-legend", "mark-gate", "mark-injured", "mark-landmark", "mark-leader", "mark-objective", "mark-rescued", "mark-sighting"]);
+  for (const k of ["leader", "injured", "rescued", "sighting", "objective", "legend", "badge", "edge", "row"]) assert.ok(M.size[k] > 0, k);
   assert.ok(M.compact > 0 && M.compact < 1 && M.rescuedShow > 0);
 });
 

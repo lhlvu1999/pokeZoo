@@ -21,6 +21,8 @@
  *     run:  null | <G.Explore session.serialize()>,   the saved walk (null before its first save)
  *     enc:  null | <catch.js scene>,  the encounter being played, with its own bag and stamina
  *     caught: null | { dex, lvl, method },            set by catch.js for the encounter being played
+ *     legend: { trail, dex }  (only a GUARDIAN trip: legends.js) the trail whose guardian this trip goes to answer: the walk places it (rules.legend)
+ *                                      and the scene of `enc` is then a trust scene (enc.kind 'legend'), not a catch;  legendRes: { trail, won } once it was played
  *     loot: { rp, items:{ itemId: n }, berries, xp, kos:[dex] } }   research of failed tries and evolution finds; what knock
  *                                      outs paid (berries, experience per member) and which species they were (catch-config.js KO)
  *
@@ -103,6 +105,8 @@ G.Park.Expedition = (() => {
     const pk = P().parkOf(p, parkId);
     if (!pk)
       return { ok: false, why: "Choose the park the expedition leaves from." };
+    const guard = rs.find((r) => r.legend);
+    if (guard) return { ok: false, why: `${P().nameOf(guard)} guards ${pk.name} and does not leave on expeditions.` }; // a guardian stays in its park (legends.js)
     const elsewhere = rs.find((r) => r.park !== pk.id);
     if (elsewhere) {
       const home = P().parkOf(p, elsewhere.park);
@@ -130,6 +134,13 @@ G.Park.Expedition = (() => {
     const ok = canStart(p, ids, parkId);
     if (!ok.ok) return ok;
     const pk = P().parkOf(p, parkId);
+    // A guardian trip (`o.legend` = a trail id): only when that trail's guardian can be answered from this park now (legends.js canAnswer).
+    let legend = null;
+    if (o.legend) {
+      const c = P().Legends.canAnswer(p, o.legend, parkId);
+      if (!c.ok) return c;
+      legend = { trail: o.legend, dex: P().Legends.trailOf(o.legend).dex };
+    }
     const tiers = B().cleanPack(o.balls || B().defaultPack(p), B().stock(p));
     const weather = G.Park.Biomes.weatherNow(pk.biome, pk.seed);
     seed = seed || P().newSeed();
@@ -155,6 +166,7 @@ G.Park.Expedition = (() => {
       enc: null,
       caught: null,
       loot: { rp: 0, items: {}, berries: 0, xp: 0, kos: [] },
+      ...(legend ? { legend } : {}),
     };
     p.team = ids.slice();
     return { ok: true };
@@ -432,6 +444,26 @@ G.Park.Expedition = (() => {
       sightMul: P().Research ? P().Research.effect(p, "shinySight") : 1, // research: tracking (each new sighting counts double; 1 = none)
     });
 
+    // 9b. The legend trails (legends.js): the trip's counters and the clues the walk earned, for the started trails of this park's biome.
+    let legend = null;
+    if (P().Legends) {
+      const L = P().Legends,
+        got = L.noteTrip(p, exp, result, {
+          stops,
+          how: evoHow,
+          weather: P().ExploreHost ? P().ExploreHost.weatherFor(exp.weather) : exp.weather,
+          caught: (Array.isArray(result.caught) ? result.caught : []).map((c) => +(c && c.dex)),
+          newSight: newSightings > 0,
+        });
+      if (got.clues.length || exp.legend || (result.legend && result.legend.met))
+        legend = {
+          clues: got.clues.map((c) => ({ trail: c.trail, kind: c.kind })),
+          trail: exp.legend ? exp.legend.trail : "",
+          met: !!(result.legend && result.legend.met),
+          won: !!(exp.legendRes && exp.legendRes.won),
+        };
+    }
+
     p.stats.expeditions++;
     p.flags.first_expedition = 1;
     if (P().Requests) {
@@ -463,6 +495,7 @@ G.Park.Expedition = (() => {
       shinyLost: !!(exp.wild && exp.wild.shiny && !shinyArrival && result.shiny && result.shiny.seen), // a shiny that was seen and got away
       sign, // the Shiny Sign after this trip (shiny.js afterTrip)
       egg, // null, or { kind: 'egg' | 'swap', line } (a mystery egg from the trip: see nursery.js fromTrip)
+      legend, // null, or { clues: [{ trail, kind }], trail, met, won } (the legend trails: new clues, and the guardian's answer when this trip went to it)
       rep: Math.round(rep * 100) / 100,
     };
   }
@@ -800,6 +833,12 @@ G.Park.Expedition = (() => {
           .slice(0, CC().KO.maxPerTrip),
       },
     };
+    // A guardian trip: the trail must still be waiting to be answered (a merge or an edit may have moved it), else it is an ordinary trip.
+    const lg = P().Legends.cleanRecord(e.legend, p, pk);
+    if (lg) {
+      out.legend = lg;
+      if (isObj(e.legendRes) && e.legendRes.trail === lg.trail) out.legendRes = { trail: lg.trail, won: !!e.legendRes.won };
+    }
     // Balls: a record from before the tiers only has a count (all Poké Balls). Packs are re-checked against the pack limits.
     const packSrc =
       e.pack && isObj(e.pack.tiers)
@@ -815,7 +854,7 @@ G.Park.Expedition = (() => {
     if (e.run != null) {
       out.run = cleanRun(e.run, out, p);
       if (!out.run) return drop();
-      out.enc = cleanScene(e.enc, out, out.run);
+      out.enc = e.enc && e.enc.kind === "legend" ? P().Legends.cleanScene(e.enc, out, out.run) : cleanScene(e.enc, out, out.run);
       if (
         out.enc &&
         out.enc.over === "caught" &&

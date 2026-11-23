@@ -274,10 +274,10 @@ test('the evolution family lists every stage with each edge\'s requirements, hid
 
 // ---------------- research ----------------
 
-test('the milestone table: eight steps, small rewards, the evolve step only for species that evolve, the hatched step only for species an egg can hatch as, the shiny step only for species that can be shiny', () => {
-  assert.deepEqual(clone(C.MILESTONES.map(m => m.id)), ['seen', 'caught', 'friend', 'evolved', 'ko', 'released', 'hatched', 'shiny']);
-  assert.deepEqual(clone(C.MILESTONES.map(m => m.rp)), [1, 2, 3, 3, 1, 2, 2, 3]);
-  assert.deepEqual(clone(C.MILESTONES.map(m => m.rep)), [0, 0, 0.5, 0.5, 0, 0, 0.25, 0.5]);
+test('the milestone table: eight steps (and the guardian step of the legend trails), small rewards, the evolve step only for species that evolve, the hatched step only for species an egg can hatch as, the shiny step only for species that can be shiny', () => {
+  assert.deepEqual(clone(C.MILESTONES.map(m => m.id)), ['seen', 'caught', 'friend', 'evolved', 'ko', 'released', 'hatched', 'shiny', 'guardian']);
+  assert.deepEqual(clone(C.MILESTONES.map(m => m.rp)), [1, 2, 3, 3, 1, 2, 2, 3, 6]);
+  assert.deepEqual(clone(C.MILESTONES.map(m => m.rep)), [0, 0, 0.5, 0.5, 0, 0, 0.25, 0.5, 0]);
   assert.equal(C.MILESTONES.find(m => m.id === 'friend').at, 70);
   const p = game();
   D.caught(p, 83, NOW); // Farfetch'd: no evolution

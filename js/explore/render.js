@@ -798,6 +798,35 @@ G.Explore.Render = (() => {
     a.draw(ctx, x, y, extra || {});
   }
 
+  // ---------------- the glow of a legend trail's guardian (rules.legend; hand-made art: fx/fx-guardian-aura, 8 frames of 32 x 32) ----------------
+
+  /** A calm aura under the guardian: the art when delivered (8 frames in a row), else a soft code-drawn glow; still when "reduced motion" is on. */
+  function drawGuardianAura(ctx, x, y, t) {
+    const calm = !!(G.Settings && G.Settings.get && G.Settings.get("calm"));
+    const pulse = calm ? 0.85 : 0.8 + 0.2 * Math.sin(t * 2.2);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const a = C.art("fx", "fx-guardian-aura", 2);
+    if (a) {
+      const fw = a.img.width / 8,
+        f = calm ? 0 : Math.floor(t * 8) % 8;
+      ctx.globalAlpha = 0.9;
+      ctx.drawImage(a.img, f * fw, 0, fw, a.img.height, Math.round(x - 24 * PX), Math.round(y - 30 * PX), 48 * PX, 48 * PX);
+      ctx.restore();
+      return;
+    }
+    const R = 1.5 * TS * pulse;
+    const g = ctx.createRadialGradient(x, y - 10, 0, x, y - 10, R);
+    g.addColorStop(0, "rgba(255,244,176,.45)");
+    g.addColorStop(0.6, "rgba(255,226,140,.18)");
+    g.addColorStop(1, "rgba(255,226,140,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(x, y - 10, R, R * 0.8, 0, 0, 6.2832);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // ---------------- the sparkle of a shiny (config.js SHINY; hand-made art: fx/fx-shiny-glint, 6 frames of 32 x 32) ----------------
 
   /** A four-point star glint at (x, y): additive, rotating, with a soft pulse. `k` scales it, `ph` offsets its phase. Code-drawn unless the art exists. */
@@ -1268,7 +1297,8 @@ G.Explore.Render = (() => {
       items.push({
         y: wd.y,
         f: () => {
-          const alpha = wd.cool > sess.t && sess.mode === "explore" ? 0.85 : 1;
+          const alpha = wd.cool > sess.t && sess.mode === "explore" && !wd.legend ? 0.85 : 1;
+          if (wd.legend) drawGuardianAura(ctx, wd.x, wd.y, t);
           drawMon(
             ctx,
             rs,
@@ -1284,7 +1314,7 @@ G.Explore.Render = (() => {
           );
         },
       });
-      const near = Math.hypot(wd.x - l.x, wd.y - l.y) < 11 * TS || wd.rev > t;
+      const near = Math.hypot(wd.x - l.x, wd.y - l.y) < (wd.legend ? 22 : 11) * TS || wd.rev > t;
       if (near) {
         const T = C.TEMPERS[wd.temper];
         rs.labels.push({
@@ -1293,21 +1323,24 @@ G.Explore.Render = (() => {
             wd.y -
             G.Sprites.bodyHeight(wd.dex, G.Sprites.playerScale(wd.dex)) -
             6,
-          text: (wd.shiny ? "Shiny " : "") + G.Explore.Wild.nameOf(wd) + (wd.rare ? " ★" : ""),
-          gold: !!wd.shiny,
-          sub:
-            T.label +
-            (STATE_TEXT[wd.state]
-              ? " · " + STATE_TEXT[wd.state]
-              : wd.calm > sess.t
-                ? " · Calm"
-                : ""),
+          text: (wd.shiny ? "Shiny " : wd.legend ? "Guardian " : "") + G.Explore.Wild.nameOf(wd) + (wd.rare ? " ★" : ""),
+          gold: !!(wd.shiny || wd.legend),
+          sub: wd.legend
+            ? sess.legendMet
+              ? "Guardian · you have met"
+              : "Guardian · waits for you"
+            : T.label +
+              (STATE_TEXT[wd.state]
+                ? " · " + STATE_TEXT[wd.state]
+                : wd.calm > sess.t
+                  ? " · Calm"
+                  : ""),
           color: TEMPER_COLOR[wd.temper],
           temper: wd.temper,
           alert: ["chase", "warn"].includes(wd.state),
-          mark: MK && MK.wildMark(sess, wd) ? "sighting" : "", // the binoculars over the rare Pokémon of the sighting objective
+          mark: MK && MK.wildMark(sess, wd) ? "sighting" : MK && wd.legend && !sess.legendMet ? "legend" : "", // the binoculars over the rare Pokémon of the sighting objective; the crown over a legend trail's guardian
           prog: MK ? MK.sightingProgress(wd) : 0, // and the ring while it is being observed
-          flag: true,
+          flag: !wd.legend,
         });
       }
     }

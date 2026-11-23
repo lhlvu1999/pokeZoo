@@ -7,7 +7,7 @@
  *     region,               // park region id, echoed in the result (e.g. 'meadow_trail')
  *     team: [{ id, dex, role, level, friendship, stamina, types, name?, cdMul?, restMul? }],   // the three members (cdMul 0.5..1 and restMul 1..2: optional multipliers of the ability cooldowns and the camps' stamina)
  *     supplies: { berries, balls, medicine, bait, tools },                  // what the park packs
- *     rules: { size?, weather?, wildPool?, rarePool?, wildSpread?, objectives?, field? },                   // all optional (field: see below)
+ *     rules: { size?, weather?, wildPool?, rarePool?, wildSpread?, objectives?, field?, legend? },          // all optional (field, legend: see below)
  *     onEncounter(e) {},    // e = { wildId, dex, name, temperament, rare, ambushed, approachOptions, position, modifiers, shiny? }
  *     onFinish(result) {}   // called exactly once, see below
  *   });
@@ -21,6 +21,10 @@
  *   rules.field = { reveal?, spot?, ambush? }: three small optional bonuses the host may pass (the park's research: Research.effect). With none, nothing
  *   changes. reveal (0..0.25) is the share of the map that starts on the minimap, round the start; spot (0..2) tiles more to the Scout's Spot;
  *   ambush (0..2) energy less lost to an ambush. It lives in the serialised rules, so a run resumed later keeps the bonuses it began with.
+ *   rules.legend = { active: true, guardian: { dex, name?, spot? } }: the park's legend trails. The guardian is ONE extra calm wild Pokémon placed
+ *   two to six tiles from the landmark (or on `spot`), shown with a crown and a glow, that never leaves, flees or chases; touching it calls
+ *   onEncounter({ ..., legend: true, kind: 'legend' }) and the host plays its own scene, then resolveEncounter({ outcome: 'calmed' | 'left' }).
+ *   The result then carries legend: { met }. Without the rule nothing changes (same map, same rolls, same result).
  *   session.retreat();               // recall the team at once ('retreated')
  *   const data = session.serialize();            // plain JSON; map is re-generated from the seed
  *
@@ -179,7 +183,8 @@ G.Explore.Session = (() => {
       this.found = new Set();
       this.revealed = new Set();
       this.campUses = this.map.camps.map((c) => c.uses);
-      this.wild = E().Wild.create(this.map);
+      this.wild = E().Wild.create(this.map, this.rules);
+      this.legendMet = false; // rules.legend: the guardian of a legend trail was met (its trust scene was played)
       this.seen = new Uint8Array(this.map.w * this.map.h);
       this.boost = null;
       this.baits = [];
@@ -285,6 +290,7 @@ G.Explore.Session = (() => {
       );
       this.trail = (d.trail || []).map((p) => ({ x: p.x, y: p.y }));
       this.wild = (d.wild || []).map((w) => Object.assign({}, w));
+      this.legendMet = !!d.legendMet;
       this.seen = unpackBits(d.seen || "", this.map.w * this.map.h);
       this.boost = d.boost ? Object.assign({}, d.boost) : null;
       this.baits = (d.baits || []).map((b) => Object.assign({}, b));
@@ -577,7 +583,9 @@ G.Explore.Session = (() => {
         const d = dT(w.x, w.y);
         if (d <= C.MOVE.approach)
           push("wild", w.id, d, {
-            label: `Approach ${E().Wild.nameOf(w)} (${C.TEMPERS[w.temper].label.toLowerCase()})`,
+            label: w.legend
+              ? `Meet the guardian ${E().Wild.nameOf(w)}`
+              : `Approach ${E().Wild.nameOf(w)} (${C.TEMPERS[w.temper].label.toLowerCase()})`,
             ok: true,
           });
       }
@@ -926,6 +934,8 @@ G.Explore.Session = (() => {
         rescued: this.rescued.map((c) => Object.assign({}, c)),
         // The trip's shiny (rules.wildPool `shiny`), if it was placed: was it seen, did it leave? (a catch is in `caught`)
         ...(shinyW ? { shiny: { dex: shinyW.dex, seen: shinyW.seenAt >= 0, gone: !!shinyW.gone } } : {}),
+        // A legend trail's guardian (rules.legend): was it met? Only a trip that carries the rule says anything about it.
+        ...(this.rules && this.rules.legend && this.rules.legend.active ? { legend: { met: !!this.legendMet } } : {}),
         objectives: {
           haul:
             outcome === "returned" &&
@@ -1002,6 +1012,7 @@ G.Explore.Session = (() => {
         })),
         trail: this.trail.map((p) => ({ x: p.x, y: p.y })),
         wild: this.wild.map((w) => Object.assign({}, w)),
+        ...(this.legendMet ? { legendMet: true } : {}),
         seen: packBits(this.seen.subarray(0, m.w * m.h)),
         boost: this.boost ? Object.assign({}, this.boost) : null,
         baits: this.baits.map((b) => Object.assign({}, b)),

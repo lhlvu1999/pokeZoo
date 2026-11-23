@@ -322,7 +322,39 @@ function research() {
   return out;
 }
 
-module.exports = { pack, delivered, report, pending, eggs, shinies, research };
+/**
+ * STEP 6 (docs/ART_PROMPTS.md section 17): the art of the legend trails that is NOT delivered yet: the ten Guardian shrines (props, 48 x 48), the
+ * aura strip (fx, 256 x 32), the crown icon and the seven clue icons (icons, 16 x 16). Every one has a code-drawn fallback, so a missing file is a to-do,
+ * never a gap. The ids come from the tables of the game (the shrines from decor-config.js, the clues from legends-config.js).
+ * → { group: [{ id, cell }] } of what is not on disk, and `total`.
+ */
+function legends() {
+  const have = delivered(),
+    G = loadGame();
+  const all = {
+    props: G.DecorConfig.SHRINE.biomes.map((b) => ({ id: G.DecorConfig.SHRINE.idOf(b), cell: [48, 48] })),
+    fx: [{ id: "fx-guardian-aura", cell: [256, 32] }],
+    icons: ["icon-legend", ...G.LegendsConfig.CLUES.kinds.map((k) => "clue-" + k.id)].map((id) => ({ id, cell: [16, 16] })),
+  };
+  const out = { total: 0 };
+  for (const g of Object.keys(all)) {
+    out[g] = all[g].filter((e) => !(have[g] && have[g][e.id]));
+    out.total += all[g].length;
+  }
+  return out;
+}
+
+/** The two tables of the legend trails read headless (no DOM): the decoration catalog and the trail table. */
+function loadGame() {
+  const vm = require("vm"),
+    sb = { console };
+  sb.window = sb;
+  vm.createContext(sb);
+  for (const f of ["js/core/util.js", "js/park/decor-config.js", "js/park/legends-config.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), sb, { filename: f });
+  return vm.runInContext("G.Park", sb);
+}
+
+module.exports = { pack, delivered, report, pending, eggs, shinies, research, legends };
 if (require.main === module) {
   const r = report();
   if (process.argv.includes("--json")) console.log(JSON.stringify(r, null, 1));
@@ -357,6 +389,10 @@ if (require.main === module) {
     const rs = research();
     console.log(
       `step 5 art (research tree) not delivered yet (code-drawn until then; docs/ART_PROMPTS.md section 16): ${rs.icons.length} of ${rs.total} ids`,
+    );
+    const lg = legends();
+    console.log(
+      `step 6 art (legend trails) not delivered yet (code-drawn until then; docs/ART_PROMPTS.md section 17): ${lg.props.length + lg.fx.length + lg.icons.length} of ${lg.total} ids`,
     );
     const pe = pending();
     console.log(

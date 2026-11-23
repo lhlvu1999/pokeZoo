@@ -399,7 +399,7 @@ test('the tables of audio-config.js only name effects, acts and events that exis
   for (const n of [...C.JINGLES, ...C.MIX.priority, ...Object.keys(C.GAP).filter(k => k !== 'default'), ...Object.keys(C.GROUP), ...Object.keys(C.STOPS)]) assert.ok(known(n) || S.RECIPES[n], n);
   for (const n of C.JINGLES) assert.ok(S.analyze(S.RECIPES[n] || [['t', 'sine', 440, 440, 0.1, 0.01]]).end < 3.3);
   // acts: every key names an act of the park's screens (a typo would be a silent click forever)
-  const ui = read('js/ui/park-ui.js') + read('js/ui/park-edit-ui.js') + read('js/ui/park-dex-ui.js') + read('js/ui/park-bag-ui.js') + read('js/ui/park-store-ui.js') + read('js/ui/park-evo-ui.js') + read('js/ui/park-nursery-ui.js') + read('js/ui/park-requests-ui.js');
+  const ui = read('js/ui/park-ui.js') + read('js/ui/park-edit-ui.js') + read('js/ui/park-dex-ui.js') + read('js/ui/park-bag-ui.js') + read('js/ui/park-store-ui.js') + read('js/ui/park-evo-ui.js') + read('js/ui/park-nursery-ui.js') + read('js/ui/park-requests-ui.js') + read('js/ui/park-legends-ui.js');
   for (const act of Object.keys(C.ACT).map(a => a.split('@')[0])) assert.ok(ui.includes(`"${act}"`) || ui.includes(`'${act}'`) || ui.includes(`data-act="${act}"`), 'act ' + act + ' exists');
   for (const r of C.RESULT) assert.ok(r in C.ACT, 'RESULT act ' + r + ' has an ACT entry');
   // weather: every park and walk weather id has a bed list (an empty one is a decision)
@@ -1139,4 +1139,18 @@ test('the visitor requests: the claim plays a jingle under its own name (it duck
   assert.ok(S.RECIPES['ui.tab'] && S.resolve('park.request', {}));
   assert.ok(C.RESULT.includes('req-claim') && C.RESULT.includes('req-reroll'));
   assert.ok(S.analyze(S.RECIPES['park.request']).end < 3.3);
+});
+
+test('the sound of the legend trails: every event has a recipe, the fanfare is a jingle that fits, and the guardian\'s cry follows its events', () => {
+  const { P, C } = world({ click: false });
+  const S = P.Sfx;
+  for (const n of ['legend.start', 'legend.answers', 'legend.trust', 'legend.trustdown', 'legend.stays', 'legend.rest', 'jingle.legend']) assert.ok(S.RECIPES[n], n + ' has a recipe');
+  assert.ok(C.JINGLES.includes('jingle.legend') && C.JINGLES.includes('legend.stays'));
+  assert.ok(S.analyze(S.RECIPES['jingle.legend']).end < 3.3, 'a jingle is short');
+  assert.ok(S.analyze(S.RECIPES['legend.answers']).end > 1.5, 'a soft bed that lasts');
+  assert.ok(S.analyze(S.RECIPES['legend.trust']).end < 1 && S.analyze(S.RECIPES['legend.trustdown']).end < 0.4, 'the ticks are short');
+  assert.deepEqual(JSON.parse(JSON.stringify(C.EVENT_CRY['legend.answers'])), ['encounter', 0.2]);
+  assert.deepEqual(JSON.parse(JSON.stringify(C.EVENT_CRY['legend.stays'])), ['calmed', 0.7]);
+  for (const a of ['legend-start', 'legend-answer', 'legend-pick', 'legend-shrine', 'legend-park']) assert.ok(a in C.ACT, a);
+  assert.equal(C.ACT['legend-pick'], '', 'the cards play their own sounds (trust up or down)');
 });

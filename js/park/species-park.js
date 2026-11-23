@@ -231,6 +231,14 @@ G.Park.Species = (() => {
       fx: { safety: 5 },
       text: "Keeps an eye on the dark corners: +5 safety.",
     },
+    // A guardian of a legend trail (legends.js): its effect is applied to the whole park by Legends.presence (not through a job), so it has no `fx` here.
+    guardian_presence: {
+      name: "Guardian presence",
+      site: "meadow",
+      anim: "Charge",
+      fx: {},
+      text: "A guardian's calm spreads over the whole park: comfort +6, safety +6 and its bad weather weighs half as much.",
+    },
     frost_keeping: {
       name: "Frost Keeping",
       site: "pond",
@@ -558,7 +566,10 @@ G.Park.Species = (() => {
     profileFor,
     name: (dex) => dexOf(dex).name,
     types: (dex) => dexOf(dex).types,
-    skill: (dex) => (get(dex) ? SKILLS[get(dex).skill] || null : null),
+    skill: (dex) =>
+      G.Park.Legends && G.Park.Legends.isGuardian(dex)
+        ? SKILLS.guardian_presence
+        : get(dex) ? SKILLS[get(dex).skill] || null : null,
     moves: (dex) =>
       (get(dex) ? get(dex).moves : []).map((id) =>
         Object.assign({ id }, MOVES[id]),

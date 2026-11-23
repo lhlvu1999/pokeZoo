@@ -1642,6 +1642,383 @@ body.calm .pk-req-bar i {
   transition: none;
 }
 
+/* ============ Legend trails (see js/ui/park-legends-ui.js) ============
+ * The Legends popup (waves of biomes, a card per trail with its five steps and the clue collage) and the trust scene over the walk (a story panel,
+ * the Trust meter with the threshold marked, three round cards and Step back). Everything that moves stops for prefers-reduced-motion and the
+ * game's "calm" setting (body.calm); every pressable thing is 44 px tall on touch. */
+.pk-lg-wave h3 {
+  margin: 14px 0 4px;
+}
+.pk-lg-bh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 4px;
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+.pk-lg {
+  border-color: rgba(255, 233, 160, 0.35);
+}
+.pk-lg[data-state="answers"],
+.pk-lg[data-state="waiting"] {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(255, 210, 63, 0.18);
+}
+.pk-lg[data-state="done"] {
+  border-color: var(--green);
+}
+.pk-lg[data-state="locked"] {
+  opacity: 0.92;
+}
+.pk-lg-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pk-lg-head .grow {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.pk-lg-head h4 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-body);
+  font-size: 15px;
+}
+.pk-lg-head p {
+  margin: 2px 0 0;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+.pk-lg-sprite {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 64px;
+  height: 60px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.pk-lg-sprite.silhouette canvas {
+  filter: brightness(0) opacity(0.55);
+}
+.pk-lg-why {
+  margin: 6px 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+}
+.pk-lg-gate {
+  margin: 6px 0;
+}
+.pk-lg-steps {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.pk-lg-step {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(244, 248, 255, 0.18);
+  background: rgba(0, 0, 0, 0.16);
+}
+.pk-lg-step.done {
+  border-color: rgba(95, 224, 138, 0.5);
+}
+.pk-lg-step-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+.pk-lg-step-h b {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.pk-lg-n {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(244, 248, 255, 0.16);
+  font-size: 12px;
+  font-weight: 700;
+}
+.pk-lg-step.done .pk-lg-n {
+  background: var(--green);
+  color: #0e1a10;
+}
+.pk-lg-step-d {
+  margin: 3px 0;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+.pk-lg-prog {
+  margin: 3px 0;
+}
+.pk-lg-objs,
+.pk-lg-hab,
+.pk-lg-closed {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+.pk-lg-objs li small {
+  display: block;
+}
+.pk-lg-obj-t {
+  font-size: 13px;
+}
+.pk-lg-hab li.done {
+  color: #b6f5c8;
+}
+.pk-lg-answer {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 210, 63, 0.55);
+  background: rgba(255, 210, 63, 0.1);
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+.pk-lg-answer p {
+  margin: 0 0 6px;
+}
+/* the clue collage: found pieces are tilted cards with a picture, the others dashed outlines that say how to earn them */
+.pk-lg-clues {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+.pk-lg-clue {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 6px 7px;
+  border-radius: 6px;
+  border: 2px dashed rgba(244, 248, 255, 0.3);
+  background: rgba(0, 0, 0, 0.12);
+  font-family: var(--font-body);
+  font-size: 12px;
+  min-height: 72px;
+}
+.pk-lg-clue b {
+  font-size: 12px;
+}
+.pk-lg-clue small {
+  font-size: 11px;
+  opacity: 0.8;
+}
+.pk-lg-clue.got {
+  border-style: solid;
+  border-color: var(--gold);
+  background: linear-gradient(160deg, rgba(255, 233, 160, 0.3), rgba(255, 210, 63, 0.12));
+  transform: rotate(var(--tilt, 0deg));
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+.pk-lg-clue-i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  font-size: 16px;
+  font-weight: 700;
+}
+/* the trust scene */
+.pk-lg-stage {
+  background-blend-mode: normal;
+}
+.pk-lg-foe {
+  position: relative;
+}
+.pk-lg-aura {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 190px;
+  height: 150px;
+  margin-left: -95px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 244, 176, 0.55) 0%, rgba(255, 226, 140, 0.22) 45%, rgba(255, 226, 140, 0) 72%);
+  pointer-events: none;
+  animation: pklgaura 3.2s ease-in-out infinite;
+}
+@keyframes pklgaura {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-lg-aura {
+    animation: none;
+  }
+}
+body.calm .pk-lg-aura {
+  animation: none;
+}
+.pk-lg-name {
+  margin: 4px 0;
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+.pk-lg-beat {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 233, 160, 0.45);
+  background: rgba(0, 0, 0, 0.22);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.4;
+}
+.pk-lg-msg {
+  margin: 4px 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: #cfe9ff;
+}
+.pk-lg-meter-w {
+  margin: 8px 0;
+}
+.pk-lg-meter {
+  position: relative;
+  height: 16px;
+  border-radius: 8px;
+  background: rgba(244, 248, 255, 0.14);
+  border: 2px solid rgba(244, 248, 255, 0.3);
+  overflow: visible;
+}
+.pk-lg-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #5fe08a, #ffe66d);
+  transition: width 0.5s;
+}
+.pk-lg-mark {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+.pk-lg-meter-t {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 3px;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-lg-fill {
+    transition: none;
+  }
+}
+body.calm .pk-lg-fill {
+  transition: none;
+}
+.pk-lg-cards {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr;
+}
+.pk-lg-cards .pk-act {
+  display: flex;
+  width: 100%;
+}
+.pk-lg-cards .btn.pk-lg-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  text-align: left;
+  min-height: 92px;
+  white-space: normal;
+}
+.pk-lg-card-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+.pk-lg-card-h b {
+  flex: 1;
+}
+.pk-lg-v {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: rgba(95, 224, 138, 0.3);
+  font-weight: 700;
+}
+.pk-lg-card-w {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-family: var(--font-body);
+  font-size: 11px;
+  line-height: 1.3;
+  opacity: 0.92;
+}
+.pk-lg-r.neg {
+  color: #ffb0b8;
+}
+.pk-lg-closed li {
+  padding: 2px 0;
+}
+.pk-lg-foot {
+  margin: 8px 0 0;
+  font-size: 11px;
+}
+.pk-lg-back {
+  min-height: 44px;
+}
+.pk-dex-guardian {
+  display: inline-flex;
+  vertical-align: middle;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .pk-lg-cards .btn.pk-lg-card,
+  .pk-lg-back,
+  .pk-lg .btn {
+    min-height: 44px;
+  }
+  .pk-lg-cards {
+    grid-template-columns: 1fr;
+  }
+  .pk-lg-aura {
+    width: 150px;
+    margin-left: -75px;
+  }
+}
+
 /* ============ Pokédex (see js/ui/park-dex-ui.js) ============
  * The grid popup has a fixed height: the header and the filters stay put and only the grid scrolls (a virtual list: the cells
  * are absolutely placed inside a spacer as tall as all the rows, so the scrollbar is the real one). */

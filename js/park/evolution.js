@@ -566,6 +566,8 @@ G.Park.Evolution = (() => {
    * `conditions` carry `{ k, v, lv, met, text, reason, [deferred] }`. Branching species list every branch.
    */
   function view(p, r, o = {}) {
+    // A guardian (legends.js) does not evolve: it is what it is, by its own choice.
+    if (r.legend) return { groups: [], ready: false, canConfirm: false, hint: null };
     const res = G.Evolution.canEvolve(
       r.dex,
       stateFor(p, r, o.world || world(p, o.now)),
@@ -628,6 +630,7 @@ G.Park.Evolution = (() => {
     const w = world(p, now);
     const out = [];
     for (const r of p.residents) {
+      if (r.legend) continue; // a guardian never evolves
       const t = G.Evolution.canEvolve(r.dex, stateFor(p, r, w)).targets;
       if (t.length) out.push({ r, targets: t });
     }

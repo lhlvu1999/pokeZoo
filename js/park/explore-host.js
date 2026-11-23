@@ -83,7 +83,9 @@ G.Park.ExploreHost = (() => {
    */
   function rulesFor(p, exp) {
     const rules = baseRules(p, exp),
-      field = fieldFor(p);
+      field = fieldFor(p),
+      legend = P().Legends ? P().Legends.rulesOf(exp) : null; // a guardian trip: the walk places the guardian of the trail (rules.legend)
+    if (legend) rules.legend = legend;
     return field ? Object.assign(rules, { field }) : rules; // no research: the walk gets exactly the rules it always got
   }
   /** The walk's small field bonuses from the park's research (rules.field): { reveal, spot, ambush } with only the ones bought, or null. */
@@ -155,6 +157,7 @@ G.Park.ExploreHost = (() => {
 
   /** What the walk is told when the catch scene `enc` is over. */
   function sceneResult(enc) {
+    if (enc.kind === "legend") return P().Legends.sceneResult(enc); // the trust scene of a guardian: 'calmed' when it trusts the team, else 'left'
     const res = {
       outcome: OUTCOME[enc.over] || "left",
       // The walk only knows the TOTAL of balls; the tiers are settled into the record (Expedition.settleScene).
@@ -405,6 +408,7 @@ G.Park.ExploreHost = (() => {
         ...cfg.team.map((m) => m.dex),
         ...cfg.rules.wildPool.filter((x) => !x.shiny).map((x) => x.dex),
         ...(cfg.rules.rarePool || []).map((x) => x.dex),
+        ...(cfg.rules.legend ? [cfg.rules.legend.guardian.dex] : []),
       ],
       3000,
     );
@@ -527,6 +531,7 @@ G.Park.ExploreHost = (() => {
       if (s.mode === "encounter" && e.enc && e.enc.over) {
         s.resolveEncounter(sceneResult(e.enc));
         P().Expedition.settleScene(e, e.enc);
+        settleLegend(p, e);
       }
       s.retreat();
       if (!result) throw new Error("no result");
@@ -548,8 +553,25 @@ G.Park.ExploreHost = (() => {
   function openScene(e) {
     const p = park(),
       rec = exp();
+    if (e.legend && !(rec.legend && P().Legends.trailOf(rec.legend.trail))) {
+      // A guardian the record knows nothing about (the trail moved on): the team simply steps back, nothing is asked of the player.
+      session.resolveEncounter({ outcome: "left" });
+      return;
+    }
     encOpen = true;
-    if (!(rec.enc && rec.enc.wildId === e.wildId)) {
+    if (e.legend && !(rec.enc && rec.enc.wildId === e.wildId)) {
+      // The trust scene of the guardian (legends.js): not a capture, so no balls; the walk's berries are the gifts it can offer.
+      rec.enc = P().Legends.createScene(
+        p,
+        rec,
+        e,
+        { berries: session.supplies.berries },
+        session.members.map((m) => ({ id: m.id, stamina: Math.round(m.stamina * 100) / 100 })),
+      );
+      rec.caught = null;
+      P().Dex.seen(p, e.dex, rec.region);
+      save();
+    } else if (!(rec.enc && rec.enc.wildId === e.wildId)) {
       const sup = session.supplies;
       // The bag: what is packed minus what finished scenes threw, per tier, never more than the walk says is left.
       const tiers = P().Balls.fit(P().Balls.packLeft(rec), sup.balls);
@@ -570,10 +592,22 @@ G.Park.ExploreHost = (() => {
     show(dom.catchEl, true);
     if (A()) {
       A().setScene("catch"); // the catch music crossfades in over the walk's
-      A().onEvent("catch.start", { dex: e.dex, shiny: !!e.shiny }); // and the species calls (only a species the player has met; a shiny's cry shimmers)
-      if (e.shiny) A().onEvent("catch.shiny", { dex: e.dex }); // the shiny sting
+      if (e.legend) A().onEvent("legend.answers", { dex: e.dex }); // the guardian answers: a soft bed and its cry
+      else {
+        A().onEvent("catch.start", { dex: e.dex, shiny: !!e.shiny }); // and the species calls (only a species the player has met; a shiny's cry shimmers)
+        if (e.shiny) A().onEvent("catch.shiny", { dex: e.dex }); // the shiny sting
+      }
     }
     ui.openCatch(dom.box, sceneDone);
+  }
+
+  /** A finished trust scene is settled into its trail once (Legends.settle) and remembered in the record for the report. */
+  function settleLegend(p, rec) {
+    if (!rec.enc || rec.enc.kind !== "legend") return;
+    const r = P().Legends.settle(p, rec);
+    if (r) rec.legendRes = { trail: r.trail, won: r.won };
+    else if (rec.enc.over && rec.legend) rec.legendRes = { trail: rec.enc.trail, won: rec.enc.over === "won" };
+    if (A() && rec.enc.over) A().onEvent(rec.enc.over === "won" ? "legend.stays" : "legend.rest", { dex: rec.enc.dex });
   }
 
   /** The player is done with the scene: the walk is told how it ended and goes on. */
@@ -582,6 +616,7 @@ G.Park.ExploreHost = (() => {
     if (!encOpen || !rec || !rec.enc || !rec.enc.over || !session) return;
     const res = sceneResult(rec.enc);
     P().Expedition.settleScene(rec, rec.enc);
+    settleLegend(park(), rec); // a trust scene is written into its trail now (a reload or a walk that never finishes keeps the answer)
     rec.enc = null;
     rec.caught = null;
     encOpen = false;

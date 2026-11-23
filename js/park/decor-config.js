@@ -114,6 +114,21 @@ G.Park.DecorConfig = (() => {
     ['shade-awning', 'Sun shade', { cat: 'functional', size: [2, 2], biomes: 'desert', price: 40, slots: 2, max: 4, fx: { comfort: 4, safety: 1 }, fall: 0.65, fit: { desert: 1.5 }, rest: true, art: A(32, 32), tag: 'cool shade from the sun' }]
   ];
 
+  // ---- step 3: the Guardian shrines of the legend trails (design doc 9.3, rules in legends.js): one 3 x 3 item per biome, sold only in its own biome ----
+  // The id of each is `guardian-shrine-<biome>` (the art of props/guardian-shrine-<biome>, 48 x 48); a park holds one; a trail's habitat step asks for it.
+  const SHRINE = {
+    biomes: ALL.split(' '),
+    idOf: b => `guardian-shrine-${b}`,
+    size: [3, 3],
+    slots: 4,
+    rank: 4,
+    price: { coins: 400, rp: 12 },
+    fx: { comfort: 2 },
+    names: { meadow: 'Meadow shrine', forest: 'Grove shrine', lake: 'Lakeside shrine', cave: 'Cavern shrine', power: 'Circuit shrine', cold: 'Frost shrine', swamp: 'Bog shrine', highland: 'Ridge shrine', coast: 'Tide shrine', desert: 'Sun shrine' },
+    tag: 'a place where a guardian may stay'
+  };
+  for (const b of SHRINE.biomes) ROWS.push([SHRINE.idOf(b), SHRINE.names[b], { cat: 'functional', size: SHRINE.size, biomes: b, price: SHRINE.price, rank: SHRINE.rank, slots: SHRINE.slots, max: 1, fx: SHRINE.fx, fall: 0.6, art: A(SHRINE.size[0] * 16, SHRINE.size[1] * 16), tag: SHRINE.tag }]);
+
   /** The catalog by id, every row completed with the defaults and normalised (price as an object, biomes as a list). */
   const ITEMS = {};
   const ORDER = [];
@@ -164,5 +179,5 @@ G.Park.DecorConfig = (() => {
   const STATS = ['comfort', 'care', 'safety', 'space'];
   const STAT_LABEL = { comfort: 'Comfort', care: 'Food and care', safety: 'Safety', space: 'Space' };
 
-  return { ITEMS, ORDER, FENCES, PATHS, BASE_KIND, CAPACITY, MAX_OBJECTS, MAX_REMOVED_BASE, STAT_CAP, UPKEEP_CAP, REFUND, EDITABLE, UNDO_LIMIT, STATS, STAT_LABEL, DEFAULTS };
+  return { SHRINE, ITEMS, ORDER, FENCES, PATHS, BASE_KIND, CAPACITY, MAX_OBJECTS, MAX_REMOVED_BASE, STAT_CAP, UPKEEP_CAP, REFUND, EDITABLE, UNDO_LIMIT, STATS, STAT_LABEL, DEFAULTS };
 })();

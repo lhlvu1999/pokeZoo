@@ -382,6 +382,8 @@ G.Explore.Hud = (() => {
       seen(mp.injured.tx, mp.injured.ty)
     )
       dot(mp.injured.tx + 0.5, mp.injured.ty + 0.5, "#ff5f6d", 2.2);
+    for (const w of sess.wild) // the guardian of a legend trail (rules.legend) while the team has not met it, once its ground was seen
+      if (w.legend && !w.gone && !sess.legendMet && seen(Math.floor(w.hx / TS), Math.floor(w.hy / TS))) dot(w.hx / TS, w.hy / TS, "#ffe9a0", 2.8);
     for (const w of sess.wild)
       if (!w.gone && w.rev > sess.t && (!w.shiny || w.seenAt >= 0)) // a shiny's place is not on the minimap until it was seen
         dot(w.x / TS, w.y / TS, w.shiny ? "#ffe66d" : TEMPER_COLOR[w.temper], 1.8);

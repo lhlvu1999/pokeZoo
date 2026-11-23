@@ -1599,7 +1599,25 @@
     pk.lab = 2;
     p.research = { bought: { hab_space: 0, care_rest: 0, ops_flow: 0 }, spent: 18 };
   }
-  const CUSTOM = { evolutionLab, expeditionTeams, tampered, nurseryLab, linkLab, shinyLab, requestLab, researchLab };
+  /**
+   * The "Legend lab": 45% of the Meadow and the Forest regions studied (through the Pokédex rule, so the gate of both legend trails is open) and
+   * natives at home in both parks. The trails are done step by step from the Legends lab section (js/park/dev-legends.js).
+   */
+  function legendLab(p) {
+    for (const pk of p.parks) {
+      const pool = P.WildConfig.poolOf(pk.biome).entries;
+      const dexes = [...new Set(pool.map((e) => e.dex))];
+      for (const d of dexes.slice(0, Math.ceil(dexes.length * 0.45))) P.Dex.seen(p, d, B.get(pk.biome).region, 1);
+      let n = 0;
+      for (const e of pool.filter((x) => x.tier === "common" && x.rank === 1)) {
+        if (n >= 6) break;
+        if (p.residents.some((r) => r.dex === e.dex)) continue;
+        P.addResident(p, e.dex, { seed: e.dex, park: pk.id, noRep: true, from: "expedition" });
+        n++;
+      }
+    }
+  }
+  const CUSTOM = { evolutionLab, expeditionTeams, tampered, nurseryLab, linkLab, shinyLab, requestLab, researchLab, legendLab };
 
   /** One park row of a scenario spec, applied (the first replaces the Meadow, the others are added). */
   function specPark(p, row, i) {

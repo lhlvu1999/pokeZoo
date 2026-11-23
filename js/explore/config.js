@@ -891,6 +891,7 @@ G.Explore.Config = (() => {
       objective: "mark-objective",
       gate: "mark-gate",
       landmark: "mark-landmark",
+      legend: "icon-legend", // the guardian of a legend trail (rules.legend): a crown over a calm glow
     },
     // leader: WORLD px (it rides over the leader's head); the rest: screen px.
     size: {
@@ -899,6 +900,7 @@ G.Explore.Config = (() => {
       rescued: 36,
       sighting: 30,
       objective: 30,
+      legend: 34,
       badge: 16,
       edge: 32,
       row: 16,
@@ -911,8 +913,9 @@ G.Explore.Config = (() => {
       rescued: [3, 2.4],
       sighting: [2.5, 2.8],
       objective: [2.5, 3.4],
+      legend: [3, 2.6],
     }, // [amplitude px, speed rad/s]
-    pulse: { injured: [0.1, 4.2], gateReady: [0.12, 5], objective: [0.06, 3] }, // [scale amplitude, speed rad/s]
+    pulse: { injured: [0.1, 4.2], gateReady: [0.12, 5], objective: [0.06, 3], legend: [0.08, 3.4] }, // [scale amplitude, speed rad/s]
     rescuedShow: 3, // seconds the "rescued" marker stays over the Pokémon (and the Pokémon stands there thanking the team)
     edge: { pad: 6, fade: 56, step: 8, idle: 0.62, ready: 1 }, // pad: gap to the screen edge; fade: px beyond the screen over which it appears; idle/ready: opacity of the gate marker before/after the haul is complete
   };

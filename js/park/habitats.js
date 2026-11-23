@@ -118,6 +118,8 @@ G.Park.Habitats = (() => {
     const sp = S().get(dex),
       bio = biomeOf(pk);
     const name = who && who.nick ? who.nick : S().name(dex); // a resident's nickname when it has one (the text is about THAT Pokémon)
+    const LG = G.Park.Legends; // a guardian is at home in the park of its own biome, whatever its types (legends.js): never a guest
+    if (LG && LG.guardsBiome(dex, pk.biome)) return { level: 'home', text: `${name} guards this land and stays by its own choice.` };
     const homes = homeTypes(pk);
     if (sp.habitats.some(h => homes.includes(h))) return { level: 'home', text: `${name} feels at home here.` };
     const liked = S()
@@ -237,7 +239,10 @@ G.Park.Habitats = (() => {
     const weight = n ? fits.reduce((t, f) => t + FIT_WEIGHT[f.level], 0) / n : 1;
     const weather = B().weatherNow(pk.biome, pk.seed);
     // Research: climate control halves the comfort penalty of a bad weather (a bonus is left alone); with no research the weather is exactly as it was.
-    const wcut = RES() ? RES().effect(p, 'weatherCut') : 0;
+    const rcut = RES() ? RES().effect(p, 'weatherCut') : 0;
+    // A guardian in the park (legends.js, "Guardian presence"): comfort and safety, and the bad weather weighs less (the larger relief of the two applies).
+    const lg = G.Park.Legends ? G.Park.Legends.presence(p, pk) : null;
+    const wcut = lg ? Math.max(rcut, lg.weatherCut) : rcut;
     const wComfort = wcut && weather.comfort < 0 ? Math.round(weather.comfort * (1 - wcut)) : weather.comfort;
     // Research: habitat enrichment gives a park that has comfort decoration a little more comfort.
     const rdec = RES() && dec.comfort > 0 ? RES().effect(p, 'comfortDecor') : 0;
@@ -256,11 +261,12 @@ G.Park.Habitats = (() => {
     why('comfort', cleanPts, `Pond cleanliness ${Math.round(st.clean)}%`);
     why('comfort', fx.comfort, 'Park skills');
     for (const l of dec.lines.comfort) why('comfort', l.v, 'Decoration: ' + l.text);
-    why('comfort', wComfort, `Weather: ${weather.name}${wComfort !== weather.comfort ? ' (research: climate control)' : ''}`);
+    why('comfort', wComfort, `Weather: ${weather.name}${wComfort !== weather.comfort ? (lg && lg.weatherCut >= rcut ? ' (guardian presence)' : ' (research: climate control)') : ''}`);
+    why('comfort', lg ? lg.comfort : 0, 'Guardian presence');
     why('comfort', rdec, 'Research: habitat enrichment');
     why('comfort', dueGlum, 'Upkeep overdue: the park looks neglected');
     why('comfort', -12 * over, `Crowding (${over} over capacity)`);
-    const comfort = Math.round(clamp(def.comfort + fitPts + cleanPts + fx.comfort + dec.comfort + rdec + wComfort + dueGlum - 12 * over, 0, 100));
+    const comfort = Math.round(clamp(def.comfort + fitPts + cleanPts + fx.comfort + dec.comfort + rdec + wComfort + (lg ? lg.comfort : 0) + dueGlum - 12 * over, 0, 100));
 
     // Food: 4 berries per resident is a full larder. The larder is shared by every park.
     const total = Math.max(1, p.residents.length);
@@ -280,8 +286,9 @@ G.Park.Habitats = (() => {
       });
     why('safety', fx.safety, 'Park skills');
     for (const l of dec.lines.safety) why('safety', l.v, 'Decoration: ' + l.text);
+    why('safety', lg ? lg.safety : 0, 'Guardian presence');
     why('safety', -12 * over, `Crowding (${over} over capacity)`);
-    const safety = Math.round(clamp(def.safety + fencePts + fx.safety + dec.safety - 12 * over, 0, 100));
+    const safety = Math.round(clamp(def.safety + fencePts + fx.safety + dec.safety + (lg ? lg.safety : 0) - 12 * over, 0, 100));
 
     // Space: what the capacity is made of (the "Why these values?" list of the park popup)
     why('space', def.capacity, `The ${def.name} itself`);
@@ -368,6 +375,7 @@ G.Park.Habitats = (() => {
   function setDuty(p, resId, on) {
     const r = p.residents.find(x => x.id === resId);
     if (!r) return { ok: false, why: 'No such resident.' };
+    if (r.legend && on) return { ok: false, why: 'A guardian does not work: its presence is enough.' };
     if (!on) {
       r.job = null;
       return { ok: true };

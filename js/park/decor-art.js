@@ -771,6 +771,31 @@ G.Park.DecorArt = (() => {
       return p.outline();
     },
   };
+  // The Guardian shrine of each biome (legend trails): a 3 x 3 stone dais with two pillars, an altar bowl and a calm glow, in the palette of
+  // the biome. 48 x 48 art pixels; hand-made art (props/guardian-shrine-<biome>) replaces it as soon as it is listed in the manifest.
+  for (const b of G.Park.DecorConfig.SHRINE.biomes)
+    P[G.Park.DecorConfig.SHRINE.idOf(b)] = (o) => {
+      const s = o.pal.stone,
+        p = paint(50, 50);
+      p.rect(4, 38, 42, 8, s[1]);
+      p.rect(4, 38, 42, 2, s[2]);
+      p.rect(8, 33, 34, 6, s[1]);
+      p.rect(8, 33, 34, 1, s[2]);
+      p.rect(8, 38, 34, 1, s[0]);
+      for (const x of [10, 36]) {
+        p.rect(x, 12, 5, 22, s[1]);
+        p.rect(x, 12, 1, 22, s[2]);
+        p.rect(x + 4, 12, 1, 22, s[0]);
+        p.rect(x - 1, 10, 7, 3, s[2]);
+      }
+      p.rect(15, 26, 20, 7, s[0]);
+      p.rect(16, 24, 18, 3, s[2]);
+      p.blob(25, 22, 7, 5, [o.pal.sun, o.pal.sun, "#fff6c8", "#ffffff"]);
+      p.rect(24, 8, 2, 10, "rgba(255,246,200,.55)");
+      p.px(25, 6, "#ffffff");
+      for (const [x, y] of [[20, 14], [30, 12], [27, 17]]) p.px(x, y, o.pal.pink);
+      return p.outline();
+    };
   // Fences are drawn straight on the canvas (they join their neighbours), see drawFence.
 
   /** A tall stone pillar of `h` rows: narrow at the top, strata lines, a wider cap on a mesa (sandstone). */

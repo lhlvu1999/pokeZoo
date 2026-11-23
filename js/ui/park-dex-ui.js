@@ -153,7 +153,7 @@ G.ParkDexUI = (() => {
       )
       .join("");
     return `${u.strip(u.stat("Seen", s.seen), u.stat("Owned", s.owned), u.stat("Total", s.total), u.stat("Complete", `${s.pctOwned}%`), u.stat("Shiny", s.shinies))}
-      <div class="pk-dex-gens" role="list" aria-label="Owned, by generation">${gens}</div>`;
+      <div class="pk-dex-gens" role="list" aria-label="Owned, by generation">${gens}</div>${G.ParkLegendsUI.dexButton(p)}`;
   }
 
   // ---------------------------------------------------------------- the grid popup
@@ -208,10 +208,10 @@ G.ParkDexUI = (() => {
           : "";
     const sh = st === "owned" && shinyOf(dex); // Survivor owns its shiny: the shiny sprite and a star (no effect)
     return `<canvas width="${GRID.still}" height="${GRID.still}" data-sdex="${dex}" data-smode="${st === "unknown" ? "silhouette" : "sprite"}"${sh ? ' data-sshiny="1"' : ""} aria-hidden="true"></canvas>
-      <span class="pk-dex-n">${D.numberOf(dex)}</span><span class="pk-dex-nm">${esc(D.labelOf(st, dex))}</span><span class="pk-dex-bd" aria-hidden="true">${sh ? u.ico("shiny", 12) : ""}${badge}</span>`;
+      <span class="pk-dex-n">${D.numberOf(dex)}</span><span class="pk-dex-nm">${esc(D.labelOf(st, dex))}</span><span class="pk-dex-bd" aria-hidden="true">${sh ? u.ico("shiny", 12) : ""}${st === "owned" ? G.ParkLegendsUI.dexMark(cur(), dex) : ""}${badge}</span>`;
   };
   const cellLabel = (row) =>
-    `${D.numberOf(row.dex)} ${row.state === "unknown" ? "unknown" : row.d.name}, ${row.state}`;
+    `${D.numberOf(row.dex)} ${row.state === "unknown" ? "unknown" : row.d.name}, ${row.state}${row.state === "owned" && G.ParkLegendsUI.dexMark(cur(), row.dex) ? ", befriended guardian" : ""}`;
 
   /** Releases a cell: out of the page, and its canvas freed (a 0 x 0 canvas keeps no pixels). */
   function drop(idx) {
@@ -595,7 +595,7 @@ G.ParkDexUI = (() => {
           <p><span class="pk-muted">Prefers:</span> ${habitats}</p>
           <p class="pk-muted">${seenLine || "Seen on an expedition."}</p>
           ${st === "seen" ? `<p><b>Where to look:</b> ${esc(hint.text)}</p><p class="pk-muted">Not owned yet: welcome one to a park to unlock the full entry.</p>` : ""}</div></div></div>`;
-    if (st === "seen") return head;
+    if (st === "seen") return head + G.ParkLegendsUI.dexSection(p, dex); // a seen guardian says where its story is told
     const skill = S.skill(dex);
     const own = p.dex[dex] || D.blank();
     const farewells = p.released
@@ -610,6 +610,7 @@ G.ParkDexUI = (() => {
         <p><span class="pk-muted">Expedition roles:</span> ${sp.roles.map((x) => `<span class="pk-chip">${esc(x)}</span>`).join(" ")} <span class="pk-muted">· takes ${sp.size} space</span></p></div>
       <div class="pk-card"><h3>Evolution family</h3>${familyHtml(p, dex)}</div>
       ${G.ParkNurseryUI.dexSection(p, dex)}
+      ${G.ParkLegendsUI.dexSection(p, dex)}
       ${shinySection(p, dex, hasShiny)}
       ${G.ParkLinkUI.dexSection(p, dex)}
       <div class="pk-card"><h3>Research</h3>${progressHtml(p, dex)}${stats}</div>

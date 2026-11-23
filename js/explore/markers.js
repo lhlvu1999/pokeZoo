@@ -43,6 +43,8 @@ G.Explore.Markers = (() => {
       !sess.obj.landmark.done &&
       sess.map.landmark
     );
+  /** The guardian of a legend trail (rules.legend) that was not met yet shows the crown (compass, tag and minimap). */
+  const legendMark = (sess) => !!(!sess.legendMet && sess.wild.some((w) => w.legend && !w.gone));
   /** A rare wild Pokémon that is still the sighting objective shows the binoculars. */
   const wildMark = (sess, wd) =>
     !!(
@@ -94,6 +96,10 @@ G.Explore.Markers = (() => {
       sess.seen[Math.floor(mp.landmark.ty) * mp.w + Math.floor(mp.landmark.tx)]
     )
       put("landmark", mp.landmark.tx, mp.landmark.ty, false);
+    if (!sess.legendMet) {
+      const g = sess.wild.find((w) => w.legend && !w.gone);
+      if (g) put("legend", g.hx / TS - 0.5, g.hy / TS - 0.5, true); // the guardian is always on the compass: it waits for the team
+    }
     return n;
   }
 
@@ -318,6 +324,30 @@ G.Explore.Markers = (() => {
       ctx.fillStyle = "#ffd23f";
       ctx.fillRect(cx - s * 0.1, cy - s * 0.4, s * 0.2, s * 0.26);
     },
+    // the guardian of a legend trail: a gold crown over a soft glow (docs/ART_PROMPTS.md section 17: icons/icon-legend)
+    legend(ctx, cx, cy, s) {
+      for (const [r, a] of [[0.62, 0.16], [0.5, 0.22]]) {
+        ctx.fillStyle = `rgba(255,244,176,${a})`;
+        ctx.beginPath();
+        ctx.arc(cx, cy, s * r, 0, 6.2832);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#ffd23f";
+      ctx.beginPath();
+      ctx.moveTo(cx - s * 0.34, cy + s * 0.2);
+      ctx.lineTo(cx - s * 0.38, cy - s * 0.22);
+      ctx.lineTo(cx - s * 0.17, cy - s * 0.02);
+      ctx.lineTo(cx, cy - s * 0.3);
+      ctx.lineTo(cx + s * 0.17, cy - s * 0.02);
+      ctx.lineTo(cx + s * 0.38, cy - s * 0.22);
+      ctx.lineTo(cx + s * 0.34, cy + s * 0.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#8a5a10";
+      ctx.fillRect(cx - s * 0.34, cy + s * 0.2, s * 0.68, s * 0.1);
+      ctx.fillStyle = "#fff6c8";
+      for (const x of [-0.38, 0, 0.38]) ctx.fillRect(cx + s * x - s * 0.04, (x ? cy - s * 0.26 : cy - s * 0.34), s * 0.08, s * 0.08);
+    },
   };
 
   /**
@@ -399,7 +429,9 @@ G.Explore.Markers = (() => {
         ? beat(M.pulse.injured, t)
         : mark === "objective"
           ? beat(M.pulse.objective, t)
-          : 1;
+          : mark === "legend"
+            ? beat(M.pulse.legend, t)
+            : 1;
     const cy = top - 4 - s / 2 + wob(mark, t, ph);
     if (sc !== 1) {
       ctx.save();
@@ -505,7 +537,7 @@ G.Explore.Markers = (() => {
         cxv = o.x + ca * d,
         cyv = o.y + sa2 * d;
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = g.id === "gate" ? "#ffd23f" : "#d58cff";
+      ctx.fillStyle = g.id === "gate" ? "#ffd23f" : g.id === "legend" ? "#ffe9a0" : "#d58cff";
       ctx.strokeStyle = "rgba(0,0,0,.75)";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -534,6 +566,7 @@ G.Explore.Markers = (() => {
   return {
     rescueMark,
     landmarkMark,
+    legendMark,
     wildMark,
     sightingProgress,
     rowMark,

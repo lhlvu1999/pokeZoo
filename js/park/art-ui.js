@@ -185,6 +185,15 @@ G.Park.ArtUI = (() => {
     "research-field": ["icons", "research-field", "research-field"],
     "research-care": ["icons", "research-care", "research-care"],
     "research-ops": ["icons", "research-ops", "research-ops"],
+    // the legend trails (docs/ART_PROMPTS.md section 17): the crown of a guardian and one fragment icon per clue kind, with code-drawn glyphs as the fallback
+    "icon-legend": ["icons", "icon-legend", "crown"],
+    "clue-sighting": ["icons", "clue-sighting", "pokedex"],
+    "clue-landmark": ["icons", "clue-landmark", "flag"],
+    "clue-rescue": ["icons", "clue-rescue", "heart"],
+    "clue-rare": ["icons", "clue-rare", "star"],
+    "clue-rough": ["icons", "clue-rough", "wrain"],
+    "clue-haul": ["icons", "clue-haul", "bag"],
+    "clue-new": ["icons", "clue-new", "book"],
   };
   // The families of pack-only names (no code-drawn twin): res-coin... role-scout... st-burn... w-rain... ab-spot... ach-move...
   const PACK_ONLY = /^(res|role|pers|temper|st|w|ab|ach)-[a-z]+$/;

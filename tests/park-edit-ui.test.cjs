@@ -116,7 +116,7 @@ test('the Shop popup: this biome’s catalog with sprite, price, effects, previe
     // filters
     t.click('[data-act="shop-cat"][data-arg="functional"]');
     await wait(30);
-    assert.ok(t.qa('.pk-item').every(c => ['feeder', 'trough', 'shelter', 'nest', 'toy-ball', 'seesaw', 'heater', 'generator'].includes(c.dataset.item)));
+    assert.ok(t.qa('.pk-item').every(c => ['feeder', 'trough', 'shelter', 'nest', 'toy-ball', 'seesaw', 'heater', 'generator', 'guardian-shrine-meadow'].includes(c.dataset.item)));
     t.click('[data-act="shop-cat"][data-arg="all"]');
     t.click('[data-act="shop-scope"][data-arg="all"]');
     await wait(30);

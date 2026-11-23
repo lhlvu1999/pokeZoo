@@ -24,8 +24,72 @@ G.Explore.Wild = (() => {
   const dexOf = (dex) =>
     (G.DEX_BY && G.DEX_BY[dex]) || { name: "#" + dex, types: ["normal"] };
 
-  /** Wild Pokemon of a new run, from the map's spawn points. */
-  function create(map) {
+  /** The wild id of the guardian of a legend trail (rules.legend): above every id the map gives (it has fewer than 60 spawns). */
+  const LEGEND_ID = 990;
+
+  /**
+   * The tile the guardian of rules.legend stands on: the host's own `guardian.spot` ({ tx, ty }) when it is a free floor tile, else the
+   * nearest free floor tile two to six tiles from the landmark (the return gate when a map has none): never on the landmark itself, so the
+   * survey stays possible. Pure and deterministic. → { tx, ty } or null
+   */
+  function legendSpot(map, g) {
+    const MG = G.Explore.MapGen;
+    const free = (tx, ty) => {
+      if (tx < 1 || ty < 1 || tx >= map.w - 1 || ty >= map.h - 1) return false;
+      const i = ty * map.w + tx;
+      return map.terr[i] === MG.FLOOR && !map.solid[i] && !map.obst[i] && !map.haz[i];
+    };
+    if (g && g.spot && free(g.spot.tx | 0, g.spot.ty | 0)) return { tx: g.spot.tx | 0, ty: g.spot.ty | 0 };
+    const c = map.landmark || map.ret;
+    const ring = [];
+    for (let dy = -6; dy <= 6; dy++)
+      for (let dx = -6; dx <= 6; dx++) {
+        const d = Math.hypot(dx, dy);
+        if (d >= 2 && d <= 6) ring.push([d, Math.atan2(dy, dx), dx, dy]);
+      }
+    ring.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const [, , dx, dy] of ring) if (free(c.tx + dx, c.ty + dy)) return { tx: c.tx + dx, ty: c.ty + dy };
+    return null;
+  }
+
+  /** Wild Pokemon of a new run, from the map's spawn points (and, when rules.legend is active, the guardian of a legend trail). */
+  function create(map, rules) {
+    const out = createSpawns(map);
+    const lg = rules && rules.legend;
+    if (lg && lg.active && lg.guardian && G.DEX_BY && G.DEX_BY[+lg.guardian.dex]) {
+      const spot = legendSpot(map, lg.guardian);
+      if (spot)
+        out.push({
+          id: LEGEND_ID,
+          dex: +lg.guardian.dex,
+          temper: "calm",
+          rare: false,
+          legend: true,
+          guard: -1,
+          x: (spot.tx + 0.5) * TS,
+          y: (spot.ty + 0.5) * TS,
+          hx: (spot.tx + 0.5) * TS,
+          hy: (spot.ty + 0.5) * TS,
+          roam: 0,
+          face: Math.PI / 2,
+          state: "wander",
+          st: 0,
+          tx: null,
+          ty: null,
+          rev: 0,
+          calm: 0,
+          scared: 0,
+          cool: 0,
+          trust: 0,
+          obs: -999, // it is never "observed" as a sighting: the encounter is the whole point
+          lure: -1,
+          gone: false,
+          moving: false,
+        });
+    }
+    return out;
+  }
+  function createSpawns(map) {
     return map.spawns.map((s) => ({
       id: s.id,
       dex: s.dex,
@@ -182,6 +246,13 @@ G.Explore.Wild = (() => {
 
   /** One Pokemon, one step. */
   function step(sess, w, dt) {
+    if (w.legend) {
+      // The guardian of a legend trail waits where it is, never flees, never chases, ignores bait and turns to face the team when it is near.
+      const { m: gm, d: gd } = nearest(sess, w);
+      w.moving = false;
+      if (gd < 10 * TS) w.face = Math.atan2(gm.y - w.y, gm.x - w.x);
+      return;
+    }
     const T = tempOf(w),
       t = sess.t;
     const { m: nm, d } = nearest(sess, w),
@@ -484,8 +555,9 @@ G.Explore.Wild = (() => {
       temperLabel: T.label,
       rare: w.rare,
       ...(w.shiny ? { shiny: true } : {}),
+      ...(w.legend ? { legend: true, kind: "legend" } : {}), // the host opens the trust scene instead of the catch scene
       ambushed,
-      approachOptions: approachOptions(sess, w, ambushed),
+      approachOptions: w.legend ? [] : approachOptions(sess, w, ambushed),
       position: {
         x: w.x,
         y: w.y,
@@ -508,6 +580,7 @@ G.Explore.Wild = (() => {
    * caught?: { dex, lvl, method }, suppliesUsed?: { berries, balls, ... }, staminaCost?: { memberId: n } }
    */
   function resolve(sess, w, res) {
+    if (w.legend) return resolveLegend(sess, w, res);
     const out = res && res.outcome;
     for (const k in (res && res.suppliesUsed) || {})
       sess.useSupply(k, res.suppliesUsed[k]);
@@ -558,7 +631,28 @@ G.Explore.Wild = (() => {
     }
   }
 
+  /**
+   * The trust scene of the guardian is over: it is never caught, never leaves. 'calmed' = it trusts the team (a clue is noted); anything else:
+   * the team backs away. Either way it keeps its distance for the rest of the trip, and the walk's result says it was met.
+   */
+  function resolveLegend(sess, w, res) {
+    for (const k in (res && res.suppliesUsed) || {}) sess.useSupply(k, res.suppliesUsed[k]);
+    for (const id in (res && res.staminaCost) || {}) {
+      const m = sess.members.find((q) => String(q.id) === String(id));
+      if (m) m.stamina = Math.max(0, m.stamina - Math.max(0, +res.staminaCost[id] || 0));
+    }
+    sess.recordSighting(w.dex);
+    sess.legendMet = true;
+    w.cool = sess.t + 1e9;
+    w.state = "wander";
+    const nm = nameOf(w);
+    const ok = res && res.outcome === "calmed";
+    sess.say(ok ? `${nm} trusts the team. It will follow your lead home, when its place is ready.` : `You step back from ${nm}. It watches you leave.`, ok ? "good" : "info");
+  }
+
   return {
+    legendSpot,
+    LEGEND_ID,
     create,
     update,
     step,

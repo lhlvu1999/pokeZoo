@@ -300,6 +300,18 @@
         },
       },
       {
+        id: "legend-lab",
+        name: "Legend lab",
+        text: "Rank 4, a Meadow park (size 2) and a Forest park (size 1) with the fence repaired and natives at home, 45% of both regions studied (so the trails of Shaymin and Virizion can start), 5000 coins, 500 research and 300 berries. Use the Legends lab section of the Tools tab (do a step, do them all, force the encounter, place the shrine, spawn the guardian, run the self-check).",
+        spec: {
+          fresh: true,
+          rank: 4,
+          custom: "legendLab",
+          res: { coins: 5000, berries: 300, rp: 500 },
+          parks: [{ biome: "meadow", size: 2, fence: true }, { biome: "forest", size: 1, fence: true }],
+        },
+      },
+      {
         id: "tampered",
         name: "Tampered save",
         text: "Deliberately broken values (negative coins, unknown species, a park of an unknown biome, size 99, duplicate ids...). Loading it shows what sanitize repaired.",

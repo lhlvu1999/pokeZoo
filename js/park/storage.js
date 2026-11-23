@@ -153,9 +153,10 @@ G.Park.Storage = (() => {
       seed: w.seed,
       lvl: w.lvl,
       from: w.from,
-      friend: 30,
+      friend: w.friend != null ? w.friend : 30,
       park: w.park,
       shiny: w.shiny, // a companion of a shiny species keeps its flag
+      ...(w.legend ? { legend: true } : {}), // a guardian keeps its flag
       ...(w.b ? { pers: w.b.pers } : {}), // a newborn keeps its personality, trait and history (nursery.js)
     });
     if (w.b) P().Nursery.applyBorn(rec, w.b);
@@ -190,6 +191,15 @@ G.Park.Storage = (() => {
     if (!to) return { ok: false, why: "That park does not exist." };
     if (p.residents.length >= P().MAX_RESIDENTS)
       return { ok: false, why: "The parks are at the resident limit." };
+    if (rec.legend) {
+      // A guardian only lives in the park of its own biome, beside the shrine, with the park healthy enough (legends.js).
+      const LG = P().Legends,
+        tr = LG && LG.byDex(rec.dex);
+      if (!tr || to.biome !== tr.biome) return { ok: false, why: `${nameOf(rec)} only lives in the ${tr ? P().Biomes.get(tr.biome).name : "home"} park, beside its shrine.` };
+      const hb = LG.habitat(p, tr);
+      if (!hb.shrine.ok) return { ok: false, why: hb.shrine.text };
+      if (!hb.health.ok) return { ok: false, why: hb.health.text };
+    }
     const room = P().canHouse(p, rec.dex, parkId);
     if (!room.ok) return room;
     const t = P().travelCost(p, rec);
@@ -227,6 +237,8 @@ G.Park.Storage = (() => {
     const rec = find(p, boxId);
     if (!rec)
       return { ok: false, why: "Unknown Pokémon.", last: false, reward: null };
+    if (rec.legend)
+      return { ok: false, guardian: true, why: `${nameOf(rec)} stays by its own choice and cannot be released. It can rest in Storage.`, last: false, reward: null };
     return {
       ok: true,
       last: total(p) <= 1,
@@ -332,11 +344,12 @@ G.Park.Storage = (() => {
         dex: +r.dex,
         lvl: Math.floor(Math.min(100, Math.max(1, num(r.lvl, 3)))),
         seed: id,
-        from: ["starter", "start", "expedition", "hatched", "survivor"].includes(r.from)
+        from: ["starter", "start", "expedition", "hatched", "survivor", "legend"].includes(r.from)
           ? r.from
           : "expedition",
         park: parkIds.has(r.park) ? r.park : p.parks[0].id,
         ...(r.shiny ? { shiny: true } : {}),
+        ...(r.legend && P().Legends.isGuardian(+r.dex) ? { legend: true } : {}),
       });
     }
     p.box = keep.map((r) => {

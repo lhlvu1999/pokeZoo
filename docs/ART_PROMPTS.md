@@ -993,3 +993,69 @@ The icon is shown at 14 to 18 pixels beside the name of a branch (it must read a
 | `icons/` `research-*`  | 4     | 0         | all four (the 12 x 12 code-drawn glyphs of `js/park/art-ui.js` meanwhile) |
 
 `node tools/park_art_coverage.js` prints "step 5 art (research tree) not delivered yet: 4 of 4 ids". Shipping with none, some or all of them is safe: nothing waits for these files. (The Lab's picture is `buildings/research-lab`, not a `props/` file: there is nothing to add for the building.)
+
+## 17. Legends: shrines and trust scene (step 6: the legend trails)
+
+The legend trails (design doc 9.3) ship complete with **optional art only**: ten Guardian shrines, one aura strip, the crown icon and seven clue icons (19 ids). Every one has a code-drawn version that is used until a file is delivered (`js/park/decor-art.js` for the shrines, `js/explore/render.js` for the aura, `js/explore/markers.js` and the glyphs of `js/park/art-ui.js` for the icons), so a missing file is a to-do, never a gap. (The numbering follows section 16: the research tree took 16.) Same master style block (section 2) and technical specs (section 3). Run `node tools/prepare_park_art.js` and `node tools/make_park_manifest.js` after adding files.
+
+### 17.1 Order of work (priority)
+
+1. **First:** the ten shrines (17.2): the player buys and places one, it is the visible goal of step 5.
+2. **Then:** `icon-legend` and the clue icons (17.4): the crown marks every guardian (compass, tag, alert, cards), the fragments make the collage of each trail.
+3. **Last:** `fx-guardian-aura` (17.3): the calm glow under the guardian on the walk.
+
+### 17.2 Guardian shrines (props, 48 x 48, 10 assets, `props/guardian-shrine-<biome>.png`)
+
+Template of 7.4 ("{MASTER STYLE BLOCK} A 48x48 pixel game object, drawn with its base at the bottom centre, on a transparent background: {SUBJECT}."). It is a **3 x 3 tile** solid object (the game anchors the bottom centre on the base point of the footprint). One look per biome (no a/b/c variants). Each is the same idea in the biome's own materials: a low stone dais, two slim pillars and a shallow bowl or altar between them holding a soft pale-gold light, calm and a little mysterious (a place, never a statue of a Pokémon).
+
+| id                         | Biome     | Subject                                                                                                        |
+| -------------------------- | --------- | -------------------------------------------------------------------------------------------------------------- |
+| `guardian-shrine-meadow`   | Meadow    | a pale grey stone dais with flowers growing between the slabs, two pillars wound with small white flowers       |
+| `guardian-shrine-forest`   | Forest    | a mossy stone dais under a low arch of roots, two bark-wrapped pillars, ferns at the base                       |
+| `guardian-shrine-lake`     | Lake      | a stone dais half in the shallows with a ring of water around it, two pillars with reeds, a shell-like bowl      |
+| `guardian-shrine-cave`     | Cave      | a rough dark stone dais with crystals growing at its edges, two stalagmite pillars, a crystal bowl              |
+| `guardian-shrine-power`    | Power Garden | a steel and stone dais with a coil on each pillar, a small spark glowing in the bowl, a yellow cable underfoot |
+| `guardian-shrine-cold`     | Cold Reserve | a dais of pale blue ice-stone with snow on its edge, two icicle pillars, a frosted bowl                      |
+| `guardian-shrine-swamp`    | Swamp     | a dark wet stone dais ringed with cattails, two twisted mangrove-root pillars, a marsh-lantern glow            |
+| `guardian-shrine-highland` | Highland  | a stack of weathered stone slabs like a cairn, two tall stone pillars with a pennant, a windswept bowl         |
+| `guardian-shrine-coast`    | Coast     | a pale driftwood and stone dais with shells on it, two pillars of white coral stone, a tide-pool bowl          |
+| `guardian-shrine-desert`   | Desert    | a sandstone dais with carved lines, two warm-orange pillars with a wide cap, a bowl of glowing sand            |
+
+The shrine is drawn like any placed object (shadow under it, depth by its base); it must read at 48 x 48 against the biome's ground and stay inside the footprint (no overhang past 3 tiles).
+
+### 17.3 Effect (32 x 32 per frame, frames side by side in one row, `fx/`)
+
+Template of section 8: "{MASTER STYLE BLOCK} A 32x32 pixel animation frame strip of {N} frames side by side, left to right: {SUBJECT}, transparent background, centred in every frame, additive-friendly: bright warm-white and pale-gold colours only, no dark pixels, no outline."
+
+| id                | Sheet size | Subject                                                                                                                                                         | Frames |
+| ----------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `fx-guardian-aura` | 256 x 32  | a calm round glow with a faint ring: it breathes slowly from a soft dim disc to a brighter disc with a thin halo and back (a seamless loop), a few tiny motes drifting up | 8      |
+
+The game draws it ADDITIVELY under the guardian on the walk and over a code-drawn glow in the trust scene's backdrop; with "less shaking and flashing" on it shows the first frame only.
+
+### 17.4 Icons (`icons/`, 16 x 16, 8 assets)
+
+Template of 6.1 ("A tiny 16x16 pixel icon of {SUBJECT}, bright fill on a transparent background, readable on a dark blue interface, bold simple shapes.").
+
+| id                | Size    | Subject                                                                                                            |
+| ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `icon-legend`     | 16 x 16 | a small gold crown with three points and a pale glow behind it (the mark of a guardian and of the Legend trails)    |
+| `clue-sighting`   | 16 x 16 | a torn corner of a map with a blue binocular symbol (a rare sighting)                                               |
+| `clue-landmark`   | 16 x 16 | a torn corner of a map with a purple standing stone and a small flag (the landmark)                                 |
+| `clue-rescue`     | 16 x 16 | a torn corner of a note with a red heart and a small bandage (a helped Pokémon)                                     |
+| `clue-rare`       | 16 x 16 | a torn corner of a note with a gold star (a rare friend)                                                            |
+| `clue-rough`      | 16 x 16 | a torn corner of a note with a small campfire under a grey rain cloud (a camp in rough weather)                     |
+| `clue-haul`       | 16 x 16 | a torn corner of a note with a brown satchel full of berries (the full haul)                                        |
+| `clue-new`        | 16 x 16 | a torn corner of a note with a book and a sparkle (a new face)                                                      |
+
+The clue icons share one idea (a torn piece of paper, tilted a little, with its subject) so the collage of a trail looks like one board. The crown is shown at 12 to 18 pixels (it must read at 12); a clue at 16 to 22.
+
+### 17.5 Integration status (what is delivered and what is missing)
+
+| Group                                | Asked | Delivered | Missing                                                                  |
+| ------------------------------------ | ----- | --------- | ------------------------------------------------------------------------ |
+| `props/` `guardian-shrine-<biome>`   | 10    | 0         | all ten (the code-drawn dais and pillars of `js/park/decor-art.js` meanwhile) |
+| `fx/` `fx-guardian-aura`             | 1     | 0         | it (the code-drawn glow meanwhile)                                        |
+| `icons/` `icon-legend`, `clue-<kind>` | 8     | 0         | all eight (the crown and the glyphs of `js/park/art-ui.js` meanwhile)     |
+
+`node tools/park_art_coverage.js` prints "step 6 art (legend trails) not delivered yet: 19 of 19 ids". Shipping with none, some or all of them is safe: nothing waits for these files.

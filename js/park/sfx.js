@@ -704,6 +704,32 @@ G.Park.Sfx = (() => {
     "walk.shinyGone": [["arp", "sine", [3136, 2637, 2093, 1568], 0.09, 0.3, 0.02]],
     "catch.shiny": [["inc", "jingle.shiny"]],
     "shiny.join": [["inc", "jingle.shinyGet"]],
+    // ---- the legend trails (js/park/legends.js; design doc 9.3 and 19): calm, low and slow: a trail begins, a guardian answers, trust moves, it stays ----
+    "legend.start": [
+      ["t", "triangle", 392, 523, 0.12, 0.04],
+      ["b", 784, 0.04, 0.09, 0.8],
+      ["pad", 196, 1, 0.02],
+    ],
+    "legend.answers": [
+      ["pad", 220, 2.4, 0.03],
+      ["pad", 330, 2.4, 0.02, 0.15],
+      ["b", 1175, 0.03, 0.3, 1.4],
+    ],
+    "legend.trust": [
+      ["t", "sine", 880, 1175, 0.07, 0.04],
+      ["b", 1568, 0.03, 0.05, 0.5],
+    ],
+    "legend.trustdown": [["t", "sine", 440, 330, 0.09, 0.04]],
+    "legend.stays": [["inc", "jingle.legend"]],
+    "legend.rest": [
+      ["arp", "triangle", [392, 349, 294, 262], 0.18, 0.4, 0.04],
+      ["pad", 196, 1.6, 0.025],
+    ],
+    "jingle.legend": [
+      ["mel", "bell", 108, "G4:2 C5:2 E5:2 G5:4 C6:4 E6:8", 0.045],
+      ["mel", "pluck", 108, "C4:2 G4:2 C5:2 E5:8", 0.03],
+      ["pad", 262, 2.4, 0.025, 0.05],
+    ],
     // ---- jingles (the music ducks while they play) ----
     "jingle.shiny": [
       ["mel", "bell", 132, "E6:2 G6:2 B6:2 E7:6", 0.05],

@@ -47,6 +47,7 @@ G.ParkUI = (() => {
     ShinyUI = G.ParkShinyUI, // the Shiny Sign card and the shiny lines of the report (js/ui/park-shiny-ui.js)
     LinkUI = G.ParkLinkUI, // the Survivor link: supplies, companions, partner toasts (js/ui/park-link-ui.js)
     RequestsUI = G.ParkRequestsUI, // the visitor board: the Visitors card, its popup and the alert (js/ui/park-requests-ui.js)
+    LegendsUI = G.ParkLegendsUI, // the legend trails: the Legends popup, the trust scene, the cards and the alert (js/ui/park-legends-ui.js)
     ResearchUI = G.ParkResearchUI, // the Research Lab and the research tree: its cards, the tree popup, its confirm step and the alert (js/ui/park-research-ui.js)
     Edit = G.ParkEditUI;
   const $ = (id) => document.getElementById(id);
@@ -285,12 +286,14 @@ G.ParkUI = (() => {
     const waiting = p.pending.filter((w) => w.park === pk.id).length;
     const eggs = NurseryUI.readyEggs(p, pk).length; // eggs ready to hatch in its Nursery
     const req = RequestsUI.ready(p, pk); // visitor requests that are done and wait to be claimed
+    const leg = LegendsUI.answersIn(p, pk); // a guardian of this park's biome that waits to be answered
     return {
       upkeep: !!pk.upkeep.short,
       waiting,
       eggs,
       req,
-      any: !!pk.upkeep.short || waiting > 0 || eggs > 0 || req > 0,
+      leg,
+      any: !!pk.upkeep.short || waiting > 0 || eggs > 0 || req > 0 || leg > 0,
     };
   }
   /** The parks other than the one on screen that need attention. */
@@ -316,6 +319,8 @@ G.ParkUI = (() => {
     if (vis) out.push(vis);
     const rsr = ResearchUI.alertEntry(p); // research nodes that can be bought now and were not there at the last look at the tree
     if (rsr) out.push(rsr);
+    const lgd = LegendsUI.alertEntry(p); // a guardian that answers, or a legend trail step that is ready
+    if (lgd) out.push(lgd);
     if (p.pending.length)
       out.push({
         id: "home",
@@ -370,7 +375,8 @@ G.ParkUI = (() => {
             : s.id === "park"
               ? otherAlerts().length +
                 (NurseryUI.readyEggs(p, cur()).length ? 1 : 0) + // an egg ready here counts too: the Nursery card is in the Park popup
-                (RequestsUI.ready(p, cur()) ? 1 : 0) // and so does a visitor request to claim: the Visitors card is there too
+                (RequestsUI.ready(p, cur()) ? 1 : 0) + // and so does a visitor request to claim: the Visitors card is there too
+                (LegendsUI.answersIn(p, cur()) ? 1 : 0) // and a guardian that answers: the Legend trails card is there too
               : 0;
         if (s.act) {
           // The Edit launcher: off (with the reason) during an expedition; pressing it anyway says why.
@@ -379,6 +385,7 @@ G.ParkUI = (() => {
         }
         const eggsHere = NurseryUI.readyEggs(p, cur()).length,
           reqHere = RequestsUI.ready(p, cur()),
+          legHere = LegendsUI.answersIn(p, cur()),
           others = otherAlerts().length;
         const note =
           s.id === "park"
@@ -386,6 +393,7 @@ G.ParkUI = (() => {
                 others ? `${others} other ${others === 1 ? "park needs" : "parks need"} attention` : "",
                 eggsHere ? `${eggsHere} ${eggsHere === 1 ? "egg is" : "eggs are"} ready to hatch` : "",
                 reqHere ? `${reqHere} visitor ${reqHere === 1 ? "request is" : "requests are"} ready to claim` : "",
+                legHere ? `${legHere === 1 ? "a guardian answers" : legHere + " guardians answer"}` : "",
               ]
                 .filter(Boolean)
                 .join(", ")}`
@@ -627,6 +635,7 @@ G.ParkUI = (() => {
   Object.assign(POPUPS, LinkUI.POPUPS); // the supplies popup and the Invite companion flow
   Object.assign(POPUPS, RequestsUI.POPUPS); // the visitor requests popup
   Object.assign(POPUPS, ResearchUI.POPUPS); // the research tree and its confirm step
+  Object.assign(POPUPS, LegendsUI.POPUPS); // the legend trails
 
   const stack = []; // the open popups; the last one is the live one
   let popupSeq = 0;
@@ -721,6 +730,20 @@ G.ParkUI = (() => {
       : `Pokédex: ${news.length} research steps done (${gain})`;
   }
 
+  /** What happened to the legend trails since the last look (legends.js takeNews): a sentence each, announced once. */
+  function legendNews() {
+    for (const n of P.Legends.takeNews()) {
+      const t = P.Legends.trailOf(n.trail);
+      if (!t) continue;
+      const g = S.name(t.dex);
+      if (n.k === "unlocked") toast(`${g} answers: the steps of "${t.name}" are done. Set out from the ${P.Biomes.get(t.biome).name} park to meet it.`, 4500);
+      else if (n.k === "arrived") {
+        snd("legend.stays", { dex: t.dex });
+        toast(`${g} has moved in. ${t.stays}`, 7000);
+      } else if (n.k === "back") toast(`${g} went back to the quiet places. It can be called again from "${t.name}".`, 6000);
+    }
+  }
+
   /** Everything on screen that depends on the park's numbers: the bar, and the live popup. */
   function render() {
     if (!p) return;
@@ -730,6 +753,7 @@ G.ParkUI = (() => {
     if (eggNews) toast(eggNews, 4500);
     const news = dexNews();
     if (news) toast(news, 4500);
+    legendNews();
     renderBar();
     renderPreviewBar(); // the slim bar of an expansion preview, when one is on (its Confirm follows the coins)
     Edit.refresh(); // the toolbar and the selection panel of the edit mode, when it is on
@@ -1034,7 +1058,7 @@ G.ParkUI = (() => {
           .join("");
         return `<div class="pk-card pk-alert"><h3>Waiting for a home</h3>
         <div class="pk-profile">${sprR(w, 64, { scale: 2 })}<div class="grow"><b>${S.name(w.dex)}</b> <span class="pk-muted">Lv ${w.lvl}</span><br>${G.UI.typeChips(S.types(w.dex))}
-          <p class="pk-muted">${w.from === "survivor" ? "A companion from your PokéSurvivor collection, invited from" : "Won on an expedition from"} ${parkName(w.park)}. It waits safely: nothing is lost until you decide. Storage keeps it as it is until a park has room.</p></div></div>
+          <p class="pk-muted">${w.from === "survivor" ? "A companion from your PokéSurvivor collection, invited from" : w.from === "legend" ? "A guardian that trusts you, waiting for the home it chose in" : "Won on an expedition from"} ${parkName(w.park)}. It waits safely: nothing is lost until you decide. Storage keeps it as it is until a park has room.</p></div></div>
         ${opts}
         <div class="pk-actions">${storeCta("store-pending", w.id, St.canStorePending(p, w.id))}</div>${storeFullNote(St.canStorePending(p, w.id))}</div>`;
       })
@@ -1290,14 +1314,15 @@ G.ParkUI = (() => {
       : `<p class="pk-muted">${name(r)} has no further evolution. It stays a valued resident.</p>`;
     return `<div class="pk-card">
         <div class="pk-profile">${sprR(r, 96, { scale: 3 })}
-          <div class="grow">${G.UI.typeChips(S.types(r.dex))}${shinyChip(r)}<p class="pk-muted">${persIco(r.pers)}${r.pers} · ${roleIco(r.role)}${r.role} · ${status}</p>
+          <div class="grow">${G.UI.typeChips(S.types(r.dex))}${shinyChip(r)}${r.legend ? ` <span class="pk-chip ok" data-guardian-chip>${ico("icon-legend", 12, "", "crown")} Guardian</span>` : ""}<p class="pk-muted">${persIco(r.pers)}${r.pers} · ${roleIco(r.role)}${r.role} · ${status}</p>
             ${r.shiny ? `<p class="pk-muted">${r.shinyKept ? `A shiny, but ${esc(S.name(r.dex))} has no shiny sheets yet: it shows in normal colours and keeps its shine for a later form.` : "A shiny: only its colours are special. Friendship and park skill are the same as any other."}</p>` : ""}
             ${bar("Stamina", r.stamina * 10, `${Math.floor(r.stamina)}/${P.MAX_STAMINA}`)}${bar("Happiness", r.happy, r.happy)}${bar("Friendship", r.friend, Math.floor(r.friend))}</div></div>
         ${nickBlock(r)}
         <p><b>${sk.name}</b>: ${sk.text}</p>
+        ${r.legend ? `<p class="pk-muted" data-guardian-note>${name(r)} stays by its own choice and guards ${esc(pk.name)}: it does not work, go on expeditions, move to another park, evolve or have eggs, and it is never released. It can rest in Storage.</p>` : ""}
         <p class="pk-muted">Lives in ${esc(pk.name)}. ${esc(fit.text)}</p>
         <p class="pk-muted">Happiness follows the park's health (${hl.label}, ${hl.overall}%). On duty it recovers stamina at half speed.</p>
-        <div class="pk-actions">${away(r) ? "" : dutyBtn + (p.expedition ? "" : teamBtn) + moveBtn}${storeBtn}${dexBtn}</div>${storeWhy}
+        <div class="pk-actions">${away(r) ? "" : r.legend ? "" : dutyBtn + (p.expedition ? "" : teamBtn) + moveBtn}${storeBtn}${dexBtn}</div>${storeWhy}
         ${NurseryUI.profileBlock(p, r)}${evo}${EvUI.bonding(p, r)}</div>`;
   }
   /** One line on what a release pays and why it may pay less (the repeat row and the daily limit of Economy.RELEASE). */
@@ -1410,6 +1435,7 @@ G.ParkUI = (() => {
       RequestsUI.parkCard(p, pk) +
       NurseryUI.parkCard(p, pk) +
       ResearchUI.parkCard(p, pk) +
+      LegendsUI.parkCard(p) +
       LinkUI.parkCard() +
       `<div class="pk-actions pk-links">
           <button type="button" class="btn small" data-act="goto" data-arg="environment">Environment…</button>
@@ -1677,7 +1703,7 @@ G.ParkUI = (() => {
   function tipHtml(n) {
     const row = (k, v) => (v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : "");
     return `<div class="pk-tip-h"><b>${esc(n.title)}</b>${n.ok ? "" : ' <span class="pk-chip no">Not now</span>'}</div><p>${esc(n.what)}</p>
-        <dl>${row("Cost", n.cost)}${row("Cooldown", n.cooldown)}${row("Works best", n.best)}${row("Works worst", n.worst)}${row("Against this Pokémon", n.type)}${row("Catch odds", n.odds)}${n.preview.length ? `<dt>Expected</dt><dd>${n.preview.map(esc).join("<br>")}</dd>` : ""}</dl>${n.ok ? "" : `<p class="pk-tip-why">${esc(n.why)}</p>`}`;
+        <dl>${row("Cost", n.cost)}${row("Cooldown", n.cooldown)}${row("Works best", n.best)}${row("Works worst", n.worst)}${row("Against this Pokémon", n.type)}${row(n.oddsLabel || "Catch odds", n.odds)}${n.preview.length ? `<dt>Expected</dt><dd>${n.preview.map(esc).join("<br>")}</dd>` : ""}</dl>${n.ok ? "" : `<p class="pk-tip-why">${esc(n.why)}</p>`}`;
   }
 
   /** The tooltip element: one, on the body (above the catch scene, never clipped by its scrolling box). */
@@ -1855,6 +1881,13 @@ G.ParkUI = (() => {
   /** The catch scene over the map: the walk's encounter, played with catch.js (peaceful, a light battle, a ball or a knock out). */
   function encounterCard(exp) {
     const enc = exp.enc;
+    if (enc.kind === "legend") {
+      // The trust scene of a guardian (legends.js): not a catch, but the same conventions (notes on hover and focus, buttons, 44 px).
+      uidN = 0;
+      notes = enc.over ? {} : LegendsUI.notes(p, exp);
+      guide = enc.over ? { primary: "", keys: [] } : LegendsUI.guide(p, exp);
+      return LegendsUI.sceneHtml(p, exp, { actBtn, sprR, name, pips, guide });
+    }
     const team = exp.team.map((id) => P.find(p, id)).filter(Boolean);
     const known = CH.isKnown(p, exp);
     const crew = C.alive(p, exp);
@@ -1969,6 +2002,7 @@ G.ParkUI = (() => {
       rolesCard(team) +
       (locked ? packedCard(exp) : packCard()) +
       departCard(locked, check) +
+      (locked ? "" : LegendsUI.expeditionCard(p, cur(), check)) +
       ShinyUI.card(p) +
       (exp ? tripCard() : "") +
       report +
@@ -2186,6 +2220,7 @@ G.ParkUI = (() => {
         const r = X.start(p, p.team, cur().id, undefined, {
           balls: packChoice(),
           supplies: supplyChoice(),
+          legend: arg || undefined, // a guardian trip: the trail whose guardian answers (legends.js)
         });
         if (!r.ok) {
           toast(r.why);
@@ -2579,6 +2614,7 @@ G.ParkUI = (() => {
         else if (LinkUI.handles(a)) LinkUI.act(a, el); // the Survivor link: claim, invite
         else if (RequestsUI.handles(a)) RequestsUI.act(a, el); // the visitor board: claim, new idea
         else if (ResearchUI.handles(a)) ResearchUI.act(a, el); // the research tree: pick a node, confirm it, upgrade the Lab
+        else if (LegendsUI.handles(a)) LegendsUI.act(a, el); // the legend trails: start, answer, a card of the trust scene
         break;
     }
   }
@@ -2714,6 +2750,7 @@ G.ParkUI = (() => {
     if (r.knockouts)
       html += `<p class="center">${ico("up")} ${r.knockouts} Pokémon ${r.knockouts === 1 ? "was" : "were"} knocked out and ran off (no catch): the research, berries and experience are in the totals above.</p>`;
     html += ShinyUI.reportBlock(r);
+    html += LegendsUI.reportBlock(r);
     if (r.egg) html += `<p class="center" data-trip-egg>${ico("icon-egg")} ${esc(r.egg.line)}</p>`;
     if (r.rescued.length)
       html += `<p class="center">${ico("heart")} The team helped a hurt ${r.rescued.map((x) => esc(S.name(+x.dex))).join(", ")}: a new bond.</p>`;
@@ -3782,6 +3819,30 @@ G.ParkUI = (() => {
     ShinyUI.init({ esc, ico });
     RequestsUI.init({ park: () => p, cur, esc, ico, toast, changed, popupIds: () => stack.map((e) => e.id) });
     ResearchUI.init({ park: () => p, cur, esc, ico, strip, stat, toast, changed, push: (id, arg) => pushPopup(id, arg), closeTop: () => closePopup(), popupIds: () => stack.map((e) => e.id) });
+    LegendsUI.init({
+      park: () => p,
+      cur,
+      esc,
+      ico,
+      emb,
+      spr,
+      strip,
+      stat,
+      toast,
+      changed,
+      commit: () => P.commit(p),
+      showPark,
+      goto: (id, arg) => gotoPopup(id, arg),
+      closeAll: () => closeAll(),
+      edit: () => {
+        const c = Edit.canEnter();
+        if (!c.ok) return toast(c.why);
+        Edit.enter();
+      },
+      renderCatch,
+      floatTrust: (v) => floatText("foe", `${v >= 0 ? "+" : ""}${v} trust`, v >= 0 ? "#b6f5c8" : "#ff9aa4"),
+      popupIds: () => stack.map((e) => e.id),
+    });
     // The game's "calm" setting (less shaking and flashing) also stills the sparkles of the shinies (css/park.css body.calm).
     const applyCalm = () => document.body.classList.toggle("calm", !!(G.Settings && G.Settings.get("calm")));
     applyCalm();
@@ -3942,6 +4003,8 @@ G.ParkUI = (() => {
     requests: RequestsUI,
     /** The research screens (js/ui/park-research-ui.js). */
     research: ResearchUI,
+    /** The legend trails and the trust scene (js/ui/park-legends-ui.js). */
+    legends: LegendsUI,
     get report() {
       return lastReport;
     },

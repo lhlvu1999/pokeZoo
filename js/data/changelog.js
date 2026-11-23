@@ -13,7 +13,8 @@ G.CHANGELOG = [
     'Pokémon caught or hatched in the park can become your partners here: normal form, friendship 100, up to 3 stars, at most 2 a week, once per species. They show a heart in your collection.',
     'A new Sanctuary button in the main menu opens your Pokémon Park (only when that page is available). The park never helps you inside a run: no stats, items, coins or luck.',
     'Shinies you own now also show as shiny in the Pokémon Park (its Pokédex and companions).',
-    'Two more profile titles come from the shiny Pokémon of the park: Sparkling Keeper (your first shiny there) and Shiny Collector (five). They are only titles: a shiny of the park never becomes a shiny here.'
+    'Two more profile titles come from the shiny Pokémon of the park: Sparkling Keeper (your first shiny there) and Shiny Collector (five). They are only titles: a shiny of the park never becomes a shiny here.',
+    'Two more profile titles come from the legendary guardians of the park: Guardian Friend (your first guardian) and Legend Keeper (five). They are only titles: a park legendary never becomes a partner or a shiny here.'
   ] },
   { d: '2026-10-27', title: 'Rolycoly joins the roster', new: [
     'Rolycoly (#837) is now in the game: there are 967 Pokémon in total.'

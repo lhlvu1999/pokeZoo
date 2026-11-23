@@ -94,6 +94,9 @@ G.LinkConfig = (() => {
     // The shiny encounters of the park (cosmetic titles only: a park shiny never becomes a Survivor shiny, see the design doc 21.7).
     { id: "shiny1", title: "Sparkling Keeper", need: (f) => f.shinies >= 1 },
     { id: "shiny5", title: "Shiny Collector", need: (f) => f.shinies >= 5 },
+    // The legend trails of the park (design doc 9.3): cosmetic titles only (a guardian never becomes a Survivor partner, companion or shiny).
+    { id: "guardian1", title: "Guardian Friend", need: (f) => f.guardians >= 1 },
+    { id: "guardian5", title: "Legend Keeper", need: (f) => f.guardians >= 5 },
   ];
   const TITLE_MAX = 40;
 

@@ -99,7 +99,7 @@ test('the catalog follows docs/ART_PROMPTS.md section 7.4: ids, sizes, variants;
     assert.ok(it.biomes.length && it.biomes.every(b => P.Biomes.has(b)), it.id + ' biomes');
     assert.ok(it.price.coins > 0 && it.fall > 0 && it.fall <= 1 && it.max > 0 && it.slots > 0 && it.rank >= 1 && it.rank <= 5, it.id);
     assert.ok(Object.keys(it.fx).every(s => C.STATS.includes(s)), it.id + ' effects');
-    assert.ok(it.size.every(n => n >= 1 && n <= 2), it.id + ' footprint');
+    assert.ok(it.size.every(n => n >= 1 && n <= (it.id.startsWith('guardian-shrine-') ? 3 : 2)), it.id + ' footprint (only a shrine is 3 x 3)');
   }
   // each open biome sells a catalog of its own, with shared items
   const sets = P.Biomes.open().map(b => D.catalogFor(b.id).map(i => i.id));

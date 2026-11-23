@@ -301,6 +301,8 @@ G.DB = (() => {
       if (r.park && loser && G.Park && G.Park.Shiny && G.Park.Shiny.mergeInto) G.Park.Shiny.mergeInto(r.park, loser);
       // (The research tree of the copy that loses is folded in the same way: the union of the bought nodes and the highest Lab level, paid for with the winner's research, see js/park/research.js.)
       if (r.park && loser && G.Park && G.Park.Research && G.Park.Research.mergeInto) G.Park.Research.mergeInto(r.park, loser);
+      // (The legend trails of the copy that loses are folded in too: the union of the finished trails and the best of every counter, a guardian never copied, see js/park/legends.js.)
+      if (r.park && loser && G.Park && G.Park.Legends && G.Park.Legends.mergeInto) G.Park.Legends.mergeInto(r.park, loser);
     }
     // Survivor link: a union / max merge (G.Link.merge): no device can undo a claim, a companion or a partner unlock of another.
     if (G.Link && G.Link.merge) r.link = G.Link.merge(r.link, older.link);
