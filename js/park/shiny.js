@@ -194,7 +194,7 @@ G.Park.Shiny = (() => {
     const P = C().METER.points;
     return (
       (P[info.how] || 0) +
-      Math.min(P.sightingMax, int(info.sightings, 99)) * P.sighting +
+      Math.min(P.sightingMax, int(info.sightings, 99)) * P.sighting * Math.max(1, Math.min(2, +info.sightMul || 1)) + // sightMul: the research "tracking" (x2 at most); absent = 1
       (info.rare ? P.rare : 0) +
       Math.min(P.catchMax, int(info.caught, 99)) * P.catch
     );

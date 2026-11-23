@@ -974,7 +974,72 @@
       sec("Survivor link", '<p class="dv-note">The sandbox plays the PokéSurvivor side with a fake Survivor save. The scenario "Link lab" sets it up.</p>') +
       tabLnk() + // the link lab (js/park/dev-link.js), sections of Tools
       tabShiny() + // the Shiny lab (js/park/dev-shiny.js)
-      tabRequests() // the visitor requests lab (js/park/dev-requests.js)
+      tabRequests() + // the visitor requests lab (js/park/dev-requests.js)
+      (D.research ? tabResearch() : "") // the research lab (js/park/dev-research.js)
+    );
+  }
+
+  // ================= the research lab (Tools) =================
+
+  /** The research tree of the sandbox: the Lab of each park, every node (buy ignoring the price, take away), the effect totals and the self-check. */
+  function tabResearch() {
+    const k = D.research,
+      st = k.state();
+    const nodes = st.nodes
+      .map(
+        (n) =>
+          `<tr data-rs-node="${n.id}"><td><b>${esc(n.name)}</b><br><span class="dv-note">${esc(n.id)} · ${esc(n.branch)} · tier ${n.tier}${n.req.length ? " · needs " + esc(n.req.join(", ")) : ""}</span></td>
+            <td>${tag(n.status, n.status === "bought" ? "ok" : n.status === "locked" ? "bad" : "")}</td><td>${n.price.rp} rp${n.price.coins ? `, ${n.price.coins} coins` : ""}<br><span class="dv-note">${esc(n.short)}</span></td>
+            <td>${n.status === "bought" ? btn("rsOff", "Take away", n.id, "ghost") : btn("rsBuy", "Buy (ignore the price)", n.id)}${n.status !== "bought" && !n.ok && n.why ? `<br><span class="dv-note">${esc(n.why)}</span>` : ""}</td></tr>`,
+      )
+      .join("");
+    const totals = st.totals
+      .map((t) => `<tr data-rs-key="${t.key}"><th scope="row">${esc(t.key)}</th><td>${t.neutral ? tag("none", "") : tag(String(t.value), "ok")}</td><td class="dv-note">${t.kind === "mul" ? "multiplier" : "added"} · ${t.min} to ${t.max} · ${esc(t.where)}</td></tr>`)
+      .join("");
+    const chk2 = ui.rsCheck;
+    const sm = ui.rsSim;
+    const avg = (a) => (a.length ? Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 10) / 10 : 0);
+    const pace = sm
+      ? `<table class="dv-table" data-rs-sim><tr><th>Hours of play</th><th>Research an hour</th></tr>${[[0, 3], [3, 10], [10, 40], [40, 100], [100, 200]]
+          .filter(([a]) => a < sm.hours)
+          .map(([a, b]) => `<tr><th scope="row">${a + 1} to ${Math.min(b, sm.hours)}</th><td>${avg(sm.perHour.slice(a, b))}</td></tr>`)
+          .join("")}</table>
+        <p class="dv-note">By source over ${sm.hours} hours: ${Object.entries(sm.bySource).map(([k, v]) => `${esc(k)} ${v}`).join(" · ")}. Species seen ${sm.species.seen}, won ${sm.species.caught}.</p>
+        <table class="dv-table"><tr><th>Milestone (the shipped prices x${sm.params.priceMul})</th><th>Hours of play</th></tr>${Object.entries(sm.hoursTo).map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${v == null ? "not in " + sm.hours + " h" : v}</td></tr>`).join("")}</table>`
+      : "";
+    return (
+      sec(
+        "Research lab: the tree",
+        row(
+          sel("rsPark", parkOpts(), park().sel, "Park"),
+          sel("rsLevel", [[0, "no Lab"], [1, "level 1"], [2, "level 2"], [3, "level 3"]], 3, "Lab level"),
+          btn("rsLab", "Set the Lab (free, the park grows if it must)"),
+          num("rsRp", 100, -1000, 100000),
+          btn("rsGive", "Give research"),
+        ) +
+          row(
+            btn("rsAll", "Buy all (ignore the price)", "", "gold"),
+            btn("rsReset", "Reset (keep the research points)", "0", "ghost"),
+            btn("rsReset", "Reset and give the research back", "1", "ghost"),
+            tag(`${st.summary.done}/${st.summary.total} researched · ${st.rp} research · spent ${st.spent} of ${st.tree.rp} · coins ${st.tree.coins}`),
+            tag(st.labs.map((l) => `${l.name}: ${l.level ? "Lab " + l.level : "no Lab"}`).join(" · ")),
+          ) +
+          `<table class="dv-table" data-rs-tree><tr><th>Node</th><th>State</th><th>Price and effect</th><th></th></tr>${nodes}</table>`,
+        "Buy takes the node and the ones it needs (a lone node would be repaired away by the save), ignoring the price and the Lab level. Take away also takes the nodes that need it.",
+      ) +
+      sec(
+        "Research lab: effect totals and self-check",
+        `<table class="dv-table" data-rs-totals><tr><th>Key</th><th>Total</th><th>Kind, bounds, where it is read</th></tr>${totals}</table>` +
+          row(btn("rsCheck", "Self-check: the table and every key applied at its hook", "", "gold"), chk2 ? tag(chk2.ok ? `OK: ${chk2.checked} nodes, ${chk2.keys} keys, ${chk2.ms} ms` : `${chk2.failures.length} problems`, chk2.ok ? "ok" : "bad") : "") +
+          (chk2 && !chk2.ok ? `<ul class="dv-list">${chk2.failures.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "") +
+          (chk2 && chk2.ok ? `<p class="dv-note" data-rs-applied>${Object.entries(chk2.applied).map(([key, v]) => `${esc(key)}: ${esc(String(v[0]))} to ${esc(String(v[1]))}`).join(" · ")}</p>` : ""),
+        "Every key is read on scratch games (the sandbox is not touched): buying its node(s) must change what the park's own rule reads, and a game with nothing bought must read the plain number.",
+      ) +
+      sec(
+        "Research lab: the pace of research",
+        row(num("rsHours", 60, 1, 200), `Trips an hour ${num("rsTrips", 2, 1, 6)}`, `Price x ${num("rsMul", 1, 1, 20)}`, btn("rsSim", "Simulate the research a normal player earns", "", "gold")) + pace,
+        "A seeded model of play made of the game's own trails, catch pay, Pokédex steps, request table and release table (Wild.forDeparture, DexConfig, RequestsConfig, Economy.RELEASE). It only reports: no source is changed and the sandbox is not touched. Research spent on other sinks is not subtracted.",
+      )
     );
   }
 
@@ -2032,6 +2097,21 @@
       const max = Math.max(...worst.map((w) => w.max));
       ui.shCheck = { ok: max <= P.ShinyConfig.PITY.hard, text: `Longest wait over 5 x 20,000 trips at the flat rate: ${max} (bound ${P.ShinyConfig.PITY.hard}).` };
       say(ui.shCheck.ok, ui.shCheck.text);
+    },
+    // research lab
+    rsLab: () => say(D.research.lab(field("rsPark") || undefined, +field("rsLevel")), "Research Lab set"),
+    rsGive: () => say(D.research.give(val("rsRp", 0)), "Research changed"),
+    rsBuy: (arg) => say(D.research.buy(arg), "Researched"),
+    rsOff: (arg) => say(D.research.remove(arg), "Taken away"),
+    rsAll: () => say(D.research.buyAll(), "The whole tree is researched"),
+    rsReset: (arg) => say(D.research.reset(arg === "1"), "The tree is reset"),
+    rsSim() {
+      ui.rsSim = D.research.simulate({ hours: +val("rsHours", 60), trips: +val("rsTrips", 2), priceMul: +val("rsMul", 1) });
+      say(true, `Simulated ${ui.rsSim.hours} hours`);
+    },
+    rsCheck() {
+      ui.rsCheck = D.research.selfCheck();
+      say(ui.rsCheck.ok, ui.rsCheck.ok ? `Self-check: ${ui.rsCheck.checked} nodes, ${ui.rsCheck.keys} keys applied` : `${ui.rsCheck.failures.length} problems`);
     },
     // visitor requests lab
     rqComplete: (arg) => say(D.requests.complete(+arg, field("rqPark") || undefined), "Request met: it waits to be claimed"),

@@ -44,20 +44,20 @@ function fingerprint(s) {
   const props = s.props.map(o => [o.id, o.type, o.tx, o.ty, o.solid].join(':')).join(',');
   return [fnv(t), fnv(props), s.props.length, fnv(JSON.stringify(s.sites)), fnv(JSON.stringify(s.plots)), fnv([...s.reach].sort().join(';')), fnv(JSON.stringify(s.water))];
 }
-// (the terrain / reserved fingerprint [0] and the plots [4] include the Nursery's plot, the fourth anchor; props, sites, reach and water are exactly as before)
+// (the terrain / reserved fingerprint [0] and the plots [4] include the Nursery's plot (the fourth anchor) and the Research Lab's (the fifth, version 16); the first four plots, props, sites, reach and water are exactly as before: tests/park-research.test.cjs compares them with the earlier generator)
 const GOLDEN = {
-  'meadow:7': ['c4199b2f', '66c8235b', 19, 'd9511175', '6328f0f2', '59d226f6', 'bdaf0942'],
-  'meadow:12345': ['e182f579', '9ee0c307', 19, '1362d220', '4cedb1ef', '98bf64cf', 'af7efd9c'],
-  'meadow:31337': ['2efa06a7', 'ecdac1fa', 21, '5b60d567', '3f0f0613', '9fc4f395', 'ec88bd35'],
-  'forest:7': ['b4d77859', '2e5431f0', 38, '0bf45111', 'a4f03b94', '8caa32cd', '85ae69be'],
-  'forest:12345': ['114acd09', '69bd5b8c', 37, '2c3094b4', '6ea89d92', 'ceb57727', '47fea1c1'],
-  'forest:31337': ['73df9991', 'a2dbf970', 35, 'de73e07a', '29ca8980', 'd6e9d423', '97c55a6f'],
-  'lake:7': ['5be524eb', '8d9d8e11', 14, '638d3cf6', '6e100d89', 'c12be4ea', '7dce72e1'],
-  'lake:12345': ['585abcbb', 'c055113a', 13, '3e801d24', '68c19bf8', '1d9e5513', '44b28fa4'],
-  'lake:31337': ['e396cc39', '8d183408', 14, 'ebadb677', '7dd2459a', 'da0a7e10', '39c29501'],
-  'cave:7': ['c67c9a2f', '1955e56b', 18, '402f1506', 'df901722', '85575ada', '9943647f'],
-  'cave:12345': ['db47a083', '4ed84a66', 18, 'c6e60f97', '932c34b1', '067da646', '7e9bfdc8'],
-  'cave:31337': ['27758e0b', '9ffa4c73', 18, 'ecfe3aa9', 'c718a9ba', 'b0675391', '6d0cbf23'],
+  'meadow:7': ['2d1927f3', '66c8235b', 19, 'd9511175', 'a5eca9ca', '59d226f6', 'bdaf0942'],
+  'meadow:12345': ['93ad16fd', '9ee0c307', 19, '1362d220', 'e57b870e', '98bf64cf', 'af7efd9c'],
+  'meadow:31337': ['efc008ab', 'ecdac1fa', 21, '5b60d567', '6f8df793', '9fc4f395', 'ec88bd35'],
+  'forest:7': ['a8f56d2d', '2e5431f0', 38, '0bf45111', '8187f5be', '8caa32cd', '85ae69be'],
+  'forest:12345': ['17e0ce5d', '69bd5b8c', 37, '2c3094b4', '7f54d484', 'ceb57727', '47fea1c1'],
+  'forest:31337': ['73df9991', 'a2dbf970', 35, 'de73e07a', '39d5df51', 'd6e9d423', '97c55a6f'],
+  'lake:7': ['f4a0504f', '8d9d8e11', 14, '638d3cf6', '3b02e90a', 'c12be4ea', '7dce72e1'],
+  'lake:12345': ['5412903f', 'c055113a', 13, '3e801d24', '3f1fc550', '1d9e5513', '44b28fa4'],
+  'lake:31337': ['e7db28cd', '8d183408', 14, 'ebadb677', '107a16e2', 'da0a7e10', '39c29501'],
+  'cave:7': ['20ac62d3', '1955e56b', 18, '402f1506', '12ffabff', '85575ada', '9943647f'],
+  'cave:12345': ['cfc09077', '4ed84a66', 18, 'c6e60f97', 'a1e294ac', '067da646', '7e9bfdc8'],
+  'cave:31337': ['72016dbf', '9ffa4c73', 18, 'ecfe3aa9', 'a01a2292', 'b0675391', '6d0cbf23'],
 };
 
 /** A game with rich balances (rank 5) whose first park is `biome`. */
@@ -195,8 +195,10 @@ test('step n contains step n-1 as it was: the old floor, every prop and its id, 
         for (const o of cur.props) if (!oldIds.has(o.id)) assert.equal(o.step, s, `${msg}: a prop that is not from before comes from this step`);
         assert.equal(new Set(cur.props.map(o => o.id)).size, cur.props.length, `${msg}: ids are unique`);
         // the plots, the garden, the apron
-        eq(cur.plots, prev.plots, `${msg}: building plots do not move`);
-        for (let y = -3; y < 17; y++) for (let x = 0; x < 25; x++) assert.equal(cur.reserved(x, y), prev.reserved(x, y), `${msg}: reserved ${x},${y}`);
+        // a plot that was found stays exactly where it was; a plot the original park had no room for may appear in a strip (map.js), never move after that
+        eq(cur.plots.map((pl, i) => (prev.plots[i] ? pl : null)), prev.plots, `${msg}: building plots do not move`);
+        const appeared = new Set(cur.plots.flatMap((pl, i) => (pl && !prev.plots[i] ? pl.tiles.map(([x, y]) => x + ',' + y) : [])));
+        for (let y = -3; y < 17; y++) for (let x = 0; x < 25; x++) if (!appeared.has(x + ',' + y)) assert.equal(cur.reserved(x, y), prev.reserved(x, y), `${msg}: reserved ${x},${y}`);
         assert.equal(cur.terrain(11, 15), 'floor', 'the gate stays open');
         assert.equal(cur.terrain(10, 15), 'floor');
         assert.equal(cur.terrain(14, 15), 'wall');

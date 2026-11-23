@@ -171,6 +171,9 @@
 <!-- park size: the expansion steps of every biome, in tables (read by the map, the habitats and the rules) -->
 <script defer src="js/park/size-config.js"></script>
 <script defer src="js/park/economy.js"></script>
+<!-- the Research Lab and the research tree: the numbers and the table of nodes, then the rules (read by the habitats, the park, the walk host and the screens) -->
+<script defer src="js/park/research-config.js"></script>
+<script defer src="js/park/research.js"></script>
 <script defer src="js/park/balls.js"></script>
 <!-- the Bag: its tables and rules (supplies and materials stock, medicine, conversion), read by park.js and expedition.js -->
 <script defer src="js/park/bag-config.js"></script>
@@ -228,6 +231,8 @@
 <script defer src="js/ui/park-shiny-ui.js"></script>
 <!-- the visitor board: its rules are js/park/requests.js, its numbers js/park/requests-config.js -->
 <script defer src="js/ui/park-requests-ui.js"></script>
+<!-- the research tree popup (its rules are js/park/research.js, its numbers js/park/research-config.js) -->
+<script defer src="js/ui/park-research-ui.js"></script>
 <!-- dev:begin -->
 <!-- DEV MODE: active only when this page is opened with ?dev in its address (each script does nothing without it).
      A SANDBOX save of its own, a DEV popup and a side drawer to test everything quickly. Development page only:
@@ -239,6 +244,7 @@
 <script defer src="js/park/dev-link.js"></script>
 <script defer src="js/park/dev-shiny.js"></script>
 <script defer src="js/park/dev-requests.js"></script>
+<script defer src="js/park/dev-research.js"></script>
 <script defer src="js/park/dev-audio.js"></script>
 <script defer src="js/ui/park-dev-ui.js"></script>
 <!-- dev:end -->

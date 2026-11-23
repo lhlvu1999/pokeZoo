@@ -1,7 +1,7 @@
 /* ============ park.js — Pokemon Park: parks, residents, tick, save ============
  * The park game lives in ONE namespaced section of the PokéSurvivor save: G.DB.save.park.
  * It is plain JSON, so the existing local/cloud save layer carries it unchanged
- * (G.DB.commit(), merge across devices, sanitize on load). Shape (version 15):
+ * (G.DB.commit(), merge across devices, sanitize on load). Shape (version 16):
  *
  *   { v, rev, started, tickAt, coins, rp, rep, berries, balls, nextId, nextParkId, sel,
  *     balls: { poke, great, ultra, master },   // Poké Ball tiers (balls.js); before version 5 it was one number
@@ -14,6 +14,7 @@
  *                decor: [ { id, kind, x, y, rot, variant, placedAt } ],  // objects placed in the edit mode (decor.js)
  *                removedBase: [ 'b<hash>' ], dseq,        // seeded props taken away (stable ids), next object id
  *                nursery: 0..3,           // the Nursery's level (0 = none built): its eggs are in `eggs` (nursery.js)
+ *                lab: 0..3,               // the Research Lab's level (0 = none built): the tree it opens is `research` below (research.js)
  *                board: { day, gen, slots: [ { tpl, seed, params, base, rk, done? } ], rerolls: { day, n }, done, cnt, last } } ],   // the visitor board (requests.js): only once the Welcome Center stands
  *     residents: [ { id, park, dex, nick, lvl, xp, friend, stamina, happy, pers, role, skill, job, from, at,
  *                    gender, fate,          // 'male'|'female' and 'a'|'b': decided once from the seed, never change
@@ -31,6 +32,7 @@
  *     seen: { dex: 1 }, caught: { dex: 1 }, clues: { dex: n }, flags, stats: { ... },
  *     released: [ { dex, name, at, parkId } ],   // the farewell log of conservation releases (newest last, at most 50)
  *     conserve: { day, rp, species: { dex: n } }, // release research paid today (local date) and releases per species
+ *     research: { bought: { nodeId: parkDay }, spent },   // the research tree, shared by every park (research.js): permanent small bonuses
  *     reqs: { day, rep },           // the reputation the visitor requests paid on a local day (their daily cap, requests-config.js)
  *     shiny: { v, meter, since, found, day: { d, pts }, last },   // the Shiny Sign (shiny.js): earned progress that raises the shiny rate
  *     dex: { dex: { seen, own, where, caught, evolved, hatched, bond, ms, shiny, shinyAt, shinySrc } } }  // the Pokédex records of every seen species (dex.js)
@@ -43,7 +45,7 @@
  * old one in progress into a safe return); version 4 -> 5 turns the single `balls` number into the per-tier
  * inventory (the old count becomes Poké Balls) and adds the knock out counters; version 5 -> 6 adds the released log, the
  * conservation counters and stats.released (releasing a resident, section 4.3); version 6 -> 7 adds the Pokédex records `dex`
- * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was); version 12 -> 13 adds the eggs: `eggs: []`, `day`, each park's `nursery` level, each resident's `trait` / `parent`, the hatched counters (stats.hatched, dex.hatched) and the newborn's `from: 'hatched'` (an older save has no eggs and no trait: nothing changes for it). version 14 -> 15 adds the visitor requests: each park's `board` (made on the next look once its Welcome Center stands; an older park has none), `reqs` and `stats.requests`. version 13 -> 14 adds the shiny encounters: the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny` flag and the expedition trail's version 3 (an older save has none: nothing changes for it). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
+ * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was); version 12 -> 13 adds the eggs: `eggs: []`, `day`, each park's `nursery` level, each resident's `trait` / `parent`, the hatched counters (stats.hatched, dex.hatched) and the newborn's `from: 'hatched'` (an older save has no eggs and no trait: nothing changes for it). version 14 -> 15 adds the visitor requests: each park's `board` (made on the next look once its Welcome Center stands; an older park has none), `reqs` and `stats.requests`. version 13 -> 14 adds the shiny encounters: the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny` flag and the expedition trail's version 3 (an older save has none: nothing changes for it). version 15 -> 16 adds the research tree: `research` and each park's `lab` level (an older save has none: nothing changes for it, and its revision goes up once). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
  *
  * Rules are pure functions of this object. Randomness is seeded (rand below) and the
  * seed is stored with whatever it decides, so reloading the page can never re-roll an outcome.
@@ -58,9 +60,10 @@ Object.assign(
     const E = () => G.Park.Economy;
     const H = () => G.Park.Habitats;
     const Bi = () => G.Park.Biomes;
+    const Rs_ = () => G.Park.Research;
     const SZ = () => G.Park.SizeConfig;
     const D = () => G.Park.Dex;
-    const VERSION = 15; // 15: visitor requests (each park's `board`, p.reqs, stats.requests: requests.js);  14: shiny encounters (the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny`, the expedition trail's version 3); 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
+    const VERSION = 16; // 16: the Research Lab and the research tree (p.research, each park's `lab`: research.js);  15: visitor requests (each park's `board`, p.reqs, stats.requests: requests.js);  14: shiny encounters (the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny`, the expedition trail's version 3); 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
     const EC = () => G.Park.EvoConfig;
     const MAX_STAMINA = 10,
       MAX_RESIDENTS = 60,
@@ -177,6 +180,7 @@ Object.assign(
         seed: o.seed || newSeed(),
         size: 0, // expansion steps bought (size-config.js)
         nursery: 0, // the Nursery's level once built (nursery.js)
+        lab: 0, // the Research Lab's level once built (research.js)
         habitats: { [biomeId]: H().initState() },
         buildings: [],
         upkeep: { short: 0 },
@@ -279,6 +283,7 @@ Object.assign(
             requests: 0,
           },
           reqs: { day: 0, rep: 0 },
+          research: G.Park.Research.blank(),
         },
         E().START,
       );
@@ -514,6 +519,7 @@ Object.assign(
         },
         buildings: [],
         nursery: 0,
+        lab: 0,
         upkeep: {
           short: Math.floor(num(raw.upkeep && raw.upkeep.short, 0, 10)),
         },
@@ -539,6 +545,9 @@ Object.assign(
       // The Nursery's level (1..3) exists only while the building does (a missing one is level 1).
       if (pk.buildings.includes("nursery"))
         pk.nursery = Math.floor(clamp(num(raw.nursery, 1), 1, G.Park.BreedingConfig.NURSERY.MAX_LEVEL)) || 1;
+      // The Research Lab's level (1..3) exists only while the building does (a missing one is level 1).
+      if (pk.buildings.includes("research_lab"))
+        pk.lab = Math.floor(clamp(num(raw.lab, 1), 1, G.Park.ResearchConfig.LAB.MAX_LEVEL)) || 1;
       return pk;
     }
 
@@ -611,6 +620,7 @@ Object.assign(
       p.supplies = G.Park.Bag.cleanSupplies(p.supplies);
       p.mats = G.Park.Bag.cleanMats(p.mats);
       p.ach = cleanAch(p.ach);
+      G.Park.Research.clean(p); // the research tree (version 16; an older save has none: nothing is bought; a node with a missing prerequisite is dropped and its research given back once)
       cleanParks(p);
       p.residents = (Array.isArray(p.residents) ? p.residents : [])
         .filter((r) => r && S().has(+r.dex))
@@ -785,7 +795,10 @@ Object.assign(
         G.Park.Expedition ? G.Park.Expedition.awayIds(p) : [],
       );
       const Tr = G.Park.Traits;
+      const Rs = G.Park.Research; // small permanent bonuses (research.js): 0 when nothing is bought, so the plain numbers stay exactly as they were
       for (let i = 0; i < n; i++) {
+        const rStam = Rs.effect(p, "stamina"),
+          rHappy = Rs.effect(p, "happy");
         p.day = Math.min(1e9, num(p.day) + 1); // the park-day counter: the parents' cooldown is measured in it
         for (const pk of p.parks) {
           const h = H().health(p, pk);
@@ -799,12 +812,12 @@ Object.assign(
           for (const res of residentsIn(p, pk.id)) {
             // Residents on duty rest at half speed (overwork slows recovery, it never hurts).
             const regen =
-              (res.job ? 0.5 : 1) + h.fx.rest + (h.overall >= 75 ? 0.5 : 0) + Tr.homeRegen(res);
+              (res.job ? 0.5 : 1) + h.fx.rest + (h.overall >= 75 ? 0.5 : 0) + Tr.homeRegen(res) + rStam;
             // A team on the trail does not rest at home: its stamina is whatever the walk leaves it with.
             if (!away.has(res.id))
               res.stamina = Math.min(MAX_STAMINA, res.stamina + regen);
             res.happy = Math.round(
-              res.happy + clamp(Math.min(100, h.overall + Tr.happyAdd(res)) - res.happy, -6, 6),
+              res.happy + clamp(Math.min(100, h.overall + Tr.happyAdd(res) + rHappy) - res.happy, -6, 6),
             );
             if (h.overall >= 55) res.friend = Math.min(100, res.friend + 0.1 * Tr.friendMul(res));
             if (res.job) gainXp(res, EC().XP.duty); // park work is slow, steady training
@@ -1145,7 +1158,7 @@ Object.assign(
           duty: row.duty,
           guests: row.guests,
           decor: row.decor,
-          price: row.price,
+          price: Rs_().scale(p, "build", row.price), // research "construction crew": x0.9 (the plain price without it)
           rank: row.rank,
           rankName: E().rankName(row.rank),
           upkeep: { coins: row.coins, berries: row.berries },

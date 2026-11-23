@@ -492,7 +492,7 @@ Why prepared files: the page must work when it is opened by double-click (`file:
 | `icons/` Bag and Storage (`bag`, `storage`)                                                                                                                            | 2                                                                         | the Bag launcher of the bar and the Bag popup header, the Storage button of Residents and the Storage popup header, "Send to storage" (profile, Waiting for a home), "Open Storage…", "Open in Storage" (Pokédex, Evolve), the "In Storage" chips, the "Bag…" links (Expedition pack, Evolve, Workshop). The 12 x 12 code-drawn satchel and crate stay as the fallback |
 | `icons/` expedition markers (`mark-leader`, `mark-injured`, `mark-rescued`, `mark-sighting`, `mark-objective`, `mark-gate`, `mark-landmark`)                            | 7 (single images)                                                         | the walk (`js/explore/markers.js`, through the optional art hook, group `icons`); animated in code, see "Expedition markers" below. Each keeps a code-drawn shape as its fallback |
 
-**Delivered but not used yet:** the `workshop`, `research-lab`, `nursery`, `training-yard`, `conservation-office` and `trade-station` buildings and their `-construction` art (12 files: the park only has three buildings, and the Workshop is a popup, not a plot); the icons listed above as "not shown anywhere yet"; `fence-corner` and the turned fences (only the straight rail, the gate and the post use the art); the `path-*` tiles have a transparent margin, so a run of them shows the ground between the tiles.
+**Delivered but not used yet:** the `workshop`, `training-yard`, `conservation-office` and `trade-station` buildings and their `-construction` art (8 files: the Nursery and the Research Lab are plots now, and the Workshop is a popup, not a plot); the icons listed above as "not shown anywhere yet"; `fence-corner` and the turned fences (only the straight rail, the gate and the post use the art); the `path-*` tiles have a transparent margin, so a run of them shows the ground between the tiles.
 
 **Missing (not delivered):**
 
@@ -968,3 +968,28 @@ The icon is shown at 12 to 18 pixels beside a name (it must read at 12); the bad
 `node tools/park_art_coverage.js` prints "step 4 art (shiny encounters) not delivered yet: 4 of 4 ids". Shipping with none, some or all of them is safe: nothing waits for these files. A delivered `icon-shiny` also replaces the star of the Survivor link (the Pokédex star of a species owned shiny in PokéSurvivor), which uses the same icon name.
 
 **Sound is not art:** the shiny chime, jingles and cry shimmer are synthesized in `js/park/sfx.js` and `js/park/cries.js` (events `walk.shiny`, `walk.shinyGone`, `catch.shiny`, `shiny.join`); the owner's own recordings of the species cries (`assets/park/cries/`) stay possible and are not shiny-specific.
+
+## 16. The research tree (step 5: the Research Lab and its four branches)
+
+The Research Lab and the research tree (design doc 3.3 and 8.4) ship complete with **one piece of optional art**: four 16 x 16 icons, one per branch of the tree. The Lab's own building art is **already in the pack and delivered** (section 7: `buildings/research-lab.png` and `buildings/research-lab-construction.png`, the plot of the map and the Land card use it), and `icons/res-research` (the book) is the research currency icon everywhere. Every icon below has a 12 x 12 code-drawn glyph in `js/park/art-ui.js` that is used until a file is delivered (`G.Icons.UI['research-habitat']`...), so a missing file is a to-do, never a gap. The nodes themselves have no art of their own: a node shows its branch's icon and text. Same master style block (section 2) and technical specs (section 3). Run `node tools/prepare_park_art.js` and `node tools/make_park_manifest.js` after adding files.
+
+### 16.1 Icons (16 x 16, 4 assets, `icons/`)
+
+Template of 6.1 ("A tiny 16x16 pixel icon of {SUBJECT}, bright fill on a transparent background, readable on a dark blue interface, bold simple shapes.").
+
+| id                 | Size    | Subject                                                                                                  |
+| ------------------ | ------- | -------------------------------------------------------------------------------------------------------- |
+| `research-habitat` | 16 x 16 | a small green tree on a brown trunk with a white highlight (habitat science: space, comfort, climate)     |
+| `research-field`   | 16 x 16 | a round blue magnifying glass with a white lens and a short handle (field research: routes, clues, tracking) |
+| `research-care`    | 16 x 16 | a red heart with a white plus sign in the middle (care and medicine: recovery, treatment, happiness)       |
+| `research-ops`     | 16 x 16 | a gold and silver gear with a round hole (park operations: flow, construction, storage, energy)           |
+
+The icon is shown at 14 to 18 pixels beside the name of a branch (it must read at 14).
+
+### 16.2 Integration status (what is delivered and what is missing)
+
+| Group                  | Asked | Delivered | Missing                                                              |
+| ---------------------- | ----- | --------- | -------------------------------------------------------------------- |
+| `icons/` `research-*`  | 4     | 0         | all four (the 12 x 12 code-drawn glyphs of `js/park/art-ui.js` meanwhile) |
+
+`node tools/park_art_coverage.js` prints "step 5 art (research tree) not delivered yet: 4 of 4 ids". Shipping with none, some or all of them is safe: nothing waits for these files. (The Lab's picture is `buildings/research-lab`, not a `props/` file: there is nothing to add for the building.)

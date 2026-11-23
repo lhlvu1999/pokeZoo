@@ -168,6 +168,13 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/park/requests-config.js', 'js/park/requests.js'],
     ['js/park/requests.js', 'js/ui/park-requests-ui.js'],
     ['js/ui/park-requests-ui.js', 'js/ui/park-ui.js'],
+    // The research tree: its table, then its rules (read by the habitats, the park, the storage, the requests, the walk host and the screens), then its screen before the page.
+    ['js/park/research-config.js', 'js/park/research.js'],
+    ['js/park/economy.js', 'js/park/research.js'],
+    ['js/park/research.js', 'js/park/habitats.js'],
+    ['js/park/research.js', 'js/park/park.js'],
+    ['js/park/research.js', 'js/ui/park-research-ui.js'],
+    ['js/ui/park-research-ui.js', 'js/ui/park-ui.js'],
     ['js/link/link.js', 'js/ui/park-ui.js']
   ];
   const leaked = files.find(f => DEV_FILE.test(f));

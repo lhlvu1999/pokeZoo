@@ -350,14 +350,19 @@ test('park map: deterministic per biome and step, stable ids, the old land keeps
   // the fourth (the Nursery, the last anchor) in at least 85%
   for (const b of TEN) {
     let ok = 0,
-      fourth = 0;
+      fourth = 0,
+      fifth = 0;
     for (let seed = 1; seed <= 60; seed++) {
       const pl = M.build(b, seed * 7, 0).plots;
       if (pl.slice(0, 3).every(Boolean)) ok++;
-      if (pl.length === 4 && pl[3]) fourth++;
+      if (pl.length === 5 && pl[3]) fourth++;
+      if (pl.length === 5 && pl[4]) fifth++;
     }
     assert.ok(ok >= 57, `${b}: ${ok}/60 parks have their three plots`);
     assert.ok(fourth >= 51, `${b}: ${fourth}/60 parks have the Nursery's plot`);
+    // the fifth (the Research Lab) in at least half of the parks: the water biomes have little open ground at step 0 (Lake 43, Swamp 45, Coast 30 of 60);
+    // a park without its plot still has the building (it works, the Land card shows it) - it is only not drawn on the map
+    assert.ok(fifth >= 30, `${b}: ${fifth}/60 parks have the Research Lab's plot`);
   }
 });
 
@@ -444,7 +449,7 @@ test('wild pools: still valid for each biome, a trail is drawn for each at every
 // ---------------- saves ----------------
 
 test('saves: the new biome ids are accepted, unknown ones repaired, repeated ones too; an old save is unchanged and the revision rule holds', () => {
-  assert.equal(P.VERSION, 15, 'the biomes added no stored field of their own: the version moved for the eggs (step 3), the shiny encounters (14) and the visitor requests (15)');
+  assert.equal(P.VERSION, 16, 'the biomes added no stored field of their own: the version moved for the eggs (step 3), the shiny encounters (14), the visitor requests (15) and the research tree (16)');
   const p = P.create(7, 'Calm');
   p.rep = 999;
   p.coins = 1e6;

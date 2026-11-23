@@ -7,7 +7,7 @@
  *     region,               // park region id, echoed in the result (e.g. 'meadow_trail')
  *     team: [{ id, dex, role, level, friendship, stamina, types, name?, cdMul?, restMul? }],   // the three members (cdMul 0.5..1 and restMul 1..2: optional multipliers of the ability cooldowns and the camps' stamina)
  *     supplies: { berries, balls, medicine, bait, tools },                  // what the park packs
- *     rules: { size?, weather?, wildPool?, rarePool?, wildSpread?, objectives? },                   // all optional
+ *     rules: { size?, weather?, wildPool?, rarePool?, wildSpread?, objectives?, field? },                   // all optional (field: see below)
  *     onEncounter(e) {},    // e = { wildId, dex, name, temperament, rare, ambushed, approachOptions, position, modifiers, shiny? }
  *     onFinish(result) {}   // called exactly once, see below
  *   });
@@ -18,6 +18,9 @@
  *                                    // caught = { dex, lvl, method:'peaceful'|'battle' }; a scene that knocked a shiny out adds knocked: true
  *   A rules.wildPool entry flagged `shiny: true` is ONE extra wild Pokémon (plain data; config.js SHINY: more skittish, seen from farther,
  *   it slips away a while after it was first seen). The module draws it with the shiny sheets; it knows nothing else about shinies.
+ *   rules.field = { reveal?, spot?, ambush? }: three small optional bonuses the host may pass (the park's research: Research.effect). With none, nothing
+ *   changes. reveal (0..0.25) is the share of the map that starts on the minimap, round the start; spot (0..2) tiles more to the Scout's Spot;
+ *   ambush (0..2) energy less lost to an ambush. It lives in the serialised rules, so a run resumed later keeps the bonuses it began with.
  *   session.retreat();               // recall the team at once ('retreated')
  *   const data = session.serialize();            // plain JSON; map is re-generated from the seed
  *
@@ -215,6 +218,16 @@ G.Explore.Session = (() => {
       });
       this.trail = [{ x: this.members[0].x, y: this.members[0].y }];
       this.revealAll();
+      const startShare = this.field("reveal", 0.25);
+      if (startShare > 0) {
+        // the start of the minimap: the disc round the gate grows until `startShare` of the map's area is newly on it (a disc cut by the
+        // map's edge, or one that overlaps what the team already sees, is simply a little wider)
+        const area = this.map.w * this.map.h,
+          count = () => this.seen.reduce((t, v) => t + v, 0),
+          target = count() + Math.round(startShare * area);
+        for (let r = this.vision() + 0.5; r < Math.max(this.map.w, this.map.h) && count() < target; r += 0.5)
+          this.revealArea(this.members[0].x, this.members[0].y, r);
+      }
       this.say(
         `${this.map.name} expedition begins. ${C.WEATHER[wid].name}.`,
         "info",
@@ -388,6 +401,12 @@ G.Explore.Session = (() => {
         v += C.VISION.scout;
       return v;
     }
+    /** One of the host's optional field bonuses (rules.field), a number in [0, max]; 0 when the host gave none. */
+    field(key, max) {
+      const f = this.rules && this.rules.field;
+      const v = f && typeof f === "object" ? +f[key] : 0;
+      return Number.isFinite(v) ? Math.max(0, Math.min(max, v)) : 0;
+    }
     /** Marks the tiles within r tiles of a world point as seen. */
     revealArea(x, y, r) {
       const mp = this.map,
@@ -432,7 +451,8 @@ G.Explore.Session = (() => {
       this.stats.encounters++;
       if (ambushed) {
         this.stats.ambushes++;
-        this.spend(S.ambush);
+        const hit = Math.max(0, S.ambush - this.field("ambush", 2)); // the host's "safer travel" (0 = the plain damage)
+        this.spend(hit);
         // The attacker's type decides the status (wild attacks are a status source, 5.6.7).
         const victim = E().Wild.nearest(this, w).m,
           wt = E().Wild.dexOf(w.dex).types;
@@ -441,14 +461,14 @@ G.Explore.Session = (() => {
           C.AMBUSH_STATUS.default;
         const hurt = E().Status.give(victim, st);
         this.say(
-          `${E().Wild.nameOf(w)} ambushes the team! -${S.ambush} energy${hurt ? `, ${this.nameOf(victim)} is ${C.STATUS[st].name.toLowerCase()}` : ""}.`,
+          `${E().Wild.nameOf(w)} ambushes the team! -${hit} energy${hurt ? `, ${this.nameOf(victim)} is ${C.STATUS[st].name.toLowerCase()}` : ""}.`,
           "bad",
         );
         this.fx({
           t: "text",
           x: this.leader().x,
           y: this.leader().y - 50,
-          text: `-${S.ambush}`,
+          text: `-${hit}`,
           color: "#ff6b5e",
         });
       }

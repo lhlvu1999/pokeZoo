@@ -94,10 +94,11 @@ G.Explore.Abilities = (() => {
       energy = def.energy;
     switch (def.id) {
       case "spot": {
-        const ws = wildNear(sess, m.x, m.y, def.r * pw);
+        const more = sess.field("spot", 2); // the host's extra range for Spot, in tiles (0 = the plain range)
+        const ws = wildNear(sess, m.x, m.y, def.r * pw + more);
         for (const w of ws) w.rev = sess.t + def.reveal;
         const n = revealItems(sess, def.item * pw);
-        sess.revealArea(m.x, m.y, def.r * 0.75);
+        sess.revealArea(m.x, m.y, (def.r + more) * 0.75);
         sess.fx({
           t: "ring",
           x: m.x,

@@ -289,6 +289,17 @@
         spec: { fresh: true, rank: 3, custom: "requestLab", res: { coins: 1500, berries: 40 }, parks: [{ biome: "meadow", size: 3, fence: true }, { biome: "forest", size: 1 }] },
       },
       {
+        id: "research-lab",
+        name: "Research lab",
+        text: "Rank 4, a Meadow park of size 6 with a level 2 Research Lab and a Welcome Center, three tier 1 nodes researched, 3000 research and 3000 coins (enough for the whole tree and both Lab upgrades).",
+        spec: {
+          fresh: true,
+          rank: 4,
+          res: { coins: 3000, berries: 200, rp: 3000 },
+          custom: "researchLab",
+        },
+      },
+      {
         id: "tampered",
         name: "Tampered save",
         text: "Deliberately broken values (negative coins, unknown species, a park of an unknown biome, size 99, duplicate ids...). Loading it shows what sanitize repaired.",

@@ -64,6 +64,7 @@ G.Park.Map = (() => {
     [9, 2],
     [14, 2],
     [19, 2], // the Nursery (the fourth building of habitats.js BUILDINGS): the first three never move, plots are found in order
+    [18, 9], // the Research Lab (the fifth): lower right, so the first four plots never move
   ];
 
   /** G.Tiles palette index of a biome's `tiles` setting: a number, 'park:<id>' (a park-only palette) or the name of a rift arena. */
@@ -570,6 +571,32 @@ G.Park.Map = (() => {
           }
       if (found) found.tiles.forEach(([x, y]) => plotTaken.add(key(x, y)));
       plots.push(found);
+    }
+    // A plot the original park had no room for (a lake or a swamp leaves little open ground) is looked for in the strips the park has
+    // grown by, strip 1 first and, inside a strip, ring by ring round its anchor: the first fit wins, and a plot found stays where it is
+    // while the park keeps growing (the strips and what stands in them never change). At step 0 nothing is added.
+    for (let i = 0; i < plots.length; i++) {
+      if (plots[i]) continue;
+      const [ax, ay] = PLOT_ANCHORS[i];
+      for (let n = 1; n <= step && !plots[i]; n++) {
+        const g = geoAt(n),
+          fresh = isNewAt(n),
+          open = wildAt(n);
+        const free = (tx, ty) => fresh(tx, ty) && open(tx, ty) && terrain(tx, ty) === "floor" && !solid.has(key(tx, ty)) && !plotTaken.has(key(tx, ty)) && reach.has(key(tx, ty));
+        const far = Math.max(g.w, g.north + H);
+        for (let r = 0; r < far && !plots[i]; r++)
+          for (let dy = -r; dy <= r && !plots[i]; dy++)
+            for (let dx = -r; dx <= r && !plots[i]; dx++) {
+              if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+              const tx = ax + dx,
+                ty = ay + dy;
+              const tiles = [[tx, ty], [tx + 1, ty], [tx, ty + 1], [tx + 1, ty + 1], [tx, ty + 2], [tx + 1, ty + 2]];
+              if (tiles.every(([x, y]) => free(x, y))) {
+                plots[i] = { tx, ty, w: 2, h: 2, tiles };
+                tiles.forEach(([x, y]) => plotTaken.add(key(x, y)));
+              }
+            }
+      }
     }
 
     /** Tiles the edit mode keeps clear: the gate apron, the berry garden and the building plots (and their doors). */

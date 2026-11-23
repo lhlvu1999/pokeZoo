@@ -29,6 +29,8 @@ const FILES = [
   'js/park/biomes.js',
   'js/park/size-config.js',
   'js/park/economy.js',
+  'js/park/research-config.js',
+  'js/park/research.js',
   'js/park/balls.js',
   'js/park/bag-config.js',
   'js/park/bag.js',
@@ -65,7 +67,7 @@ const FILES = [
 ];
 
 /** The dev-mode scripts (js/park/dev*.js): loaded only by boot({ dev: true }), with `?dev` in the address. */
-const DEV_FILES = ['js/park/dev-data.js', 'js/park/dev.js', 'js/park/dev-lab.js', 'js/park/dev-nursery.js', 'js/park/dev-link.js', 'js/park/dev-shiny.js', 'js/park/dev-requests.js'];
+const DEV_FILES = ['js/park/dev-data.js', 'js/park/dev.js', 'js/park/dev-lab.js', 'js/park/dev-nursery.js', 'js/park/dev-link.js', 'js/park/dev-shiny.js', 'js/park/dev-requests.js', 'js/park/dev-research.js'];
 
 /**
  * Loads everything in a fresh context and returns its G. `o.dev` also loads the dev scripts with `?dev` (or `o.search`) in the

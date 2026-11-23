@@ -471,7 +471,7 @@ G.Park.Requests = (() => {
       },
       text(c, req) {
         const a = req.params;
-        if (a.kind === "building") return { title: `Build a ${H().BUILDINGS[a.bid].name} in ${c.pk.name}`, detail: `${H().BUILDINGS[a.bid].text} It takes a free land slot and ${H().BUILDINGS[a.bid].cost} coins.` };
+        if (a.kind === "building") return { title: `Build a ${H().BUILDINGS[a.bid].name} in ${c.pk.name}`, detail: `${H().BUILDINGS[a.bid].text} It takes a free land slot and ${H().buildCost(c.p, a.bid)} coins.` };
         if (a.kind === "expand") return { title: `Expand ${c.pk.name} one step`, detail: "More land, space and room for decoration. The price and the rank needed are in Land and buildings." };
         return { title: `Place ${a.n} decoration objects in ${c.pk.name}`, detail: "Use the Edit mode. Taking an object away again does not count." };
       },
@@ -716,7 +716,8 @@ G.Park.Requests = (() => {
     const left = Math.max(0, Math.round((C().REP_DAILY_CAP - repToday(p, now)) * 100) / 100);
     const rep = Math.min(repBase, left);
     const x = C().ITEMS[t];
-    const out = { tier: t, coins: R.coins[t][rk - 1], rp: R.rp[t][rk - 1], rep, repBase, repCut: rep < repBase, berries: 0, item: "", itemName: "" };
+    const out = { tier: t, coins: P().Research ? P().Research.scale(p, "reward", R.coins[t][rk - 1]) : R.coins[t][rk - 1], // research: staff efficiency (x1.1 coins; the plain number without it)
+       rp: R.rp[t][rk - 1], rep, repBase, repCut: rep < repBase, berries: 0, item: "", itemName: "" };
     if (x && rk >= x.minRank) {
       out.berries = x.berries;
       if (x.item && P().rand(req.seed, 990, 0) < x.item) {

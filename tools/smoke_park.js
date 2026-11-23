@@ -56,6 +56,12 @@
  * popup (Back, outside click, reduced motion), a nickname typed with the real keyboard (Enter saves, a refusal says why, Esc leaves the field, the
  * roster and the title use it) and the Pokédex entry that still says the species. SMOKE_SHOTS gets the screenshots.
  *   SMOKE_REQUESTS=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-requests node tools/smoke_park.js   (and 390x844; and =file for both)
+ * SMOKE_RESEARCH=http (or =file) runs the RESEARCH LAB and RESEARCH TREE steps (design doc 3.3 and 8.4; dev-park.html?dev): the Park popup's Research Lab
+ * card (how to build it), the Lab built from Land and buildings with a real click (the game's rule: 240 coins), the Research popup stacked on it (four
+ * branches, 19 nodes, locked / available with the reason), a node bought with real clicks through the confirm step (the effect before and after, Cancel
+ * changes nothing, Confirm pays once), the effect in the park (Space one higher, the reason listed), the bar's "research available" alert (seven
+ * launchers still), the Lab upgrade that opens tier 2, the link from Evolve, 44 px buttons and no sideways scroll on a phone. SMOKE_SHOTS gets the screenshots.
+ *   SMOKE_RESEARCH=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-research node tools/smoke_park.js   (and 390x844; and =file for both)
  * SMOKE_AUDIO=http (or =file, the page opened by its file:// URL) runs the SOUND steps instead (design doc, section 19): no AudioContext before the
  * first gesture; after the first real click the context runs, the park's nodes are added and the theme plays; the park scene, mute button,
  * Account sliders (by keyboard) and Pokédex cries; the burst of effects and its voices; an expedition with its walk music, a catch scene, the
@@ -226,6 +232,9 @@ async function main() {
   const SHINY = process.env.SMOKE_SHINY || ""; // "file" or "http": the shiny encounters run (a forced shiny trip, the catch scene, the park, the Pokédex, a hatch)
   const LINK = process.env.SMOKE_LINK || ""; // "file" or "http": the Survivor link run (a Survivor run, then the park, then back) instead of the normal one
   const REQUESTS = process.env.SMOKE_REQUESTS || ""; // "file" or "http": the visitor requests and nicknames run (the board, a claim, a reroll, a nickname)
+  const RESEARCH = process.env.SMOKE_RESEARCH || ""; // "file" or "http": the Research Lab and research tree run (build the Lab, buy nodes with real clicks, see the effect)
+  if (RESEARCH && RESEARCH !== "file" && RESEARCH !== "http")
+    throw new Error('SMOKE_RESEARCH must be "file" or "http"');
   if (REQUESTS && REQUESTS !== "file" && REQUESTS !== "http")
     throw new Error('SMOKE_REQUESTS must be "file" or "http"');
   if (LINK && LINK !== "file" && LINK !== "http")
@@ -236,7 +245,7 @@ async function main() {
     throw new Error('SMOKE_NURSERY must be "file" or "http"');
   if (AUDIO && AUDIO !== "file" && AUDIO !== "http")
     throw new Error('SMOKE_AUDIO must be "file" or "http"');
-  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
+  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || RESEARCH === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
   if (PLOTS && PLOTS !== "file" && PLOTS !== "http")
     throw new Error('SMOKE_PLOTS must be "file" or "http"');
   const FILE_ROOT = require("url").pathToFileURL(ROOT).href + "/";
@@ -1509,13 +1518,13 @@ async function main() {
         ok =
           ok &&
           (await step(
-            `${lbl}: the four construction sites draw on the plots`,
+            `${lbl}: the five construction sites draw on the plots`,
             () => checkPlots(false, artless, tag("1-sites")),
           ));
         ok =
           ok &&
           (await step(
-            `${lbl}: the four buildings (the Nursery too), built through the game's rules, draw in the normal view`,
+            `${lbl}: the five buildings (the Nursery and the Research Lab too), built through the game's rules, draw in the normal view`,
             async () => {
               const built = await page.evaluate(() => {
                 const P = G.Park,
@@ -1523,7 +1532,7 @@ async function main() {
                   pk = P.currentPark(p);
                 p.coins = 9999;
                 p.rep = 100; // the Nursery asks for rank 2...
-                pk.size = 7; // ...and the Meadow has land for three buildings until it grows
+                pk.size = 7; // ...and the Meadow has land for three buildings until it grows (six slots in all hold the habitat and five buildings)
                 for (const id of Object.keys(P.Habitats.BUILDINGS)) {
                   const r = P.Habitats.build(p, pk, id);
                   if (!r.ok) throw new Error(id + ": " + r.why);
@@ -1531,7 +1540,7 @@ async function main() {
                 G.ParkUI.rescene && G.ParkUI.rescene();
                 return pk.buildings.length;
               });
-              if (built !== 4) throw new Error(built + " buildings built");
+              if (built !== 5) throw new Error(built + " buildings built");
               return checkPlots(true, artless, tag("2-built"));
             },
           ));
@@ -2911,8 +2920,239 @@ async function main() {
       return alive;
     };
 
+    // ---------------- RESEARCH run (SMOKE_RESEARCH=file|http): the Research Lab built through the game's rules, the tree, a node bought with real clicks ----------------
+    const researchRun = async () => {
+      const base = RESEARCH === "file" ? FILE_ROOT : server.url + "/";
+      const tag = (n) => `research-${RESEARCH}-${vw}x${vh}-${n}`;
+      const ev = (fn, ...a) => page.evaluate(fn, ...a);
+      const pshot = async (n) => (await sleep(420), shot(n)); // (a popup fades and rises for a moment)
+      const noOverflow = (what) =>
+        ev(() => {
+          const d = document.querySelector(".pk-pop:not(.under) .pk-dlg-body");
+          return d ? d.scrollWidth - d.clientWidth : 0;
+        }).then((over) => {
+          if (over > 1) throw new Error(what + " sticks out sideways by " + over + " px");
+        });
+      const spaceStat = () => ev(() => { const e = [...document.querySelectorAll(".pk-pop .pk-stat")].find((x) => /^Space/.test(x.textContent)); return e ? e.textContent.replace(/\s+/g, " ").trim() : ""; });
+      let alive = await step(
+        `open dev-park.html?dev over ${RESEARCH}://: the sandbox starts at once, the bar has seven launchers, no Lab yet`,
+        async () => {
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev && window.G.ParkDev.research, "the sandbox park and the research dev API");
+          await ev(() => {
+            G.ParkUI.closeAll();
+            const p = G.ParkUI.park;
+            // research for every step below, from the config (the prices are base x RP_MUL, so nothing here pins a number): the whole tree and both Lab upgrades
+            const RC = G.Park.ResearchConfig;
+            Object.assign(p, { rep: 30, coins: 2000, berries: 60, rp: RC.TOTAL.rp + RC.LAB.levels[2].up.rp + RC.LAB.levels[3].up.rp });
+            p.parks[0].size = 3; // the land for the Lab
+            G.ParkUI.render();
+          });
+          const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
+          if (n !== 7) throw new Error(n + " launchers");
+          if (await ev(() => G.Park.Research.bestLab(G.ParkUI.park).level)) throw new Error("a Lab stands already");
+          return "7 launchers, research for the whole tree, no Lab";
+        },
+      );
+      alive =
+        alive &&
+        (await step("the Park popup has a Research Lab card that says how to build it (real click)", async () => {
+          await realClick('#park-bar [data-arg="park"]');
+          await waitFor(() => !!document.querySelector('[data-lab-card]'), "the Research Lab card");
+          const t = await text("[data-lab-card]");
+          if (!/not built here/.test(t) || !/240 coins/.test(t) || !/rank 3/.test(t)) throw new Error("the card says: " + t);
+          await noOverflow("the Park popup");
+          await page.$eval("[data-lab-card]", (e) => e.scrollIntoView({ block: "center" })).catch(() => {});
+          await pshot(tag("1-lab-card-none"));
+          return t.slice(0, 110);
+        }));
+      alive =
+        alive &&
+        (await step("Land and buildings: a real click on 'Research Lab (240 coins)' builds it through the game's rule; the Lab card appears", async () => {
+          await realClick('[data-lab-card] [data-act="goto"][data-arg="land"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="land"] [data-act="build"][data-arg="research_lab"]'), "the Land popup");
+          const label = await text('[data-act="build"][data-arg="research_lab"]');
+          if (!/Research Lab \(240 coins\)/.test(label)) throw new Error("the button says: " + label);
+          const c0 = await ev(() => G.ParkUI.park.coins);
+          await realClick('[data-act="build"][data-arg="research_lab"]');
+          await waitFor(() => G.ParkUI.park.parks[0].buildings.includes("research_lab"), "the Lab to be built");
+          const st = await ev(() => ({ coins: G.ParkUI.park.coins, lab: G.ParkUI.park.parks[0].lab, plot: !!G.Park.Map.build(G.ParkUI.park.parks[0].biome, G.ParkUI.park.parks[0].seed, G.ParkUI.park.parks[0].size).plots[4] }));
+          if (st.coins !== c0 - 240 || st.lab !== 1) throw new Error("after the build: " + JSON.stringify(st));
+          await waitFor(() => !!document.querySelector("[data-lab-land]"), "the Lab card of Land and buildings");
+          await page.$eval("[data-lab-land]", (e) => e.scrollIntoView({ block: "center" })).catch(() => {});
+          await noOverflow("Land and buildings");
+          await pshot(tag("2-lab-built"));
+          return `coins ${c0} -> ${st.coins}, Lab level ${st.lab}${st.plot ? ", its plot is on the map" : ", no plot on this map (the building works; it is only not drawn)"}`;
+        }));
+      alive =
+        alive &&
+        (await step("the Lab card opens the Research popup (stacked on Land, real click): four branches, 19 nodes, tier 1 available, tier 2 locked for the Lab level", async () => {
+          await realClick('[data-lab-land] [data-act="push"][data-arg="research"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="research"] [data-branch]'), "the Research popup");
+          const st = await ev(() => ({ b: document.querySelectorAll("[data-branch]").length, n: document.querySelectorAll("[data-node]").length, open: document.querySelectorAll('[data-node][data-state="open"]').length, locked: document.querySelectorAll('[data-node][data-state="locked"]').length, why: (document.querySelector('[data-node="hab_comfort"] [data-why-locked]') || {}).textContent }));
+          if (st.b !== 4 || st.n !== 19 || st.open !== 6 || st.locked !== 13) throw new Error(JSON.stringify(st));
+          if (!/Research Lab level 2/.test(st.why)) throw new Error("the reason says: " + st.why);
+          const stack = await popups();
+          if (stack.join() !== "land,research") throw new Error("stack: " + stack);
+          await noOverflow("the Research popup");
+          await pshot(tag("3-tree-top"));
+          return `${st.open} available, ${st.locked} locked`;
+        }));
+      alive =
+        alive &&
+        (await step("a real click on 'Research…' of Space planning opens the confirm step with the effect before and after; Cancel (real click) changes nothing", async () => {
+          const rp0 = await ev(() => G.ParkUI.park.rp);
+          await realClick('[data-node="hab_space"] [data-act="research-pick"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="researchbuy"] [data-research-buy]'), "the confirm step");
+          const prev = await text("[data-preview]");
+          if (!/\+1 space/.test(prev) || !/none now/.test(prev)) throw new Error("the preview says: " + prev);
+          await noOverflow("the confirm step");
+          await pshot(tag("4-confirm"));
+          await realClick('.pk-pop[data-popup="researchbuy"] [data-act="popup-close"]');
+          await waitFor(() => document.querySelectorAll(".pk-pop").length === 2, "Cancel to close the confirm step");
+          if ((await ev(() => G.ParkUI.park.rp)) !== rp0 || (await ev(() => G.Park.Research.isBought(G.ParkUI.park, "hab_space")))) throw new Error("Cancel changed something");
+          return prev;
+        }));
+      let spaceBefore = "";
+      alive =
+        alive &&
+        (await step("Confirm (real click) pays the node's research once and Space planning is researched; the popup shows it, the toast says it", async () => {
+          const rp0 = await ev(() => G.ParkUI.park.rp);
+          const cost = await ev(() => G.Park.ResearchConfig.BY_ID.hab_space.price.rp);
+          spaceBefore = await ev(() => { const h = G.Park.Habitats.health(G.ParkUI.park, G.ParkUI.park.parks[0]); return h.capacity.max; });
+          await realClick('[data-node="hab_space"] [data-act="research-pick"]');
+          await waitFor(() => !!document.querySelector('[data-act="research-buy"][data-arg="hab_space"]'), "the confirm button");
+          await realClick('[data-act="research-buy"][data-arg="hab_space"]');
+          await waitFor(() => G.Park.Research.isBought(G.ParkUI.park, "hab_space"), "the purchase");
+          await waitFor(() => document.querySelectorAll(".pk-pop").length === 2, "the confirm step to close");
+          const rp1 = await ev(() => G.ParkUI.park.rp);
+          if (rp1 !== rp0 - cost) throw new Error(`research ${rp0} -> ${rp1}, wanted -${cost}`);
+          const state = await ev(() => document.querySelector('[data-node="hab_space"]').dataset.state);
+          if (state !== "bought") throw new Error("the node is " + state);
+          const totals = await text("[data-research-totals]");
+          if (!/\+1 space/.test(totals)) throw new Error("the active effects say: " + totals);
+          await pshot(tag("5-tree-bought"));
+          return `research ${rp0} -> ${rp1}; ${totals}`;
+        }));
+      alive =
+        alive &&
+        (await step("the effect is in the park: Space is one higher in the Park popup and the 'Why these values?' list names the research", async () => {
+          await ev(() => G.ParkUI.closeAll());
+          await realClick('#park-bar [data-arg="park"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="park"] .pk-stat'), "the Park popup");
+          const max = await ev(() => G.Park.Habitats.health(G.ParkUI.park, G.ParkUI.park.parks[0]).capacity.max);
+          if (max !== spaceBefore + 1) throw new Error(`space ${spaceBefore} -> ${max}`);
+          const stat = await spaceStat();
+          if (!new RegExp("/" + max + "$").test(stat.trim())) throw new Error("the Space stat says: " + stat);
+          await ev(() => { const d = document.querySelector(".pk-pop details.pk-why"); if (d) d.open = true; });
+          const why = await page.$$eval(".pk-pop details.pk-why li", (e) => e.map((x) => x.textContent).filter((x) => /Research/.test(x)));
+          if (!why.length) throw new Error("no research line in the reasons");
+          await page.$eval(".pk-pop details.pk-why", (e) => e.scrollIntoView({ block: "center" })).catch(() => {});
+          await pshot(tag("6-effect"));
+          return `${stat}: space ${spaceBefore} -> ${max}, "${why[0]}"`;
+        }));
+      alive =
+        alive &&
+        (await step("the bar's 'research available' alert: research arrives, the badge appears (seven launchers), a real click opens the tree and the badge is gone", async () => {
+          await ev(() => { G.ParkUI.closeAll(); G.ParkUI.park.rp = 0; G.ParkUI.render(); });
+          if (await ev(() => !!document.querySelector('#park-bar [data-alert="research"]'))) throw new Error("an alert without research");
+          await ev(() => { G.ParkUI.park.rp = 2 * G.Park.ResearchConfig.BY_ID.hab_comfort.price.rp; G.ParkUI.render(); });
+          await waitFor(() => !!document.querySelector('#park-bar [data-alert="research"]'), "the research badge");
+          const label = await page.$eval('#park-bar [data-alert="research"]', (e) => e.getAttribute("aria-label"));
+          if (!/can be bought now/.test(label)) throw new Error("the badge says: " + label);
+          const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
+          if (n !== 7) throw new Error(n + " launchers");
+          await sleep(300);
+          await shot(tag("7-badge"));
+          await realClick('#park-bar [data-alert="research"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="research"]'), "the tree");
+          await page.keyboard.press("Escape");
+          await waitFor(() => !document.querySelector(".pk-pop"), "Esc to close it");
+          await ev(() => G.ParkUI.render());
+          if (await ev(() => !!document.querySelector('#park-bar [data-alert="research"]'))) throw new Error("the badge stayed after looking");
+          return label;
+        }));
+      alive =
+        alive &&
+        (await step("the bar never covers an alert chip: with three alerts at once every chip, launcher and the stats are whole, apart and hit-testable at their centre", async () => {
+          await ev(() => {
+            G.ParkUI.closeAll();
+            const p = G.ParkUI.park;
+            p.rp = 0;
+            G.ParkUI.render(); // (a node that could not be bought is announced again when it can)
+            p.rp = G.Park.ResearchConfig.BY_ID.hab_comfort.price.rp; // research available
+            p.parks[0].upkeep.short = 2; // upkeep short
+            p.pending.push({ id: 9901, dex: 16, lvl: 3, seed: 5, from: "expedition", park: p.parks[0].id }); // waiting for a home
+            G.ParkUI.render();
+          });
+          await waitFor(() => document.querySelectorAll("#park-bar-alerts .pk-alert-b").length >= 3, "three alerts");
+          await sleep(300);
+          const r = await ev(() => {
+            const items = [...document.querySelectorAll("#park-bar .pk-btab, #park-bar .pk-alert-b, #park-bar .pk-stats")];
+            const bad = [];
+            for (const el of items) {
+              const b = el.getBoundingClientRect();
+              const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+              if (!hit || !(hit === el || el.contains(hit))) bad.push((el.dataset.alert || el.dataset.arg || el.className) + " is covered by " + (hit ? hit.className || hit.tagName : "nothing"));
+              if (b.right > innerWidth + 1 || b.left < -1) bad.push((el.dataset.alert || el.dataset.arg) + " is off screen");
+            }
+            for (let i = 0; i < items.length; i++)
+              for (let j = i + 1; j < items.length; j++) {
+                const a = items[i].getBoundingClientRect(),
+                  c = items[j].getBoundingClientRect();
+                if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) bad.push("two bar controls overlap");
+              }
+            const sceneBottom = document.getElementById("park-stage").getBoundingClientRect().bottom;
+            return { bad, n: items.length, barTop: document.getElementById("park-bar").getBoundingClientRect().top, sceneBottom };
+          });
+          await shot(tag("9-bar-alerts"));
+          await ev(() => {
+            const p = G.ParkUI.park;
+            p.parks[0].upkeep.short = 0;
+            p.pending = p.pending.filter((w) => w.id !== 9901);
+            p.rp = 0;
+            G.ParkUI.render();
+          });
+          if (r.bad.length) throw new Error(r.bad.join("; "));
+          return `${r.n} bar controls whole and apart`;
+        }));
+      alive =
+        alive &&
+        (await step("the Lab upgrade by a real click opens tier 2: Habitat enrichment goes from locked to available; Evolve links to the tree", async () => {
+          await ev(() => { const RC = G.Park.ResearchConfig; G.ParkUI.park.rp = RC.LAB.levels[2].up.rp + RC.BY_ID.hab_comfort.price.rp; G.ParkUI.park.coins = 2000; G.ParkUI.park.rep = 50; });
+          await realClick('#park-bar [data-arg="evolve"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="evolve"] [data-act="push"][data-arg="research"]'), "the Research tree link of Evolve");
+          await realClick('.pk-pop[data-popup="evolve"] [data-act="push"][data-arg="research"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="research"] [data-lab-upgrade] [data-act="lab-upgrade"]'), "the upgrade button");
+          if ((await ev(() => document.querySelector('[data-node="hab_comfort"]').dataset.state)) !== "locked") throw new Error("tier 2 was open already");
+          await realClick('[data-lab-upgrade] [data-act="lab-upgrade"]');
+          await waitFor(() => G.ParkUI.park.parks[0].lab === 2, "the Lab to reach level 2");
+          await waitFor(() => document.querySelector('[data-node="hab_comfort"]').dataset.state === "open", "Habitat enrichment to open");
+          const st = await ev(() => ({ coins: G.ParkUI.park.coins, rp: G.ParkUI.park.rp, tier: G.Park.Research.openTier(G.ParkUI.park), left: G.Park.ResearchConfig.BY_ID.hab_comfort.price.rp }));
+          if (st.tier !== 2 || st.coins !== 1800 || st.rp !== st.left) throw new Error(JSON.stringify(st));
+          await page.$eval('[data-branch="habitat"]', (e) => e.scrollIntoView({ block: "start" })).catch(() => {});
+          await pshot(tag("8-tree-level2"));
+          return `Lab level 2: ${st.coins} coins, ${st.rp} research`;
+        }));
+      alive =
+        alive &&
+        (await step("the phone rules: every button of the tree is at least 44 px tall on a phone, the popup never scrolls sideways, Back returns to Evolve", async () => {
+          const small = await ev(() => [...document.querySelectorAll(".pk-pop:not(.under) .pk-rnode .btn, .pk-pop:not(.under) [data-lab-upgrade] .btn")].filter((b) => b.getBoundingClientRect().height < 44).length);
+          if (vw < 700 && small) throw new Error(small + " buttons are under 44 px");
+          await noOverflow("the Research popup");
+          await realClick('.pk-pop[data-popup="research"] .pk-back [data-act="popup-close"]');
+          await waitFor(() => document.querySelectorAll(".pk-pop").length === 1, "Back to close the tree");
+          const stack = await popups();
+          if (stack.join() !== "evolve") throw new Error("stack: " + stack);
+          await ev(() => G.ParkUI.closeAll());
+          return vw < 700 ? "44 px buttons on the phone" : "desktop: no overflow";
+        }));
+      return alive;
+    };
+
     let alive = true;
     if (DEV) alive = await devRun();
+    else if (RESEARCH) alive = await researchRun();
     else if (LINK) alive = await linkRun();
     else if (NURSERY) alive = await nurseryRun();
     else if (REQUESTS) alive = await requestsRun();

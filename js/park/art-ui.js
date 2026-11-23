@@ -60,6 +60,75 @@ G.Park.ArtUI = (() => {
         ".kkkkkkkkkk.",
       ],
     },
+    // The four branches of the research tree (docs/ART_PROMPTS.md section 16): code-drawn until icons/research-<branch> is delivered.
+    "research-habitat": {
+      pal: { g: "#5fe08a", d: "#2f9a52", b: "#a8703a", w: "#c8ffd8" },
+      rows: [
+        "....kkkk....",
+        "...kwgggk...",
+        "..kwggggdk..",
+        ".kwggggggdk.",
+        ".kgggggggdk.",
+        ".kggggggddk.",
+        "..kgggdddk..",
+        "...kkgdkk...",
+        ".....kbk....",
+        ".....kbk....",
+        "..kkkkbkkkk.",
+        "............",
+      ],
+    },
+    "research-field": {
+      pal: { b: "#4fb4ff", d: "#2a6fb0", w: "#e6f4ff", y: "#ffd23f" },
+      rows: [
+        "............",
+        "...kkkkk....",
+        "..kbwwwbk...",
+        ".kbwwwwwbk..",
+        ".kbwwkywbk..",
+        ".kbwwwwwbk..",
+        "..kbwwwbk...",
+        "...kkkkkk...",
+        "......kddk..",
+        ".......kddk.",
+        "........kdk.",
+        ".........kk.",
+      ],
+    },
+    "research-care": {
+      pal: { r: "#ff5f6d", s: "#c23a4b", w: "#ffffff" },
+      rows: [
+        "............",
+        ".kkk....kkk.",
+        "krrrk..krrrk",
+        "krrrrkkrrrsk",
+        "krrwwrrwwrsk",
+        "krrwwwwwwrsk",
+        ".krrwwwwrsk.",
+        "..krrwwrsk..",
+        "...krrrsk...",
+        "....krsk....",
+        ".....kk.....",
+        "............",
+      ],
+    },
+    "research-ops": {
+      pal: { y: "#ffd23f", o: "#c08a10", g: "#c9d6ff", d: "#7f93c9" },
+      rows: [
+        "............",
+        "....kkkk....",
+        ".kk.kggk.kk.",
+        ".kgkkggkkgk.",
+        "..kggyyggk..",
+        "kkggyooyggkk",
+        "kgggyooyggdk",
+        "kkggkyykddkk",
+        "..kggddddk..",
+        ".kgkkddkkdk.",
+        ".kk.kddk.kk.",
+        "....kkkk....",
+      ],
+    },
   };
   if (G.Icons && G.Icons.UI)
     for (const k of Object.keys(OWN_ICONS))
@@ -111,6 +180,11 @@ G.Park.ArtUI = (() => {
     "trait-green_thumb": ["icons", "trait-green_thumb", "trait-green_thumb"],
     "trait-bright_mind": ["icons", "trait-bright_mind", "trait-bright_mind"],
     "trait-sunny_mood": ["icons", "trait-sunny_mood", "trait-sunny_mood"],
+    // the research tree: one icon per branch (docs/ART_PROMPTS.md section 16), with the code-drawn glyphs above as the fallback
+    "research-habitat": ["icons", "research-habitat", "research-habitat"],
+    "research-field": ["icons", "research-field", "research-field"],
+    "research-care": ["icons", "research-care", "research-care"],
+    "research-ops": ["icons", "research-ops", "research-ops"],
   };
   // The families of pack-only names (no code-drawn twin): res-coin... role-scout... st-burn... w-rain... ab-spot... ach-move...
   const PACK_ONLY = /^(res|role|pers|temper|st|w|ab|ach)-[a-z]+$/;

@@ -47,6 +47,7 @@ G.ParkUI = (() => {
     ShinyUI = G.ParkShinyUI, // the Shiny Sign card and the shiny lines of the report (js/ui/park-shiny-ui.js)
     LinkUI = G.ParkLinkUI, // the Survivor link: supplies, companions, partner toasts (js/ui/park-link-ui.js)
     RequestsUI = G.ParkRequestsUI, // the visitor board: the Visitors card, its popup and the alert (js/ui/park-requests-ui.js)
+    ResearchUI = G.ParkResearchUI, // the Research Lab and the research tree: its cards, the tree popup, its confirm step and the alert (js/ui/park-research-ui.js)
     Edit = G.ParkEditUI;
   const $ = (id) => document.getElementById(id);
   const esc = (s) =>
@@ -313,6 +314,8 @@ G.ParkUI = (() => {
     if (sup) out.push(sup);
     const vis = RequestsUI.alertEntry(p); // visitor requests: ready to claim, or not looked at yet
     if (vis) out.push(vis);
+    const rsr = ResearchUI.alertEntry(p); // research nodes that can be bought now and were not there at the last look at the tree
+    if (rsr) out.push(rsr);
     if (p.pending.length)
       out.push({
         id: "home",
@@ -623,6 +626,7 @@ G.ParkUI = (() => {
   Object.assign(POPUPS, NurseryUI.POPUPS); // the Nursery, the pair-up flow and the hatch scene
   Object.assign(POPUPS, LinkUI.POPUPS); // the supplies popup and the Invite companion flow
   Object.assign(POPUPS, RequestsUI.POPUPS); // the visitor requests popup
+  Object.assign(POPUPS, ResearchUI.POPUPS); // the research tree and its confirm step
 
   const stack = []; // the open popups; the last one is the live one
   let popupSeq = 0;
@@ -1152,7 +1156,7 @@ G.ParkUI = (() => {
           "build",
           id,
           H.BUILDINGS[id].name,
-          Object.assign({ cost: H.BUILDINGS[id].cost }, H.canBuild(p, pk, id)),
+          Object.assign({ cost: H.buildCost(p, id) }, H.canBuild(p, pk, id)),
           bldIco(id),
         ),
       );
@@ -1405,6 +1409,7 @@ G.ParkUI = (() => {
       habitatCard(hl) +
       RequestsUI.parkCard(p, pk) +
       NurseryUI.parkCard(p, pk) +
+      ResearchUI.parkCard(p, pk) +
       LinkUI.parkCard() +
       `<div class="pk-actions pk-links">
           <button type="button" class="btn small" data-act="goto" data-arg="environment">Environment…</button>
@@ -1415,7 +1420,7 @@ G.ParkUI = (() => {
   const environmentBody = () =>
     backLink("park", "Park") + environmentCard(H.health(p, cur()));
   const landBody = () =>
-    backLink("park", "Park") + expandCard() + landCard(H.health(p, cur()));
+    backLink("park", "Park") + expandCard() + landCard(H.health(p, cur())) + ResearchUI.landCard(p, cur());
 
   /**
    * The park switcher at the top of the Park popup: one chip per park (biome emblem, name, a health dot and, when that park
@@ -2573,6 +2578,7 @@ G.ParkUI = (() => {
         else if (NurseryUI.handles(a)) NurseryUI.act(a, el); // the Nursery: pairing, care, hatching, upgrade
         else if (LinkUI.handles(a)) LinkUI.act(a, el); // the Survivor link: claim, invite
         else if (RequestsUI.handles(a)) RequestsUI.act(a, el); // the visitor board: claim, new idea
+        else if (ResearchUI.handles(a)) ResearchUI.act(a, el); // the research tree: pick a node, confirm it, upgrade the Lab
         break;
     }
   }
@@ -3052,14 +3058,16 @@ G.ParkUI = (() => {
       EvUI.list(p) +
       `<div class="pk-actions pk-links"><button type="button" class="btn small" data-act="goto" data-arg="workshop">Workshop and items…</button>
         <button type="button" class="btn small" data-act="goto" data-arg="bag">${ico("bag", 14)} Bag…</button>
-        <button type="button" class="btn small" data-act="goto" data-arg="achievements">Achievements…</button></div>`
+        <button type="button" class="btn small" data-act="goto" data-arg="achievements">Achievements…</button>
+        <button type="button" class="btn small" data-act="push" data-arg="research">${ico("book", 14)} Research tree…</button></div>`
     );
   }
   /** The Workshop: from Evolve it has a way back; opened from the Bag (on top of it) the close button returns there. */
   const workshopBody = () =>
     (stack.length > 1 ? "" : backLink("evolve", "Evolve")) +
     EvUI.workshop(p, workshopPick) +
-    `<div class="pk-actions pk-links"><button type="button" class="btn small" data-act="${isOpen("bag") ? "popup-close" : "goto"}" data-arg="bag">${ico("bag", 14)} Bag…</button></div>`;
+    `<div class="pk-actions pk-links"><button type="button" class="btn small" data-act="${isOpen("bag") ? "popup-close" : "goto"}" data-arg="bag">${ico("bag", 14)} Bag…</button>
+      <button type="button" class="btn small" data-act="push" data-arg="research">${ico("book", 14)} Research tree…</button></div>`;
   const achievementsBody = () =>
     backLink("evolve", "Evolve") + EvUI.achievements();
   function exchangeBody(id) {
@@ -3773,6 +3781,7 @@ G.ParkUI = (() => {
     DexUI.init({ esc, spr, ico, itm, emb, bar, strip, stat, park: () => p });
     ShinyUI.init({ esc, ico });
     RequestsUI.init({ park: () => p, cur, esc, ico, toast, changed, popupIds: () => stack.map((e) => e.id) });
+    ResearchUI.init({ park: () => p, cur, esc, ico, strip, stat, toast, changed, push: (id, arg) => pushPopup(id, arg), closeTop: () => closePopup(), popupIds: () => stack.map((e) => e.id) });
     // The game's "calm" setting (less shaking and flashing) also stills the sparkles of the shinies (css/park.css body.calm).
     const applyCalm = () => document.body.classList.toggle("calm", !!(G.Settings && G.Settings.get("calm")));
     applyCalm();
@@ -3931,6 +3940,8 @@ G.ParkUI = (() => {
     nursery: NurseryUI,
     /** The visitor board screens (js/ui/park-requests-ui.js). */
     requests: RequestsUI,
+    /** The research screens (js/ui/park-research-ui.js). */
+    research: ResearchUI,
     get report() {
       return lastReport;
     },

@@ -311,7 +311,8 @@ G.Park.Nursery = (() => {
     const lv = levelOf(pk);
     if (!lv) return 0;
     h = h || H().health(p, pk);
-    return round2(N().levels[lv].speed * (CFG().CARE.health[h.label] || 1));
+    const rs = P().Research ? P().Research.effect(p, "hatch") : 1; // research: nursery support (x1.1 development speed; 1 = none)
+    return round2(N().levels[lv].speed * (CFG().CARE.health[h.label] || 1) * rs);
   }
   /** One park day of development for every egg of a park (park.js tick calls it with the health it already computed). */
   function tickPark(p, pk, h) {

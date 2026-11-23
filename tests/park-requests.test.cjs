@@ -741,9 +741,9 @@ test('looking at a broken board never throws', () => {
 // ---------------- the save ----------------
 
 test('save: version 15 adds boards, reqs and stats.requests; an older save loads as it was and its revision goes up once', () => {
-  assert.equal(P.VERSION, 15);
+  assert.equal(P.VERSION, 16, 'the research tree (16) came after the visitor requests (15)');
   const p = P.create(7, 'Calm');
-  assert.equal(p.v, 15);
+  assert.equal(p.v, 16);
   assert.deepEqual(clone(p.reqs), { day: 0, rep: 0 });
   assert.equal(p.stats.requests, 0);
   const old = clone(p);
@@ -752,7 +752,7 @@ test('save: version 15 adds boards, reqs and stats.requests; an older save loads
   delete old.reqs;
   delete old.stats.requests;
   const q = P.sanitize(old);
-  assert.equal(q.v, 15);
+  assert.equal(q.v, 16);
   assert.equal(q.rev, 8, 'the migrated copy wins a merge');
   assert.equal(q.parks[0].board, undefined, 'no board, no change: it is made on the next look');
   assert.deepEqual(clone(q.reqs), { day: 0, rep: 0 });

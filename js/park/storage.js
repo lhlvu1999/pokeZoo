@@ -46,7 +46,8 @@ G.Park.Storage = (() => {
       buys = Math.floor(num(p.boxBuys, 0, T().prices.length));
     const rankBonus = T().perRank * (rank - 1),
       bought = T().step * buys;
-    const slots = Math.min(T().max, T().base + rankBonus + bought);
+    const research = P().Research ? P().Research.effect(p, "storage") : 0; // research: storage logistics (+6; 0 without it), still inside the maximum
+    const slots = Math.min(T().max, T().base + rankBonus + bought + research);
     const used = box(p).length;
     return {
       base: T().base,
@@ -54,6 +55,7 @@ G.Park.Storage = (() => {
       rankBonus,
       buys,
       bought,
+      research,
       total: slots,
       max: T().max,
       used,

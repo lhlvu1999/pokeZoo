@@ -429,6 +429,7 @@ G.Park.Expedition = (() => {
       hadShiny: !!(exp.wild && exp.wild.shiny),
       shinySeen: !!(result.shiny && result.shiny.seen),
       shinyCaught: !!shinyArrival,
+      sightMul: P().Research ? P().Research.effect(p, "shinySight") : 1, // research: tracking (each new sighting counts double; 1 = none)
     });
 
     p.stats.expeditions++;

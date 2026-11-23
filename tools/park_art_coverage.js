@@ -306,7 +306,23 @@ function shinies() {
   return out;
 }
 
-module.exports = { pack, delivered, report, pending, eggs, shinies };
+/**
+ * STEP 5 (docs/ART_PROMPTS.md section 16): the art of the research tree that is NOT delivered yet: one 16 x 16 icon per branch (the Research Lab's
+ * own building art, buildings/research-lab and research-lab-construction, is already in the pack). Every icon has a code-drawn fallback
+ * (js/park/art-ui.js), so a missing file is a to-do, never a gap. → { group: [{ id, cell }] } of what is not on disk, and `total`.
+ */
+function research() {
+  const have = delivered(),
+    all = { icons: words("research-habitat research-field research-care research-ops").map((id) => ({ id, cell: [16, 16] })) };
+  const out = { total: 0 };
+  for (const g of Object.keys(all)) {
+    out[g] = all[g].filter((e) => !(have[g] && have[g][e.id]));
+    out.total += all[g].length;
+  }
+  return out;
+}
+
+module.exports = { pack, delivered, report, pending, eggs, shinies, research };
 if (require.main === module) {
   const r = report();
   if (process.argv.includes("--json")) console.log(JSON.stringify(r, null, 1));
@@ -337,6 +353,10 @@ if (require.main === module) {
     const sh = shinies();
     console.log(
       `step 4 art (shiny encounters) not delivered yet (code-drawn until then; docs/ART_PROMPTS.md section 15): ${Object.keys(sh).filter((g) => g !== "total").reduce((n, g) => n + sh[g].length, 0)} of ${sh.total} ids`,
+    );
+    const rs = research();
+    console.log(
+      `step 5 art (research tree) not delivered yet (code-drawn until then; docs/ART_PROMPTS.md section 16): ${rs.icons.length} of ${rs.total} ids`,
     );
     const pe = pending();
     console.log(

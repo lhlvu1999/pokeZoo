@@ -117,7 +117,8 @@ G.Park.Wild = (() => {
           mix(seed, 100 + ti, slot, 2),
         ).e;
         left = left.filter((e) => e !== hit);
-        out.push({ dex: hit.dex, temper: hit.temper, w: T.w, tier });
+        // research "rare-spawn clues" (ctx.rareMul, 1.15): the rare tier's draw weight x1.15; every other tier and a plain trip keep the table's weight
+        out.push({ dex: hit.dex, temper: hit.temper, w: tier === "rare" && ctx.rareMul > 1 ? Math.round(T.w * ctx.rareMul * 1000) / 1000 : T.w, tier });
       }
     });
     // The rare sighting: a rare or very rare species the rank allows (an uncommon one when there is none).
@@ -154,6 +155,7 @@ G.Park.Wild = (() => {
       hour: hourAt(now),
       seed,
       clues: p.clues,
+      rareMul: G.Park.Research ? G.Park.Research.effect(p, "rareTier") : 1,
     };
     const SH = G.Park.Shiny;
     return record(pk.biome, ctx, SH ? { p, force: SH.takeForce() } : null);
@@ -191,6 +193,7 @@ G.Park.Wild = (() => {
       hour: o.hour != null ? o.hour : w0.hour != null ? w0.hour : hourAt(),
       seed: exp.seed,
       clues: p.clues,
+      rareMul: G.Park.Research ? G.Park.Research.effect(p, "rareTier") : 1,
       shiny: w0.shiny || null, // a developer's change of weather or region does not re-roll the shiny
     };
     exp.wild = record(o.biome || pk.biome, ctx);

@@ -82,6 +82,21 @@ G.Park.ExploreHost = (() => {
    * (exp.wild, see wild.js: the pool and the rare sighting). A record with none (an older trip) uses the region's own list.
    */
   function rulesFor(p, exp) {
+    const rules = baseRules(p, exp),
+      field = fieldFor(p);
+    return field ? Object.assign(rules, { field }) : rules; // no research: the walk gets exactly the rules it always got
+  }
+  /** The walk's small field bonuses from the park's research (rules.field): { reveal, spot, ambush } with only the ones bought, or null. */
+  function fieldFor(p) {
+    const R = P().Research;
+    if (!R) return null;
+    const f = {};
+    if (R.effect(p, "mapReveal") > 0) f.reveal = R.effect(p, "mapReveal");
+    if (R.effect(p, "spotRange") > 0) f.spot = R.effect(p, "spotRange");
+    if (R.effect(p, "ambush") > 0) f.ambush = R.effect(p, "ambush");
+    return Object.keys(f).length ? f : null;
+  }
+  function baseRules(p, exp) {
     const region =
       P().Biomes.REGIONS[exp.region] || P().Biomes.region("meadow");
     const w = exp.wild && P().Wild.rules(exp.wild);
@@ -490,7 +505,12 @@ G.Park.ExploreHost = (() => {
       e = exp();
     if (active || !e) return false;
     try {
-      if (e.run) e.run.rules = rulesFor(p, e);
+      if (e.run) {
+        const began = e.run.rules && e.run.rules.field; // the walk keeps the research bonuses it began with
+        e.run.rules = rulesFor(p, e);
+        delete e.run.rules.field;
+        if (began) e.run.rules.field = began;
+      }
       let result = null;
       const s = e.run
         ? X().resume(e.run, {
@@ -654,6 +674,7 @@ G.Park.ExploreHost = (() => {
     weatherFor,
     biomeFor,
     rulesFor,
+    fieldFor,
     input,
     sceneResult,
     init,

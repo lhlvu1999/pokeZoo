@@ -43,6 +43,7 @@ G.ParkStoreUI = (() => {
     if (c.rankBonus)
       parts.push(`${c.rankBonus} from reputation rank ${c.rank}`);
     if (c.bought) parts.push(`${c.bought} bought`);
+    if (c.research) parts.push(`${c.research} from research`);
     const buy =
       nx.cost == null
         ? `<button type="button" class="btn small" data-act="store-expand" disabled>More slots</button>`

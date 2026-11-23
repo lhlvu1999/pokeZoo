@@ -114,6 +114,21 @@
   overflow-x: auto; /* many alerts at once scroll instead of pushing the stats away */
   scrollbar-width: none;
 }
+/* Between a phone and a wide screen the launchers, the alerts and the stats may not fit on one row (1280 px with several alerts): the alerts keep
+   the width of their chips (never squeezed to nothing, which hid them under the stats) and the info block wraps to a second row of the bar. */
+@media (min-width: 641px) {
+  #park-bar {
+    flex-wrap: wrap;
+  }
+  .pk-bar-alerts {
+    min-width: max-content;
+    max-width: 100%;
+  }
+  .pk-bar-info {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
 /* Every control of the bar and of the detail header is a pixel-font button of at least 44px. */
 .pk-btab,
 .pk-alert-b,
@@ -2552,3 +2567,70 @@ button,
 .pk-alert-line { margin: 4px 0; font-weight: 600; }
 [data-invite] .grow small, [data-invite-why] { font-size: 12px; }
 #pk-inv-q { width: 100%; margin: 6px 0 8px; }
+
+/* ---- The research tree (js/ui/park-research-ui.js): the Research Lab card, the four branches and their nodes ---- */
+.pk-lab-card.ready {
+  border-color: var(--gold);
+}
+.pk-rnodes {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pk-rnode {
+  border: 2px solid rgba(244, 248, 255, 0.18);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.pk-rnode.open {
+  border-color: rgba(95, 224, 138, 0.55);
+}
+.pk-rnode.bought {
+  border-color: rgba(95, 224, 138, 0.8);
+  background: rgba(95, 224, 138, 0.1);
+}
+.pk-rnode.locked {
+  opacity: 0.82;
+}
+.pk-rnode-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pk-rnode-name {
+  font-family: var(--font-body);
+  font-weight: 700;
+  font-size: 14px;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.pk-chip.gold {
+  background: rgba(255, 210, 63, 0.3);
+}
+.pk-rnode-text,
+.pk-rnode-cost,
+.pk-rnode-fx,
+.pk-rnode-why {
+  margin: 3px 0;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+.pk-rnode-fx {
+  font-size: 13px;
+}
+.pk-rnode .pk-actions {
+  margin-top: 6px;
+}
+.pk-rnode .pk-actions .btn {
+  min-height: 44px;
+}
+.pk-rbranch h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}

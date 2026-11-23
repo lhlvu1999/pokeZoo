@@ -71,8 +71,20 @@ G.Park.Habitats = (() => {
       upkeep: 1,
       fx: {},
       text: 'Pair two friendly residents and raise their eggs (costs 1 coin a day to run; upgrades hold more eggs and hatch them faster).'
+    },
+    // The Research Lab (design doc 3.3 and 8.4, research.js): one per park, from reputation rank 3. It has no daily effect of its own: it is the
+    // place where the account's research tree is bought, and its level (1..3) decides how deep. Its numbers are ResearchConfig.LAB.
+    research_lab: {
+      art: 'research-lab',
+      name: 'Research Lab',
+      cost: 240,
+      rank: 3,
+      upkeep: 1,
+      fx: {},
+      text: 'Study the park for permanent upgrades: the research tree (costs 1 coin a day to run; upgrades open its deeper tiers).'
     }
   };
+  const RES = () => G.Park.Research; // the research tree (research.js): small permanent bonuses, absent in old test rigs
 
   /** Fresh state of the main habitat: starts damaged and a bit dirty (design doc 10.2). */
   const initState = () => ({ clean: 35, fence: 0 });
@@ -126,7 +138,7 @@ G.Park.Habitats = (() => {
   /** Guests of a park: residents that are out of place, and how many the biome tolerates moving in. */
   function guests(p, pk, ignoreId = 0) {
     const n = residentsOf(p, pk).filter(r => r.id !== ignoreId && fitOf(pk, r.dex).level === 'away').length;
-    return { n, max: biomeOf(pk).guests + grown(pk).guests };
+    return { n, max: biomeOf(pk).guests + grown(pk).guests + (RES() ? RES().effect(p, 'guests') : 0) };
   }
 
   // ---------------- effects ----------------
@@ -174,19 +186,21 @@ G.Park.Habitats = (() => {
   // ---------------- upkeep ----------------
 
   /** Daily running cost of a park: the biome's base, a little more for every expansion step, its buildings and its decoration. */
-  function upkeepOf(pk) {
+  function upkeepOf(pk, p) {
     const base = biomeOf(pk).upkeep,
       size = grown(pk).upkeep;
     const dec = D() ? D().upkeepOf(pk) : { coins: 0, berries: 0 }; // lamps, heaters, feeders... (decor-config.js)
+    const bld = id => (id === 'nursery' ? G.Park.Nursery.upkeepOf(pk) : id === 'research_lab' ? RES().labUpkeep(pk) : BUILDINGS[id].upkeep);
+    const cut = p && RES() ? RES().effect(p, 'upkeep') : 1; // research "energy savings": x0.9 (1 = no research)
     return {
-      coins: Math.round((base.coins + size.coins + pk.buildings.reduce((t, id) => t + (id === 'nursery' ? G.Park.Nursery.upkeepOf(pk) : BUILDINGS[id].upkeep), 0) + dec.coins) * 100) / 100,
-      berries: Math.round((base.berries + size.berries + dec.berries) * 100) / 100
+      coins: Math.round((base.coins + size.coins + pk.buildings.reduce((t, id) => t + bld(id), 0) + dec.coins) * cut * 100) / 100,
+      berries: Math.round((base.berries + size.berries + dec.berries) * cut * 100) / 100
     };
   }
 
   /** Upkeep status for the UI: 'ok' (paid), 'short' (could not be paid lately) or 'free'. */
-  function upkeepState(pk) {
-    const cost = upkeepOf(pk),
+  function upkeepState(pk, p) {
+    const cost = upkeepOf(pk, p),
       short = pk.upkeep.short;
     return {
       cost,
@@ -214,13 +228,19 @@ G.Park.Habitats = (() => {
     const used = rs.reduce((t, r) => t + sizeOf(r), 0);
     const dec = D() ? D().contribution(p, pk) : { comfort: 0, care: 0, safety: 0, space: 0, lines: { comfort: [], care: [], safety: [], space: [] } };
     const size = grown(pk);
-    const max = def.capacity + size.space + (st.fence ? def.fenceCapacity : 0) + zoneCap + fx.capacity + dec.space;
+    const rsp = RES() ? RES().effect(p, 'space') : 0; // research: space planning (+1 space; 0 without it)
+    const max = def.capacity + size.space + (st.fence ? def.fenceCapacity : 0) + zoneCap + fx.capacity + dec.space + rsp;
     const over = Math.max(0, used - max);
     const fits = rs.map(r => Object.assign({ r }, fitOf(pk, r.dex, r)));
     const fit = { home: 0, fine: 0, away: 0, list: fits };
     for (const f of fits) fit[f.level]++;
     const weight = n ? fits.reduce((t, f) => t + FIT_WEIGHT[f.level], 0) / n : 1;
     const weather = B().weatherNow(pk.biome, pk.seed);
+    // Research: climate control halves the comfort penalty of a bad weather (a bonus is left alone); with no research the weather is exactly as it was.
+    const wcut = RES() ? RES().effect(p, 'weatherCut') : 0;
+    const wComfort = wcut && weather.comfort < 0 ? Math.round(weather.comfort * (1 - wcut)) : weather.comfort;
+    // Research: habitat enrichment gives a park that has comfort decoration a little more comfort.
+    const rdec = RES() && dec.comfort > 0 ? RES().effect(p, 'comfortDecor') : 0;
     const short = pk.upkeep.short;
     const reasons = { comfort: [], food: [], safety: [], space: [] };
     const why = (stat, v, text) => {
@@ -236,10 +256,11 @@ G.Park.Habitats = (() => {
     why('comfort', cleanPts, `Pond cleanliness ${Math.round(st.clean)}%`);
     why('comfort', fx.comfort, 'Park skills');
     for (const l of dec.lines.comfort) why('comfort', l.v, 'Decoration: ' + l.text);
-    why('comfort', weather.comfort, `Weather: ${weather.name}`);
+    why('comfort', wComfort, `Weather: ${weather.name}${wComfort !== weather.comfort ? ' (research: climate control)' : ''}`);
+    why('comfort', rdec, 'Research: habitat enrichment');
     why('comfort', dueGlum, 'Upkeep overdue: the park looks neglected');
     why('comfort', -12 * over, `Crowding (${over} over capacity)`);
-    const comfort = Math.round(clamp(def.comfort + fitPts + cleanPts + fx.comfort + dec.comfort + weather.comfort + dueGlum - 12 * over, 0, 100));
+    const comfort = Math.round(clamp(def.comfort + fitPts + cleanPts + fx.comfort + dec.comfort + rdec + wComfort + dueGlum - 12 * over, 0, 100));
 
     // Food: 4 berries per resident is a full larder. The larder is shared by every park.
     const total = Math.max(1, p.residents.length);
@@ -270,6 +291,7 @@ G.Park.Habitats = (() => {
     why('space', zoneCap, 'Extra habitat zones');
     why('space', fx.capacity, 'Park skills');
     why('space', dec.space, 'Decoration: shelters, nests, generators');
+    why('space', rsp, 'Research: space planning');
 
     const overall = Math.round((comfort + food + safety) / 3);
     return {
@@ -286,7 +308,7 @@ G.Park.Habitats = (() => {
       fit,
       weather,
       land: land(pk),
-      upkeep: upkeepState(pk)
+      upkeep: upkeepState(pk, p)
     };
   }
 
@@ -305,9 +327,11 @@ G.Park.Habitats = (() => {
       n = residentsOf(p, pk).length;
     const h = o.h || health(p, pk);
     const E = G.Park.Economy;
-    const cost = upkeepOf(pk);
+    const cost = upkeepOf(pk, p);
     const berries = def.forage + h.fx.berries - def.eats * n;
-    const tips = E.incomePerTick(h.overall, h.fx.coins, n);
+    let tips = E.incomePerTick(h.overall, h.fx.coins, n);
+    const flow = RES() ? RES().effect(p, 'jobCoins') : 1; // research: visitor flow (x1.1 park income; 1 = no research)
+    if (flow !== 1) tips = Math.round(tips * flow * 100) / 100;
     // Can the day's income and berries cover the running costs?
     const canPay = p.coins + tips >= cost.coins && p.berries + Math.max(berries, -p.berries) >= cost.berries;
     if (!canPay && o.offline)
@@ -376,8 +400,15 @@ G.Park.Habitats = (() => {
     if (b.rank && G.Park.Economy.rank(p.rep) < b.rank) return { ok: false, why: `Needs reputation rank ${b.rank} (${G.Park.Economy.rankName(b.rank)}); you are ${G.Park.Economy.rankOf(p.rep)}.` };
     const l = land(pk);
     if (l.used >= l.total) return { ok: false, why: `${pk.name} has no free land (${l.used}/${l.total} slots used).` };
-    if (!G.Park.Economy.can(p, b.cost)) return { ok: false, why: `You need ${b.cost} coins.` };
-    return { ok: true, cost: b.cost };
+    const cost = buildCost(p, id);
+    if (!G.Park.Economy.can(p, cost)) return { ok: false, why: `You need ${cost} coins.` };
+    return { ok: true, cost };
+  }
+
+  /** What a building costs this player: its price, less the research "construction crew" (the plain price without it). */
+  function buildCost(p, id) {
+    const b = BUILDINGS[id];
+    return b ? (RES() ? RES().scale(p, 'build', b.cost) : b.cost) : 0;
   }
 
   /** Builds a building on a free land slot (one of each kind per park). → { ok, why?, cost } */
@@ -387,6 +418,7 @@ G.Park.Habitats = (() => {
     G.Park.Economy.add(p, 'coins', -c.cost);
     pk.buildings.push(id);
     if (id === 'nursery') pk.nursery = 1; // level 1 (nursery.js)
+    if (id === 'research_lab') pk.lab = 1; // level 1 (research.js)
     return c;
   }
 
@@ -433,6 +465,7 @@ G.Park.Habitats = (() => {
     setDuty,
     repair,
     canBuild,
+    buildCost,
     build,
     canAddZone,
     addZone,

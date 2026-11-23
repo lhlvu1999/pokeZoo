@@ -582,7 +582,7 @@ test('buildings: each plot draws the finished building or its construction site,
     for (const [biome, seed] of [['meadow', 7], ['forest', 3], ['lake', 11], ['cave', 5]]) {
       const sc = M.build(biome, seed),
         ids = Object.keys(H.BUILDINGS);
-      assert.equal(sc.plots.length, 4, 'one plot per building');
+      assert.equal(sc.plots.length, 5, 'one plot per building');
       sc.plots.forEach((pl, i) => {
         assert.ok(pl, `${biome}: plot ${i} found`);
         const art = H.BUILDINGS[ids[i]].art;
@@ -615,7 +615,7 @@ test('buildings: without the art every plot still draws its code-drawn building 
   p.rep = 100;
   const pk = p.parks[0],
     sc = D.sceneOf(pk);
-  assert.equal(sc.plots.length, 4);
+  assert.equal(sc.plots.length, 5);
   sc.plots.forEach((pl, i) => {
     for (const built of [true, false]) {
       const rec = recorder();
@@ -630,10 +630,10 @@ test('buildings: without the art every plot still draws its code-drawn building 
     }
   });
   // what the map adds to every frame when it is given the buildings of the park: one drawable per plot, whatever the art
-  assert.equal(sc.plotDraws.length, 4);
+  assert.equal(sc.plotDraws.length, 5);
   const rec = recorder();
   sc.plotDraws.forEach(d => d.draw(rec));
-  assert.equal(rec.calls.filter(c => c[0] === 'drawImage').length, 4);
+  assert.equal(rec.calls.filter(c => c[0] === 'drawImage').length, 5);
 });
 
 test('buildings: the delivered art wins when it draws; the code-drawn sprite is the fallback only while it does not (loading, failed, missing)', () => {

@@ -167,7 +167,7 @@ test('map: a plot draws its building or construction site with no manifest, with
   assert.equal(P.Art.any, false);
   for (const [biome, seed] of [['meadow', 7], ['forest', 3], ['lake', 11], ['cave', 5], ['power', 2], ['cold', 9]]) {
     const sc = P.Map.build(biome, seed);
-    assert.equal(sc.plots.filter(Boolean).length, 4, biome); // three buildings and the Nursery
+    assert.equal(sc.plots.filter(Boolean).length, 5, biome); // three buildings, the Nursery and the Research Lab
     sc.plots.forEach((pl, i) => {
       for (const built of [true, false]) {
         const calls = [];
@@ -175,10 +175,10 @@ test('map: a plot draws its building or construction site with no manifest, with
         assert.equal(calls.length, 1);
       }
     });
-    // what draw() adds for a park with no building built: the three construction sites
+    // what draw() adds for a park with no building built: the five construction sites
     const calls = [];
     sc.plotDraws.forEach(d => d.draw({ drawImage: (...a) => calls.push(a) }));
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
   }
   // the page's frame (a drawable per plot) is pushed whenever the park hands its buildings over, art or not
   assert.match(read('js/park/map.js'), /if \(state && state\.buildings\) \{/);

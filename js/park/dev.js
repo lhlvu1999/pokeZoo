@@ -1585,7 +1585,21 @@
     p.supplies.medicine = 2;
     p.residents[0].stamina = 3;
   }
-  const CUSTOM = { evolutionLab, expeditionTeams, tampered, nurseryLab, linkLab, shinyLab, requestLab };
+  /**
+   * The "Research lab": rank 4, a Meadow park of size 6 (land for the Lab and a Nursery) with a level 2 Research Lab, three tier 1 nodes already
+   * researched (space planning, recovery wing, visitor flow), 3000 research (enough for the whole tree and both Lab upgrades) and 3000 coins to buy the rest, a Welcome Center and a Nursery so the
+   * effects have something to act on. See js/park/dev-research.js.
+   */
+  function researchLab(p) {
+    const pk = p.parks[0];
+    p.rep = E.RANKS[3][0];
+    pk.size = SZ.at(pk.biome, 6).step;
+    pk.habitats[pk.biome].fence = 1;
+    for (const b of ["research_lab", "welcome"]) if (!pk.buildings.includes(b)) pk.buildings.push(b);
+    pk.lab = 2;
+    p.research = { bought: { hab_space: 0, care_rest: 0, ops_flow: 0 }, spent: 18 };
+  }
+  const CUSTOM = { evolutionLab, expeditionTeams, tampered, nurseryLab, linkLab, shinyLab, requestLab, researchLab };
 
   /** One park row of a scenario spec, applied (the first replaces the Meadow, the others are added). */
   function specPark(p, row, i) {
