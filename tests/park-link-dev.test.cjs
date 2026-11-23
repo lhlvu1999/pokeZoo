@@ -111,6 +111,7 @@ test('partners: friendship 100 on a caught resident opens a Survivor partner; ne
   t.G.ParkDev.scenarios.apply('link-lab');
   // the lab: Pidgey and Zubat are caught in the park (eligible), Gyarados rarity 4, Mewtwo legendary, a shiny, a companion (never)
   assert.deepEqual(clone(L.state().candidates), [16, 41]);
+  t.G.Park.Partner.collect(p); // (the lab's friendship-100 residents reached their bond tiers: that is written down once, before the snapshot)
   const before = clone(p.residents.find(r => r.dex === 16));
   const u = L.unlock();
   assert.deepEqual(clone(u.unlocked), [16, 41]);

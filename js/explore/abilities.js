@@ -19,6 +19,8 @@ G.Explore.Abilities = (() => {
     (m.cdMul || 1) * // optional: a trait that cools abilities down faster (the host passes it; 1 = none)
     (1 - Math.min(0.5, m.friendship / C.POWER.friendship)) *
     (Status.has(m, "tired") ? C.TIRED_CD : 1);
+  /** The team energy an ability costs this member: its own number less the optional `energyCut` the host passes (never below 0). */
+  const costOf = (m, def) => Math.max(0, def.energy - (m.energyCut || 0));
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
   /** Can member i use its ability now? -> { ok, why, def } */
@@ -37,7 +39,7 @@ G.Explore.Abilities = (() => {
         why: `${def.name} is cooling down (${Math.ceil(m.cd)}s).`,
         def,
       };
-    if (sess.pool < def.energy && !free)
+    if (sess.pool < costOf(m, def) && !free)
       return { ok: false, why: "Not enough energy.", def };
     return { ok: true, def };
   }
@@ -91,7 +93,7 @@ G.Explore.Abilities = (() => {
       pw = power(m),
       l = sess.leader();
     let msg = "",
-      energy = def.energy;
+      energy = costOf(m, def);
     switch (def.id) {
       case "spot": {
         const more = sess.field("spot", 2); // the host's extra range for Spot, in tiles (0 = the plain range)

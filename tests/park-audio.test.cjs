@@ -399,7 +399,7 @@ test('the tables of audio-config.js only name effects, acts and events that exis
   for (const n of [...C.JINGLES, ...C.MIX.priority, ...Object.keys(C.GAP).filter(k => k !== 'default'), ...Object.keys(C.GROUP), ...Object.keys(C.STOPS)]) assert.ok(known(n) || S.RECIPES[n], n);
   for (const n of C.JINGLES) assert.ok(S.analyze(S.RECIPES[n] || [['t', 'sine', 440, 440, 0.1, 0.01]]).end < 3.3);
   // acts: every key names an act of the park's screens (a typo would be a silent click forever)
-  const ui = read('js/ui/park-ui.js') + read('js/ui/park-edit-ui.js') + read('js/ui/park-dex-ui.js') + read('js/ui/park-bag-ui.js') + read('js/ui/park-store-ui.js') + read('js/ui/park-evo-ui.js') + read('js/ui/park-nursery-ui.js') + read('js/ui/park-requests-ui.js') + read('js/ui/park-legends-ui.js');
+  const ui = read('js/ui/park-ui.js') + read('js/ui/park-edit-ui.js') + read('js/ui/park-dex-ui.js') + read('js/ui/park-bag-ui.js') + read('js/ui/park-store-ui.js') + read('js/ui/park-evo-ui.js') + read('js/ui/park-nursery-ui.js') + read('js/ui/park-requests-ui.js') + read('js/ui/park-legends-ui.js') + read('js/ui/park-bond-ui.js');
   for (const act of Object.keys(C.ACT).map(a => a.split('@')[0])) assert.ok(ui.includes(`"${act}"`) || ui.includes(`'${act}'`) || ui.includes(`data-act="${act}"`), 'act ' + act + ' exists');
   for (const r of C.RESULT) assert.ok(r in C.ACT, 'RESULT act ' + r + ' has an ACT entry');
   // weather: every park and walk weather id has a bed list (an empty one is a decision)

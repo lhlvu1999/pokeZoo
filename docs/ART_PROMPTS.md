@@ -1059,3 +1059,25 @@ The clue icons share one idea (a torn piece of paper, tilted a little, with its 
 | `icons/` `icon-legend`, `clue-<kind>` | 8     | 0         | all eight (the crown and the glyphs of `js/park/art-ui.js` meanwhile)     |
 
 `node tools/park_art_coverage.js` prints "step 6 art (legend trails) not delivered yet: 19 of 19 ids". Shipping with none, some or all of them is safe: nothing waits for these files.
+
+## 18. The favourite partner (step 7: one optional icon)
+
+The favourite partner (design doc 6.2) wears a small heart over its head in the park scene. It is **code-drawn** (`js/park/bubbles.js`, the game's own pixel heart, still with the calm setting) and the speech bubble and its tail are code-drawn too (they are text on a shape, no picture is needed). One picture can replace the heart; nothing waits for it.
+
+### 18.1 Icon (`icons/`, 16 x 16, 1 asset)
+
+Template of 6.1 ("A tiny 16x16 pixel icon of {SUBJECT}, bright fill on a transparent background, readable on a dark blue interface, bold simple shapes.").
+
+| id             | Size    | Subject                                                                                                                  |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `mark-partner` | 16 x 16 | a warm pink-red heart with a small white highlight and a thin dark outline, centred (the mark over the favourite partner) |
+
+The scene draws it at 16 px over the head (or over the name plate while the Pokémon is picked), bobbing a little (still with calm); it must read on grass, sand and snow, so keep the outline.
+
+### 18.2 Integration status (what is delivered and what is missing)
+
+| Group                      | Asked | Delivered | Missing                                              |
+| -------------------------- | ----- | --------- | ---------------------------------------------------- |
+| `icons/` `mark-partner`    | 1     | 0         | it (the code-drawn heart of `bubbles.js` meanwhile)  |
+
+`node tools/park_art_coverage.js` prints "step 7 art (favourite partner, optional) not delivered yet: 1 of 1 ids". After delivering, run `node tools/make_park_manifest.js` and `node tools/prepare_park_art.js`; the scene picks the picture up by itself (`G.Park.Art.image("icons", "mark-partner")`).

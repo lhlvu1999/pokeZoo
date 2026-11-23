@@ -8,6 +8,12 @@
  * Personalities (Curious, Calm, Energetic, Shy, Protective) only weight what a Pokémon
  * chooses to do next, so the park feels alive without costing any rules.
  * Visual randomness uses Math.random on purpose: outcomes that matter are seeded elsewhere.
+ *
+ * BOND VARIATIONS (design doc 6.2, partner.js anim rules; only with the sheets a species has, Sprites.animName falls back): a resident of bond tier 1+
+ * sometimes turns to face the camera when it is picked, tier 2+ plays a short joy flourish (its Charge, Attack or Shoot animation once, facing down, a
+ * small hop) when it is happy or after good news (cheer), and the favourite partner at tier 3 stays near the player's focus instead of wandering far.
+ * Flourishes are capped (BondConfig.ANIM.maxJoy), never happen in the edit mode (setQuiet), and with calm / reduced motion they are still: no hop, no
+ * animation, only a small heart for a moment. The partner wears a small heart over its head.
  */
 G.Park = G.Park || {};
 G.Park.Residents = (() => {
@@ -16,6 +22,12 @@ G.Park.Residents = (() => {
   let selected = 0;
   let away = new Set(); // ids currently on an expedition
   let ready = new Set(); // ids that can evolve right now (set by the UI): they wear a little badge
+  let partnerId = 0; // the favourite partner (set by the UI): it wears a heart
+  let follow = false; // ...and, at tier 3, stays near `focus`
+  let focus = null; // the player's focus point in the world (the middle of the view), or null: the gate
+  let quiet = false; // the edit mode (or a preview) is on: no flourishes
+  const BC = () => G.Park.BondConfig;
+  const tierOf = rec => G.Park.Partner.tierOf(rec.friend);
   const fx = []; // little particles: { x, y, vx, vy, life, max, col, size }
 
   // Weights of idle / wander / rest per personality.
@@ -72,6 +84,36 @@ G.Park.Residents = (() => {
       const spd = (G.DEX_BY[rec.dex] || {}).spd || 100;
       this.speed = 26 + spd * 0.17; // world units per second
       this.a.dir = Math.floor(Math.random() * 8);
+      this.joy = null; // a joy flourish in progress: { t, calm }
+      this.hop = 0; // the flourish's lift in world units
+      this.joyIn = this.nextJoy();
+    }
+
+    nextJoy() {
+      const r = BC().ANIM.joyEverySec;
+      return r[0] + Math.random() * (r[1] - r[0]);
+    }
+
+    /** Starts a joy flourish when the bond rules allow it (see the header). `force` ignores the happiness (good news). → true when it started. */
+    startJoy(force) {
+      if (this.joy || (this.state !== 'idle' && this.state !== 'rest')) return false;
+      const active = [...actors.values()].filter(a => a.joy).length;
+      if (!G.Park.Partner.anim.joyReady(tierOf(this.rec), this.rec.happy, { force, edit: quiet, active })) return false;
+      const calm = G.Park.Bubbles.calm();
+      const has = n => G.Sprites.animName(this.dex, n, !!this.rec.shiny) === n;
+      const anim = G.Park.Partner.anim.joyAnim(has);
+      this.joy = { t: 0, calm };
+      this.state = 'idle';
+      this.a.dir = 0; // rows facing down: towards the player
+      if (!calm && anim) this.a.play(anim);
+      else this.a.loop('Idle');
+      return true;
+    }
+
+    /** The player picked it: a friend sometimes turns to look at the player. */
+    onSelect() {
+      if (this.state !== 'idle' && this.state !== 'rest') return;
+      if (G.Park.Partner.anim.face(tierOf(this.rec), Math.random())) this.a.dir = 0;
     }
 
     get hidden() {
@@ -128,7 +170,8 @@ G.Park.Residents = (() => {
       if ((roll -= w[1]) < 0) {
         // Curious ones like the pond and the garden, Protective ones stay near the gate.
         let spot = null;
-        if (r.pers === 'Curious' && Math.random() < 0.5) spot = G.U.pick(M().sites.pond.concat(M().sites.garden));
+        if (follow && this.id === partnerId) spot = M().randomSpot((focus || M().sites.gate[0]).x, (focus || M().sites.gate[0]).y, Math.random, Math.max(20, BC().ANIM.followRadius - 40)); // a best friend stays close
+        else if (r.pers === 'Curious' && Math.random() < 0.5) spot = G.U.pick(M().sites.pond.concat(M().sites.garden));
         else if (r.pers === 'Protective' && Math.random() < 0.5) spot = G.U.pick(M().sites.gate.concat(M().sites.meadow));
         else spot = M().randomSpot(this.x, this.y, Math.random);
         if (spot) {
@@ -169,6 +212,24 @@ G.Park.Residents = (() => {
       if (away.has(this.id) && s !== 'leave') {
         this.decide();
         return;
+      }
+      if (this.joy) {
+        const j = this.joy;
+        j.t += dt * 1000;
+        this.hop = j.calm ? 0 : Math.sin(Math.PI * Math.min(1, j.t / BC().ANIM.joyMs)) * BC().ANIM.hopPx;
+        if (j.t >= BC().ANIM.joyMs) {
+          this.joy = null;
+          this.hop = 0;
+          this.t = 1 + Math.random() * 2;
+          this.joyIn = this.nextJoy();
+        }
+        return;
+      }
+      if (s === 'idle' || s === 'rest') {
+        if (!quiet && tierOf(this.rec) >= BC().ANIM.joyTier && (this.joyIn -= dt) <= 0) {
+          this.joyIn = this.nextJoy();
+          if (this.startJoy(false)) return;
+        }
       }
       if (s === 'idle') {
         this.a.loop('Idle');
@@ -243,7 +304,12 @@ G.Park.Residents = (() => {
         ctx.fillText(label, this.x, this.y - this.h - 6);
         ctx.textAlign = 'start';
       }
-      this.a.draw(ctx, this.x, this.y);
+      this.a.draw(ctx, this.x, this.y - this.hop);
+      // The favourite partner wears a small heart over its head (over the name plate while it is picked); a calm joy is a heart too.
+      if (partnerId === this.id || (this.joy && this.joy.calm)) {
+        const hy = this.y - this.h - (selected === this.id ? 26 : 10);
+        G.Park.Bubbles.heart(ctx, this.x - (ready.has(this.id) ? 14 : 0), hy, t);
+      }
       // A shiny resident glints a little (code-drawn, subtle; still when the player asked for calm): cosmetic only.
       if (this.rec.shiny && G.Park.ShinyFx) G.Park.ShinyFx.mark(ctx, this.x, this.y - this.h * 0.5, t, this.id, this.h);
       if (ready.has(this.id)) {
@@ -345,6 +411,41 @@ G.Park.Residents = (() => {
     }
   }
 
+  /** The favourite partner (0 = none) and whether it follows the player's focus (tier 3): set by the UI after every change. */
+  function setPartner(id, follows) {
+    partnerId = id || 0;
+    follow = !!follows && !!id;
+  }
+  /** The player's focus point in the world (the middle of the view); null falls back to the gate. */
+  function setFocus(x, y) {
+    focus = x == null ? null : { x, y };
+  }
+  /** The edit mode (or a preview) is on: no joy flourishes. A flourish in progress ends at once. */
+  function setQuiet(on) {
+    quiet = !!on;
+    if (quiet) for (const a of actors.values()) if (a.joy) ((a.joy = null), (a.hop = 0));
+  }
+  /** Good news (a catch, a hatch, a request): the given residents (or all of them) of tier 2+ may cheer, whatever their mood. → how many started */
+  function cheer(ids) {
+    if (quiet) return 0;
+    let n = 0;
+    for (const a of actors.values()) if ((!ids || ids.includes(a.id)) && a.startJoy(true)) n++;
+    return n;
+  }
+  /** Where a resident stands: { x, y, h, state } in world units (null when it is not in the scene). */
+  function positionOf(id) {
+    const a = actors.get(id);
+    return a && !a.hidden ? { x: a.x, y: a.y - a.hop, h: a.h, state: a.state, marked: id === partnerId || id === selected } : null; // marked: a heart or a name plate is over its head
+  }
+  /** What every resident of the scene is doing: { id: state } (the chatter reads it). */
+  function states() {
+    const o = {};
+    for (const a of actors.values()) if (!a.hidden) o[a.id] = a.state;
+    return o;
+  }
+  /** How many joy flourishes are playing (the cap's counter, tests). */
+  const joyCount = () => [...actors.values()].filter(a => a.joy).length;
+
   /** The residents that can evolve now (an "Evolution ready" badge is drawn over them). */
   function setReady(ids) {
     ready = new Set(ids);
@@ -419,8 +520,18 @@ G.Park.Residents = (() => {
     /** The residents to draw: all of them, or only those inside `view` (a world rect with a margin for their size). */
     drawables: view =>
       [...actors.values()].filter(a => !a.hidden && (!view || (a.x > view.x0 - 70 && a.x < view.x1 + 70 && a.y > view.y0 - 20 && a.y < view.y1 + 150))),
+    setPartner,
+    setFocus,
+    setQuiet,
+    cheer,
+    positionOf,
+    states,
+    joyCount,
+    actorOf: id => actors.get(id) || null,
     select(id) {
       selected = id;
+      const a = actors.get(id);
+      if (a) a.onSelect();
     },
     get selected() {
       return selected;

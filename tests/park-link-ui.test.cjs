@@ -238,6 +238,7 @@ test('partner unlock: a caught Pokémon at friendship 100 opens a Survivor partn
   r.friend = 100;
   p.residents.push(r);
   delete t.save.owned[16];
+  t.G.Park.Partner.collect(p); // (a friendship of 100 reaches its bond tiers once: written down before the snapshot)
   const snapshot = JSON.stringify(p.residents.find(x => x.id === r.id));
   t.G.ParkLinkUI.recheck();
   t.ui.render();

@@ -90,6 +90,13 @@
  * their reasons), the report, the waiting guardian's habitat checklist, the Guardian shrine placed with real clicks in the edit mode, the guardian moving
  * in, its profile, the Storage rule and the Pokédex marker; on a phone every button is 44 px and nothing scrolls sideways. SMOKE_SHOTS gets the screenshots.
  *   SMOKE_LEGENDS=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-legends node tools/smoke_park.js   (and 390x844; and =file for both)
+ * SMOKE_BOND=http (or =file) runs the FAVOURITE PARTNER and DIALOGUE MOMENTS steps (design doc 6.2; dev-park.html?dev so the Bond lab scenario sets the residents up):
+ * a partner chosen with REAL clicks (Residents, a profile, Make partner), the partner card of the Park popup (portrait, tier, next unlock, Talk), a REAL click
+ * on Talk (the line in the card, the speech bubble over the speaker in the scene, the caption and the live region), a bond moment that opens only when nothing
+ * else is open (Esc skips it) and the Memories of the profile, the Account switch "Dialogue moments" clicked off and on, the partner on the expedition team
+ * (Expedition popup, real clicks) leading the walk with its bonuses, and the partner's words in the report; on a phone every button is 44 px and nothing
+ * scrolls sideways. SMOKE_SHOTS gets the screenshots.
+ *   SMOKE_BOND=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-bond node tools/smoke_park.js   (and 390x844; and =file for both)
  * It serves the repository root itself (Node's http module only) on a free port of 127.0.0.1 and stops that server at
  * the end. Requests to any other host (Firebase, fonts...) are blocked, so the run never touches the network.
  */
@@ -241,6 +248,9 @@ async function main() {
   const REQUESTS = process.env.SMOKE_REQUESTS || ""; // "file" or "http": the visitor requests and nicknames run (the board, a claim, a reroll, a nickname)
   const RESEARCH = process.env.SMOKE_RESEARCH || ""; // "file" or "http": the Research Lab and research tree run (build the Lab, buy nodes with real clicks, see the effect)
   const LEGENDS = process.env.SMOKE_LEGENDS || ""; // "file" or "http": the legend trails run (a trail, the trust scene, the shrine, the guardian moving in)
+  const BOND = process.env.SMOKE_BOND || ""; // "file" or "http": the favourite partner and dialogue moments run (a partner, Talk, a bubble, a moment, the walk's leader)
+  if (BOND && BOND !== "file" && BOND !== "http")
+    throw new Error('SMOKE_BOND must be "file" or "http"');
   if (LEGENDS && LEGENDS !== "file" && LEGENDS !== "http")
     throw new Error('SMOKE_LEGENDS must be "file" or "http"');
   if (RESEARCH && RESEARCH !== "file" && RESEARCH !== "http")
@@ -255,7 +265,7 @@ async function main() {
     throw new Error('SMOKE_NURSERY must be "file" or "http"');
   if (AUDIO && AUDIO !== "file" && AUDIO !== "http")
     throw new Error('SMOKE_AUDIO must be "file" or "http"');
-  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || RESEARCH === "file" || LEGENDS === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
+  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || RESEARCH === "file" || LEGENDS === "file" || BOND === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
   if (PLOTS && PLOTS !== "file" && PLOTS !== "http")
     throw new Error('SMOKE_PLOTS must be "file" or "http"');
   const FILE_ROOT = require("url").pathToFileURL(ROOT).href + "/";
@@ -3617,8 +3627,280 @@ async function main() {
       return alive;
     };
 
+    // ---------------- BOND run (SMOKE_BOND=file|http): the favourite partner, Talk, a bubble, a moment, the Account switch and the walk's leader, with real clicks ----------------
+    const bondRun = async () => {
+      const base = BOND === "file" ? FILE_ROOT : server.url + "/";
+      const tag = (n) => `bond-${BOND}-${vw}x${vh}-${n}`;
+      const ev = (fn, ...a) => page.evaluate(fn, ...a);
+      const pshot = async (n) => (await sleep(420), shot(n)); // (a popup fades and rises for a moment)
+      const noOverflow = (what, sel = ".pk-pop:not(.under) .pk-dlg-body") =>
+        ev((sel) => {
+          const d = document.querySelector(sel);
+          return d ? d.scrollWidth - d.clientWidth : 0;
+        }, sel).then((over) => {
+          if (over > 1) throw new Error(what + " sticks out sideways by " + over + " px");
+        });
+      const tooSmall = (sel) => ev((sel) => [...document.querySelectorAll(sel)].filter((b) => b.getBoundingClientRect().height < 43.5 && b.getBoundingClientRect().width > 0).map((b) => (b.dataset.act || b.className) + ":" + Math.round(b.getBoundingClientRect().height)), sel);
+      const closeAll = () => ev(() => G.ParkUI.closeAll());
+      let who = 0; // the resident that becomes the partner
+      let alive = await step(
+        `open dev-park.html?dev over ${BOND}://: the Bond lab scenario sets the residents up, the bar has seven launchers, the partner slot is empty`,
+        async () => {
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev && window.G.ParkDev.bond, "the sandbox park and the bond dev API");
+          who = await ev(() => {
+            G.ParkUI.closeAll();
+            G.ParkDev.scenarios.apply("bond-lab");
+            G.ParkDev.bond.clear();
+            G.Park.Talk.reset();
+            G.ParkUI.closeAll();
+            G.ParkUI.render();
+            return G.ParkUI.park.residents[4].id; // a Pokémon at friendship 55: a Friend (tier 1)
+          });
+          const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
+          if (n !== 7) throw new Error(n + " launchers");
+          if (await ev(() => G.ParkUI.park.partner !== null)) throw new Error("a partner in the fresh scenario");
+          return "7 launchers, no partner";
+        },
+      );
+      alive =
+        alive &&
+        (await step("a partner is chosen with REAL clicks: Residents, the Pokémon, its profile's Bond block, Make partner; the profile says so and the slot is saved", async () => {
+          await realClick('#park-bar [data-arg="residents"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="residents"]'), "the Residents popup");
+          await realClick(`.pk-pop[data-popup="residents"] .pk-cell[data-act="select"][data-id="${who}"]`);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="profile"] [data-bond-card]'), "the profile with its Bond block");
+          const t0 = await text('.pk-pop[data-popup="profile"] [data-bond-card]');
+          if (!/Friend/.test(t0) || !/Next: Close friend at 70/.test(t0)) throw new Error("the Bond block says: " + t0);
+          await noOverflow("the profile");
+          await pshot(tag("1-profile-bond"));
+          await realClick('.pk-pop[data-popup="profile"] [data-act="partner-set"]');
+          await waitFor((id) => G.ParkUI.park.partner === id, "the partner to be saved", who);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="profile"] [data-partner-chip]'), "the partner chip");
+          const st = await ev(() => ({ bonus: document.querySelector("[data-partner-bonus]") ? document.querySelector("[data-partner-bonus]").innerText : "", saved: G.DB.save.park.partner }));
+          if (!/Friend: Leads the walk by default/.test(st.bonus)) throw new Error("the bonuses say: " + st.bonus);
+          return "Make partner: " + st.bonus.replace(/\s+/g, " ").slice(0, 80);
+        }));
+      alive =
+        alive &&
+        (await step("the Park popup has the partner card at the top (portrait, name, tier, next unlock, Talk); the bar still has seven launchers", async () => {
+          await closeAll();
+          await realClick('#park-bar [data-arg="park"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="park"] [data-partner-card]'), "the partner card");
+          const st = await ev(() => {
+            const c = document.querySelector("[data-partner-card]");
+            const sw = document.querySelector(".pk-switcher"),
+              strip = document.querySelector(".pk-pop[data-popup='park'] .pk-strip");
+            const y = (e) => e.getBoundingClientRect().top;
+            return { id: c.dataset.partnerCard, canvas: !!c.querySelector("canvas"), text: c.innerText.replace(/\s+/g, " "), talk: !!c.querySelector('[data-act="partner-talk"]'), order: y(sw) < y(c) && y(c) < y(strip), launchers: document.querySelectorAll("#park-bar-tabs .pk-btab").length };
+          });
+          if (!st.canvas || !st.talk || !st.order || st.launchers !== 7 || !/Friend/.test(st.text) || !/Close friend at 70/.test(st.text)) throw new Error(JSON.stringify(st));
+          await noOverflow("the Park popup");
+          await pshot(tag("2-partner-card"));
+          return st.text.slice(0, 110);
+        }));
+      alive =
+        alive &&
+        (await step("a REAL click on Talk: the line is in the card, a speech bubble stands over the speaker in the scene (one at a time), the caption and the polite live region carry it; the same tap again is held back by its cooldown", async () => {
+          await realClick('[data-partner-card] [data-act="partner-talk"]');
+          await waitFor(() => !!document.querySelector("[data-partner-say] .pk-say-t"), "the line in the card");
+          const st = await ev(() => {
+            const B = G.Park.Bubbles.current();
+            const live = document.getElementById("pk-live");
+            return { line: document.querySelector("[data-partner-say] .pk-say-t").textContent.replace(/[“”]/g, ""), bubble: B && B.text, rid: B && B.rid, queued: G.Park.Bubbles.queued(), live: live.textContent, role: live.getAttribute("role"), polite: live.getAttribute("aria-live"), voice: !document.getElementById("pk-voice").hidden, partner: G.ParkUI.park.partner };
+          });
+          if (!st.bubble || st.bubble !== st.line || st.rid !== st.partner || st.queued !== 0) throw new Error("the bubble: " + JSON.stringify(st));
+          if (st.role !== "status" || st.polite !== "polite" || !st.live.endsWith(st.line) || !st.voice) throw new Error("the live region: " + JSON.stringify(st));
+          await pshot(tag("3-talk-caption"));
+          await realClick('[data-partner-card] [data-act="partner-talk"]');
+          const same = await ev(() => document.querySelector("[data-partner-say] .pk-say-t").textContent.replace(/[“”]/g, ""));
+          if (same !== st.line) throw new Error("a second tap at once changed the line: " + same);
+          // close the popup: the bubble is over the speaker in the canvas (wait for the popup to leave, the bubble lasts about 4 s)
+          await page.keyboard.press("Escape");
+          await waitFor(() => !document.querySelector(".pk-pop"), "the popup to close");
+          await sleep(250);
+          const at = await ev(() => {
+            const a = G.Park.Residents.positionOf(G.ParkUI.park.partner);
+            const s = G.ParkUI.view.screenAt(a.x, a.y - a.h - (a.marked ? 34 : 10));
+            return { x: Math.round(s.x), y: Math.round(s.y), open: !!G.Park.Bubbles.current() };
+          });
+          if (!at.open) throw new Error("the bubble was gone before the screenshot");
+          await shot(tag("4-bubble-in-the-scene"));
+          return `"${st.line}" (bubble at ${at.x},${at.y})`;
+        }));
+      alive =
+        alive &&
+        (await step("the bubble is drawn on the canvas: its words are painted in the bubble font over the speaker" + (BOND === "http" ? ", and its paper colour is in the pixels next to it" : ""), async () => {
+          await ev(() => {
+            // (the frame's drawn text is recorded: a file:// canvas is tainted by its own pictures and cannot be read back)
+            window.__drawn = [];
+            const proto = CanvasRenderingContext2D.prototype;
+            if (!proto.__bondHooked) {
+              const orig = proto.fillText;
+              proto.fillText = function (...a) {
+                window.__drawn.push([String(a[0]), this.font]);
+                return orig.apply(this, a);
+              };
+              proto.__bondHooked = true;
+            }
+            G.Park.Talk.reset();
+            G.Park.Bubbles.clear();
+            G.Park.Talk.say(G.ParkUI.park, "tap", G.ParkUI.park.partner, { force: true });
+            G.ParkUI.bond.pump();
+          });
+          await sleep(500);
+          const words = await ev(() => ({ line: G.Park.Bubbles.current().text, drawn: [...new Set(window.__drawn.filter((d) => d[1].startsWith("13px")).map((d) => d[0]))] }));
+          if (words.drawn.join(" ").replace(/\s+/g, " ") !== words.line.replace(/\s+/g, " ")) throw new Error("the bubble's words were not painted: " + JSON.stringify(words));
+          if (BOND !== "http") return `painted in ${words.drawn.length} row(s): "${words.drawn.join(" / ")}"`;
+          const px = await ev(() => {
+            const cv = document.getElementById("park-cv"),
+              ctx = cv.getContext("2d");
+            const a = G.Park.Residents.positionOf(G.ParkUI.park.partner);
+            const s = G.ParkUI.view.screenAt(a.x, a.y - a.h - (a.marked ? 34 : 10));
+            const d = ctx.getImageData(Math.max(0, Math.round((s.x - 60) * (cv.width / cv.clientWidth))), Math.max(0, Math.round((s.y - 70) * (cv.height / cv.clientHeight))), Math.round(120 * (cv.width / cv.clientWidth)), Math.round(70 * (cv.height / cv.clientHeight))).data;
+            let paper = 0;
+            for (let i = 0; i < d.length; i += 4) if (d[i] > 245 && d[i + 1] > 240 && d[i + 2] > 225 && d[i + 2] < 250) paper++;
+            return { paper, open: !!G.Park.Bubbles.current() };
+          });
+          if (!px.open || px.paper < 60) throw new Error("no bubble on the canvas: " + JSON.stringify(px));
+          await shot(tag("5-bubble-pixels"));
+          return px.paper + " paper pixels";
+        }));
+      alive =
+        alive &&
+        (await step("a friendship that reaches a tier queues a bond moment; with a popup open it waits, with nothing open it opens by itself; Esc skips it; it is in the history and the Memories", async () => {
+          const id = await ev(() => G.ParkUI.park.residents[6].id); // friendship 39: one point short of Friend
+          await closeAll();
+          await ev(() => G.ParkUI.open("bag"));
+          await ev((id) => G.ParkDev.bond.setTier(id, 1), id);
+          await sleep(1600);
+          if ((await popups()).join() !== "bag") throw new Error("the moment opened over another popup: " + (await popups()).join());
+          await closeAll();
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="moment"] [data-moment="1"]'), "the moment popup");
+          const st = await ev(() => ({ title: document.querySelector('.pk-pop[data-popup="moment"] h2').innerText, lines: document.querySelectorAll(".pk-moment-lines p").length, narr: document.querySelectorAll(".pk-moment-lines p.narr").length, text: document.querySelector("[data-moment]").innerText.replace(/\s+/g, " ") }));
+          if (!/^A moment with /.test(st.title) || st.lines < 3 || st.lines > 4 || st.narr !== 1 || !/Became friends with the player/.test(st.text)) throw new Error(JSON.stringify(st));
+          await noOverflow("the moment popup");
+          await pshot(tag("6-moment"));
+          await page.keyboard.press("Escape");
+          await waitFor(() => !document.querySelector(".pk-pop"), "the moment to close");
+          const hist = await ev((id) => G.ParkUI.park.residents.find((r) => r.id === id).hist.filter((h) => h.k === "tier").map((h) => h.t), id);
+          if (hist.join() !== "1") throw new Error("history " + hist);
+          await ev((id) => G.ParkUI.open("profile", id), id);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="profile"] [data-bond-card] details summary'), "the Memories");
+          await realClick('.pk-pop[data-popup="profile"] [data-bond-card] details summary');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="profile"] [data-act="memory"]'), "the memory button");
+          await pshot(tag("7-memories"));
+          await realClick('.pk-pop[data-popup="profile"] [data-act="memory"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="moment"] [data-replay="1"]'), "the replay");
+          await realClick('.pk-pop[data-popup="moment"] [data-act="moment-go"]');
+          await waitFor(() => (document.querySelectorAll(".pk-pop").length === 1), "back to the profile");
+          return st.title;
+        }));
+      alive =
+        alive &&
+        (await step("the Account popup has the Dialogue moments switch next to the sound card; a REAL click turns it off (saved in the park save), and a tier reached then makes no moment", async () => {
+          await closeAll();
+          await realClick("#park-bar .pk-stats");
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="status"] [data-moments-card]'), "the switch");
+          const before = await text('[data-act="moments-toggle"]');
+          if (!/on$/.test(before)) throw new Error("the switch says: " + before);
+          await noOverflow("the Account popup");
+          await page.$eval("[data-moments-card]", (e) => e.scrollIntoView({ block: "center" }));
+          await pshot(tag("8-account-switch"));
+          await realClick('[data-act="moments-toggle"]');
+          await waitFor(() => G.ParkUI.park.settings.moments === false, "the switch to be saved");
+          const after = await text('[data-act="moments-toggle"]');
+          if (!/off$/.test(after)) throw new Error("the switch says: " + after);
+          await closeAll();
+          const id = await ev(() => G.ParkUI.park.residents[3].id); // friendship 20
+          await ev((id) => G.ParkDev.bond.setTier(id, 1), id);
+          await sleep(1700);
+          if ((await popups()).length) throw new Error("a moment opened with the switch off: " + (await popups()).join());
+          await realClick("#park-bar .pk-stats");
+          await realClick('[data-act="moments-toggle"]');
+          await waitFor(() => G.ParkUI.park.settings.moments === true, "the switch back on");
+          await closeAll();
+          return "on -> off -> on";
+        }));
+      alive =
+        alive &&
+        (await step("the partner on the expedition team (real clicks in Expedition) leads the walk, with its bonuses in the walk's numbers; a retreat brings the report with its words", async () => {
+          await ev((id) => {
+            G.ParkDev.bond.setFriend(id, 100);
+            const p = G.ParkUI.park;
+            for (const r of p.residents) r.stamina = 10;
+            G.Park.Talk.clearMoments();
+            G.ParkUI.render();
+          }, who);
+          await realClick('#park-bar [data-act="open"][data-arg="expedition"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="expedition"]'), "the Expedition popup");
+          // the other two first, the partner last: it still leads
+          const others = await ev((id) => G.ParkUI.park.residents.filter((r) => r.id !== id && r.stamina >= 2).slice(0, 2).map((r) => r.id), who);
+          for (const [i, pick] of [...others, who].entries()) {
+            await realClick('.pk-pop[data-popup="expedition"] [data-act="push"][data-arg="pick"]');
+            await waitFor(() => !!document.querySelector('.pk-pop[data-popup="pick"]'), "the roster");
+            await realClick(`.pk-pop[data-popup="pick"] .pk-cell[data-act="team-add"][data-id="${pick}"]`);
+            await waitFor((n) => document.querySelectorAll('.pk-pop[data-popup="expedition"] .pk-slot.full').length === n, `${i + 1} team member(s)`, i + 1);
+          }
+          await noOverflow("the Expedition popup");
+          await pshot(tag("9-team"));
+          await realClick('.pk-pop[data-popup="expedition"] [data-act="depart"]');
+          await waitFor(() => G.Park.ExploreHost.active && G.Park.ExploreHost.session && document.getElementById("pkx-loading").classList.contains("hidden"), "the walk on screen");
+          const st = await ev((id) => {
+            const s = G.Park.ExploreHost.session;
+            return { leader: s.leader().id, first: s.members[0].id, idx: s.leaderIdx, partner: id, team: G.ParkUI.park.expedition.team.join(), members: s.members.map((m) => [m.id, m.cdMul, m.restMul, m.energyCut]) };
+          }, who);
+          if (st.leader !== who || st.first !== who || st.idx !== 0) throw new Error("the partner does not lead: " + JSON.stringify(st));
+          if (!st.members.every((m) => m[1] === 0.95 && m[2] === 1.1) || st.members[0][3] !== 1) throw new Error("the bonuses: " + JSON.stringify(st.members));
+          await sleep(900);
+          await shot(tag("10-walk-leader"));
+          await page.keyboard.press("Escape");
+          await waitFor(() => !document.getElementById("pkx-pause").classList.contains("hidden"), "the pause menu");
+          await realClick('#pkx-pause [data-pkx="retreat"]');
+          await realClick('#pkx-pause [data-pkx="retreat"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="report"]'), "the expedition report");
+          const say = await ev(() => (document.querySelector("[data-report-say]") ? document.querySelector("[data-report-say]").innerText.replace(/\s+/g, " ") : ""));
+          await pshot(tag("11-report"));
+          await realClick('.pk-pop[data-popup="report"] [data-act="report-done"]');
+          await waitFor(() => !document.querySelector(".pk-pop") && !document.getElementById("park-app").classList.contains("walking"), "the park view to come back");
+          if (!say) throw new Error("the report has no words of the partner");
+          return `leader ${st.leader}; bonuses ${JSON.stringify(st.members[0].slice(1))}; report: ${say.slice(0, 70)}`;
+        }));
+      alive =
+        alive &&
+        (await step(vw < 700 ? "the phone rules: every button of the partner card, the Bond block and the moment is at least 44 px tall, nothing scrolls sideways" : "desktop: the partner card, the Bond block and the moment popup do not scroll sideways", async () => {
+          await closeAll();
+          await realClick('#park-bar [data-arg="park"]');
+          await waitFor(() => !!document.querySelector("[data-partner-card]"), "the card");
+          await noOverflow("the Park popup");
+          let small = await tooSmall(".pk-pop:not(.under) [data-partner-card] .btn");
+          await closeAll();
+          await ev((id) => G.ParkUI.open("profile", id), who);
+          await waitFor(() => !!document.querySelector("[data-bond-card]"), "the profile");
+          await noOverflow("the profile");
+          small = small.concat(await tooSmall(".pk-pop:not(.under) [data-bond-card] .btn"));
+          await closeAll();
+          await ev((id) => G.ParkUI.open("moment", { rid: id, tier: 3, replay: true }), who);
+          await waitFor(() => !!document.querySelector("[data-moment]"), "the moment");
+          await noOverflow("the moment popup");
+          small = small.concat(await tooSmall(".pk-pop:not(.under) [data-moment] .btn"));
+          if (vw < 700) await pshot(tag("12-phone-moment"));
+          await closeAll();
+          if (vw < 700) {
+            await realClick('#park-bar [data-arg="park"]');
+            await waitFor(() => !!document.querySelector("[data-partner-card]"), "the card");
+            await pshot(tag("13-phone-card"));
+            await closeAll();
+          }
+          if (vw < 700 && small.length) throw new Error(small.length + " buttons are under 44 px: " + small.slice(0, 4).join(", "));
+          return vw < 700 ? "44 px buttons on the phone" : "no overflow";
+        }));
+      return alive;
+    };
+
     let alive = true;
     if (DEV) alive = await devRun();
+    else if (BOND) alive = await bondRun();
     else if (LEGENDS) alive = await legendsRun();
     else if (RESEARCH) alive = await researchRun();
     else if (LINK) alive = await linkRun();

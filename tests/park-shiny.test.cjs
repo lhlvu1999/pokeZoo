@@ -177,7 +177,7 @@ test('record: version 3 may carry a shiny, an older one never; a hand-edited shi
 });
 
 test('the save: a trail without a shiny flag (an older version) loads unchanged, and the park version is 17 (the requests, the research tree and the legend trails came after the shiny encounters)', () => {
-  assert.equal(P.VERSION, 17);
+  assert.equal(P.VERSION, 18);
   const g = game();
   assert.ok(X.start(g.p, g.team, g.pk.id, 5).ok);
   const raw = clone(g.p);

@@ -92,6 +92,7 @@ G.Park.AudioConfig = (() => {
     "edit.invalid": 220,
     "park.switch": 400,
     "park.newcomer": 500,
+    "park.talk": 1200,
     "egg.turn": 120,
     "egg.crack": 200,
   };
@@ -311,6 +312,14 @@ G.Park.AudioConfig = (() => {
     // the visitor requests (js/ui/park-requests-ui.js): claiming plays the jingle, a reroll the soft tick
     "req-claim": "park.request",
     "req-reroll": "ui.tab",
+    // the favourite partner and the bond moments (js/ui/park-bond-ui.js): the lines play their own soft chime (park.talk), a moment its arpeggio (park.bond)
+    talk: "",
+    "partner-talk": "",
+    "partner-set": "park.friend",
+    "partner-clear": "ui.close",
+    "moments-toggle": "ui.tab",
+    "moment-go": "ui.confirm",
+    memory: "ui.open",
     // the legend trails (js/ui/park-legends-ui.js): starting a trail has its own sound; the cards of the trust scene play their own (legend.trust, legend.trustdown)
     "legend-start": "legend.start",
     "legend-answer": "ui.click",
@@ -427,6 +436,8 @@ G.Park.AudioConfig = (() => {
     "store.in": ["farewell", 0.05],
     "store.release": ["farewell", 0.05],
     "egg.hatch": ["hatch", 1.3], // the newborn's cry after the jingle (the species is owned by then, so it always cries)
+    "park.talk": ["talk", 0.1], // a resident speaks: its cry, very softly, after the chime
+    "park.bond": ["talk", 0.7], // a bond moment: the same soft cry after the arpeggio
   };
   C.CRY_INSTEAD = ["walk.notice"];
 
@@ -802,6 +813,7 @@ G.Park.AudioConfig = (() => {
       calmed: [0.9, true],
       evolve: [1, true],
       hatch: [1, true],
+      talk: [0.55, false, true], // a line spoken in the park: quiet, soft, it never ducks the music
       farewell: [1, true, true], // the third value: the quiet, lower farewell
       test: [1, true],
     },

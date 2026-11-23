@@ -182,6 +182,20 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/park/legends.js', 'js/park/explore-host.js'],
     ['js/park/legends.js', 'js/ui/park-legends-ui.js'],
     ['js/ui/park-legends-ui.js', 'js/ui/park-ui.js'],
+    // Friendship and the favourite partner: the numbers and the words, the pure choice of a line, the rules (the park, the storage, the walk host and the screens call them), the bubbles, then the screens before the page.
+    ['js/park/bond-config.js', 'js/park/dialogue.js'],
+    ['js/park/dialogue-config.js', 'js/park/dialogue.js'],
+    ['js/park/bond-config.js', 'js/park/partner.js'],
+    ['js/park/dialogue.js', 'js/park/talk.js'],
+    ['js/park/partner.js', 'js/park/talk.js'],
+    ['js/park/partner.js', 'js/park/park.js'],
+    ['js/park/talk.js', 'js/park/park.js'],
+    ['js/park/talk.js', 'js/park/explore-host.js'],
+    ['js/park/partner.js', 'js/park/explore-host.js'],
+    ['js/park/bubbles.js', 'js/park/residents.js'],
+    ['js/park/partner.js', 'js/park/residents.js'],
+    ['js/park/talk.js', 'js/ui/park-bond-ui.js'],
+    ['js/ui/park-bond-ui.js', 'js/ui/park-ui.js'],
     ['js/link/link.js', 'js/ui/park-ui.js']
   ];
   const leaked = files.find(f => DEV_FILE.test(f));

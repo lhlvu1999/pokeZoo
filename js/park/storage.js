@@ -122,12 +122,14 @@ G.Park.Storage = (() => {
     const c = canStore(p, resId);
     if (!c.ok) return c;
     const r = P().find(p, resId);
+    if (P().Talk) P().Talk.note(p, "store", r.id); // a gentle goodbye for now (talk.js)
     const rec = JSON.parse(JSON.stringify(r));
     rec.job = null;
     rec.storedAt = now;
     p.residents.splice(p.residents.indexOf(r), 1);
     p.team = p.team.filter((id) => id !== r.id);
     box(p).push(rec);
+    if (P().Partner) P().Partner.reconcile(p); // the favourite partner that goes to Storage leaves the slot
     return {
       ok: true,
       name: nameOf(rec),
@@ -222,6 +224,7 @@ G.Park.Storage = (() => {
       );
     else E().add(p, "coins", -c.cost.coins);
     p.residents.push(rec);
+    if (P().Talk) P().Talk.note(p, "withdraw", rec.id);
     return { ok: true, cost: c.cost, warn: c.warn, resident: rec };
   }
 
@@ -270,6 +273,7 @@ G.Park.Storage = (() => {
         reward: c.reward,
       };
     const name = nameOf(rec);
+    if (P().Talk) P().Talk.note(p, "release", rec.id); // a farewell (talk.js)
     box(p).splice(box(p).indexOf(rec), 1);
     const reward = P().payRelease(p, rec, {
       parkId: rec.park,

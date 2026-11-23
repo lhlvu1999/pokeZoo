@@ -25,6 +25,12 @@ const FILES = [
   'js/park/breeding-config.js',
   'js/park/breeding.js',
   'js/park/traits.js',
+  'js/park/bond-config.js',
+  'js/park/dialogue-config.js',
+  'js/park/dialogue.js',
+  'js/park/partner.js',
+  'js/park/talk.js',
+  'js/park/bubbles.js',
   ...['config', 'rng', 'mapgen', 'status', 'traversal', 'supplies', 'hazards', 'camps', 'abilities', 'team', 'wild', 'objectives', 'session'].map(f => `js/explore/${f}.js`),
   'js/park/biomes.js',
   'js/park/size-config.js',
@@ -69,7 +75,7 @@ const FILES = [
 ];
 
 /** The dev-mode scripts (js/park/dev*.js): loaded only by boot({ dev: true }), with `?dev` in the address. */
-const DEV_FILES = ['js/park/dev-data.js', 'js/park/dev.js', 'js/park/dev-lab.js', 'js/park/dev-nursery.js', 'js/park/dev-link.js', 'js/park/dev-shiny.js', 'js/park/dev-requests.js', 'js/park/dev-research.js', 'js/park/dev-legends.js'];
+const DEV_FILES = ['js/park/dev-data.js', 'js/park/dev.js', 'js/park/dev-lab.js', 'js/park/dev-nursery.js', 'js/park/dev-link.js', 'js/park/dev-shiny.js', 'js/park/dev-requests.js', 'js/park/dev-research.js', 'js/park/dev-legends.js', 'js/park/dev-bond.js'];
 
 /**
  * Loads everything in a fresh context and returns its G. `o.dev` also loads the dev scripts with `?dev` (or `o.search`) in the

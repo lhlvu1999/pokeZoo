@@ -976,7 +976,54 @@
       tabShiny() + // the Shiny lab (js/park/dev-shiny.js)
       tabRequests() + // the visitor requests lab (js/park/dev-requests.js)
       (D.research ? tabResearch() : "") + // the research lab (js/park/dev-research.js)
-      (D.legends ? tabLegends() : "") // the Legends lab (js/park/dev-legends.js)
+      (D.legends ? tabLegends() : "") + // the Legends lab (js/park/dev-legends.js)
+      (D.bond ? tabBond() : "") // the Bond lab (js/park/dev-bond.js)
+    );
+  }
+
+  // ================= the Bond lab (Tools) =================
+
+  /** The favourite partner and the dialogue of the sandbox: the partner and the tier of every resident, the moments, every line of any cell, the self-check and 1000 selections. */
+  function tabBond() {
+    const k = D.bond,
+      st = k.state(),
+      BC = P.BondConfig,
+      DC = P.DialogueConfig;
+    const rows = st.residents
+      .map(
+        (r) => `<tr data-bd-res="${r.id}"><td>#${r.id} <b>${esc(r.name)}</b> ${r.partner ? tag("partner", "ok") : ""}${r.stored ? tag("storage") : ""}<br><span class="dv-note">${esc(nameOf(r.dex))} · ${esc(r.pers)}</span></td>
+          <td>friendship ${r.friend}<br>${tag("tier " + r.tier + ": " + BC.TIERS[r.tier].name)}</td>
+          <td><span class="dv-note">seen bits ${r.seen} · memories: ${r.memories.length ? r.memories.join(", ") : "none"}</span></td>
+          <td>${r.partner ? btn("bdClear", "Clear partner", "", "ghost") : btn("bdPartner", "Make partner", r.id, "ghost")} ${[0, 1, 2, 3].map((t) => btn("bdTier", "Tier " + t, r.id + ":" + t, "ghost")).join(" ")} ${btn("bdReset", "Forget tiers", r.id, "ghost")}</td></tr>`,
+      )
+      .join("");
+    const persOpts = DC.PERSONALITIES.map((x) => [x, x]),
+      tierOpts = BC.TIERS.map((t) => [t.id, `${t.id} ${t.name}`]),
+      evOpts = Object.keys(DC.EVENTS).map((e) => [e, e + (DC.EVENTS[e].common ? " (common)" : "")]);
+    const out = ui.bdOut;
+    const chk2 = ui.bdCheck;
+    return (
+      sec(
+        "Bond lab: the partner and the tiers",
+        `<p class="dv-note" data-bd-state>Partner: ${st.partner != null ? "#" + st.partner : "nobody"} · Dialogue moments: ${st.moments ? "on" : "off"} · moments waiting: ${st.waiting}</p>` +
+          `<table class="dv-table" data-bd-table><tr><th>Resident</th><th>Bond</th><th>Moments</th><th>Do it through the rules</th></tr>${rows}</table>` +
+          row(sel("bdRes", resOpts(), st.residents[0] ? st.residents[0][0] || st.residents[0].id : "", "Resident"), sel("bdMomentTier", [[1, "1 Friend"], [2, "2 Close friend"], [3, "3 Best friend"]], 1, "Tier"), btn("bdQueue", "Queue the moment (plays when nothing blocks)"), btn("bdView", "Open the moment now", "", "gold"), num("bdFriend", 50, 0, 100), btn("bdFriend", "Set friendship")),
+        "Raising a friendship past a tier through the commit writes the history line, the memory and queues the moment, exactly like the game. Forget tiers brings the friendship under the first tier, so the moments come again.",
+      ) +
+      sec(
+        "Lines: every line of a cell",
+        row(sel("bdPers", persOpts, "Calm", "Personality"), sel("bdTier", tierOpts, 1, "Tier"), sel("bdEvent", evOpts, "tap", "Event"), num("bdN", 0, 0, 999), btn("bdLines", "List the lines", "", "gold"), btn("bdSay", "Say one (counter n)")) +
+          (out ? `<div data-bd-out><p class="dv-note">${esc(out.title)}</p>${out.body}</div>` : ""),
+        "A cell is (personality, bond tier, event). The tier picks the tone group: common events a / b / c (tier 0 / 1-2 / 3), rare events lo / hi (tiers 0-1 / 2-3).",
+      ) +
+      sec(
+        "Validate the tables and see the variety",
+        row(btn("bdCheck", "Validate the tables", "", "gold"), btn("bdSim", "1000 selections of the cell above"), btn("bdSelf", "Self-check: every cell, 1000 selections each")) +
+          (chk2
+            ? `<div data-bd-check class="dv-msg ${chk2.ok ? "ok" : "bad"}">${esc(chk2.text)}${chk2.problems && chk2.problems.length ? `<br>${chk2.problems.slice(0, 40).map(esc).join("<br>")}` : ""}</div>`
+            : ""),
+        "Every cell needs 3 lines (common events) or 2 (rare ones); no line over 90 characters, no stray placeholder, no forbidden word, no duplicate; the moment scripts have 3 or 4 lines and about 40 words.",
+      )
     );
   }
 
@@ -2179,6 +2226,64 @@
     lgCheck() {
       ui.lgCheck = D.legends.selfCheck();
       say(ui.lgCheck.ok, ui.lgCheck.ok ? "Every trail can be completed" : `${ui.lgCheck.problems.length} problems`);
+    },
+    // Bond lab
+    bdPartner(arg) {
+      const r = D.bond.choose(+arg);
+      say(r, r.ok ? `${r.name} is the partner` : r.why);
+    },
+    bdClear: () => say(D.bond.clear(), "The partner slot is empty"),
+    bdTier(arg) {
+      const [id, tier] = arg.split(":").map(Number);
+      const r = D.bond.setTier(id, tier);
+      say(r, r.ok ? `Friendship ${r.friend}: tier ${r.tier}` : r.why);
+    },
+    bdFriend() {
+      const r = D.bond.setFriend(+val("bdRes", 0), +val("bdFriend", 50));
+      say(r, r.ok ? `Friendship ${r.friend}: tier ${r.tier}` : r.why);
+    },
+    bdReset: (arg) => say(D.bond.resetBond(+arg), "Its tiers are forgotten: the moments can come again"),
+    bdQueue() {
+      const r = D.bond.queueMoment(+val("bdRes", 0), +val("bdMomentTier", 1));
+      say(r, r.ok ? `Queued (${r.waiting} waiting): close the DEV popup and it plays` : r.why);
+    },
+    bdView() {
+      const id = +val("bdRes", 0),
+        tier = +val("bdMomentTier", 1);
+      if (!D.bond.momentScript(id, tier)) return say(false, "That Pokémon has no moment there (it must live in a park).");
+      if (!P.find(park(), id)) return say(false, "Bring it out of Storage first.");
+      G.ParkUI.push("moment", { rid: id, tier, replay: true });
+      say(true, "The moment is open");
+    },
+    bdLines() {
+      const r = D.bond.lines(val("bdPers", "Calm"), +val("bdTier", 1), val("bdEvent", "tap"));
+      if (!r.ok) return say(false, r.why);
+      ui.bdOut = {
+        title: `${val("bdPers", "Calm")} · tier ${r.tier} · ${r.event} · group ${r.group} · placeholders ${r.ph.map((x) => "{" + x + "}").join(" ")} · ${r.who}`,
+        body: r.lines.map((g) => `<p class="dv-note">${esc(g.kind)} (${g.text.length})</p><ul class="dv-list" data-bd-lines>${g.text.map((t) => `<li>${esc(t)} <span class="dv-note">${t.length}</span></li>`).join("")}</ul>`).join(""),
+      };
+      say(true, `${r.lines.reduce((n, g) => n + g.text.length, 0)} lines`);
+    },
+    bdSay() {
+      const r = D.bond.say(val("bdPers", "Calm"), +val("bdTier", 1), val("bdEvent", "tap"), +val("bdN", 0));
+      if (!r.ok) return say(false, r.why);
+      ui.bdOut = { title: `${val("bdPers", "Calm")} · tier ${r.line.tier} · ${r.line.event} · counter ${val("bdN", 0)} · from ${r.line.src}`, body: `<p class="pk-say" data-bd-line>${esc(r.line.text)}</p>` };
+      say(true, "A line");
+    },
+    bdCheck() {
+      const c = D.bond.check();
+      ui.bdCheck = { ok: c.ok, text: c.ok ? `The tables are valid: ${c.counts.voiceLines} lines of the five voices` : `${c.errors.length} problem(s)`, problems: c.errors };
+      say(c.ok, ui.bdCheck.text);
+    },
+    bdSim() {
+      const s = D.bond.simulate(1000, val("bdPers", "Calm"), +val("bdTier", 1), val("bdEvent", "tap"));
+      ui.bdCheck = { ok: !s.immediateRepeats, text: `${s.n} selections: ${s.distinct} different lines, ${s.immediateRepeats} immediate repeats`, problems: [] };
+      say(ui.bdCheck.ok, ui.bdCheck.text);
+    },
+    bdSelf() {
+      const s = D.bond.selfCheck();
+      ui.bdCheck = { ok: s.ok, text: s.ok ? `Every one of ${s.cells} cells gives variety and no immediate repeat in 1000 selections; the tables are valid` : `${s.problems.length} problem(s)`, problems: s.problems };
+      say(s.ok, ui.bdCheck.text);
     },
     // visitor requests lab
     rqComplete: (arg) => say(D.requests.complete(+arg, field("rqPark") || undefined), "Request met: it waits to be claimed"),

@@ -48,6 +48,7 @@ G.ParkUI = (() => {
     LinkUI = G.ParkLinkUI, // the Survivor link: supplies, companions, partner toasts (js/ui/park-link-ui.js)
     RequestsUI = G.ParkRequestsUI, // the visitor board: the Visitors card, its popup and the alert (js/ui/park-requests-ui.js)
     LegendsUI = G.ParkLegendsUI, // the legend trails: the Legends popup, the trust scene, the cards and the alert (js/ui/park-legends-ui.js)
+    BondUI = G.ParkBondUI, // the favourite partner, the speech bubbles and the bond moments (js/ui/park-bond-ui.js)
     ResearchUI = G.ParkResearchUI, // the Research Lab and the research tree: its cards, the tree popup, its confirm step and the alert (js/ui/park-research-ui.js)
     Edit = G.ParkEditUI;
   const $ = (id) => document.getElementById(id);
@@ -636,6 +637,7 @@ G.ParkUI = (() => {
   Object.assign(POPUPS, RequestsUI.POPUPS); // the visitor requests popup
   Object.assign(POPUPS, ResearchUI.POPUPS); // the research tree and its confirm step
   Object.assign(POPUPS, LegendsUI.POPUPS); // the legend trails
+  Object.assign(POPUPS, BondUI.POPUPS); // the bond moment popup
 
   const stack = []; // the open popups; the last one is the live one
   let popupSeq = 0;
@@ -736,6 +738,7 @@ G.ParkUI = (() => {
       const t = P.Legends.trailOf(n.trail);
       if (!t) continue;
       const g = S.name(t.dex);
+      if (n.k === "arrived" || n.k === "unlocked") P.Talk.remark(p, "legend", cur().id, { exclude: p.residents.filter((r) => r.legend).map((r) => r.id) }); // the partner (or the closest friend) is moved (talk.js)
       if (n.k === "unlocked") toast(`${g} answers: the steps of "${t.name}" are done. Set out from the ${P.Biomes.get(t.biome).name} park to meet it.`, 4500);
       else if (n.k === "arrived") {
         snd("legend.stays", { dex: t.dex });
@@ -754,6 +757,7 @@ G.ParkUI = (() => {
     const news = dexNews();
     if (news) toast(news, 4500);
     legendNews();
+    BondUI.sync(p); // the partner's heart and its follow rule in the scene
     renderBar();
     renderPreviewBar(); // the slim bar of an expansion preview, when one is on (its Confirm follows the coins)
     Edit.refresh(); // the toolbar and the selection panel of the edit mode, when it is on
@@ -1318,6 +1322,7 @@ G.ParkUI = (() => {
             ${r.shiny ? `<p class="pk-muted">${r.shinyKept ? `A shiny, but ${esc(S.name(r.dex))} has no shiny sheets yet: it shows in normal colours and keeps its shine for a later form.` : "A shiny: only its colours are special. Friendship and park skill are the same as any other."}</p>` : ""}
             ${bar("Stamina", r.stamina * 10, `${Math.floor(r.stamina)}/${P.MAX_STAMINA}`)}${bar("Happiness", r.happy, r.happy)}${bar("Friendship", r.friend, Math.floor(r.friend))}</div></div>
         ${nickBlock(r)}
+        ${BondUI.profileBlock(p, r)}
         <p><b>${sk.name}</b>: ${sk.text}</p>
         ${r.legend ? `<p class="pk-muted" data-guardian-note>${name(r)} stays by its own choice and guards ${esc(pk.name)}: it does not work, go on expeditions, move to another park, evolve or have eggs, and it is never released. It can rest in Storage.</p>` : ""}
         <p class="pk-muted">Lives in ${esc(pk.name)}. ${esc(fit.text)}</p>
@@ -1412,6 +1417,7 @@ G.ParkUI = (() => {
       rk = E.rankInfo(p.rep);
     return (
       switcherHtml() +
+      BondUI.partnerCard(p) +
       strip(
         stat(
           "Health",
@@ -1496,6 +1502,7 @@ G.ParkUI = (() => {
           <div class="pk-rep wide"><span class="bar"><i style="width:${rk.pct}%"></i></span></div>
           <p class="pk-muted">Reputation ${Math.floor(p.rep)} · ${toNext}. Rank unlocks more parks. It is earned from new residents, catches, expedition returns and thriving parks.</p></div>
         ${P.Audio ? P.Audio.settingsHtml() : ""}
+        ${BondUI.accountCard(p)}
         ${LinkUI.accountCard()}
         <div class="pk-card"><h3>Account</h3><p class="pk-muted" translate="no">${acct}</p>
           <div class="pk-actions">${G.DB.mode === "cloud" && !G.DB.guest ? '<button type="button" class="btn small" data-act="save">Save</button>' : ""}
@@ -2187,7 +2194,11 @@ G.ParkUI = (() => {
       case "duty": {
         const r = H.setDuty(p, id, arg === "1");
         if (!r.ok) toast(r.why);
-        else changed();
+        else {
+          P.Talk.note(p, arg === "1" ? "work" : "rest", id); // a word about the new job, or the rest (talk.js)
+          BondUI.pump();
+          changed();
+        }
         break;
       }
       case "team-add":
@@ -2615,6 +2626,7 @@ G.ParkUI = (() => {
         else if (RequestsUI.handles(a)) RequestsUI.act(a, el); // the visitor board: claim, new idea
         else if (ResearchUI.handles(a)) ResearchUI.act(a, el); // the research tree: pick a node, confirm it, upgrade the Lab
         else if (LegendsUI.handles(a)) LegendsUI.act(a, el); // the legend trails: start, answer, a card of the trust scene
+        else if (BondUI.handles(a)) BondUI.act(a, el); // the partner, Talk, the bond moments and the Account switch
         break;
     }
   }
@@ -2626,6 +2638,8 @@ G.ParkUI = (() => {
     if (!r) return;
     const from = r.dex,
       label = P.nameOf(r);
+    P.Talk.note(p, "evolve_pre", id); // "something is changing": shown as a caption over the scene (talk.js)
+    BondUI.pump();
     const res = Ev.evolve(p, id, to, { edge });
     if (!res.ok) {
       toast(res.why, 4000);
@@ -2705,7 +2719,7 @@ G.ParkUI = (() => {
     P.commit(p);
     if (report) {
       // The report opens as a popup; it stays reachable in Expedition until dismissed.
-      lastReport = { title: reportTitle(report), html: reportHtml(report) };
+      lastReport = { title: reportTitle(report), html: BondUI.reportQuote() + reportHtml(report) }; // the partner's (or the leader's) words about the walk come first
       if (report.shiny) snd("shiny.join", { dex: report.shiny.dex }); // the shiny jingle, once, when it joins
       openPopup("report");
     } else {
@@ -3230,6 +3244,7 @@ G.ParkUI = (() => {
     R.drawFx(ctx);
     M.drawSky(ctx, t, B.weatherNow(pk.biome, pk.seed).id, vis);
     ctx.restore();
+    BondUI.draw(ctx, w, h); // the speech bubble over its speaker (CSS pixels)
     const ms = performance.now() - t0;
     frameStats.n++;
     frameStats.total += ms;
@@ -3252,11 +3267,13 @@ G.ParkUI = (() => {
         p.tickAt = Date.now();
       }
       for (const pk of p.parks)
-        if (pk.upkeep.short && !wasShort.has(pk.id))
+        if (pk.upkeep.short && !wasShort.has(pk.id)) {
           toast(
             `${pk.name}: upkeep is overdue. Visitors tip less until you can pay it.`,
             4000,
           );
+          P.Talk.remark(p, "upkeep", pk.id); // the partner (or the closest friend) says it gently (talk.js)
+        }
       P.commit(p);
       if (back && back.away >= 60000 && !isOpen("announce") && !Host.active)
         pushPopup("announce", { back });
@@ -3277,6 +3294,12 @@ G.ParkUI = (() => {
     const sz = P.sizeInfo(p, cur().id);
     if (P.Audio)
       P.Audio.syncPark(cur().biome, B.weatherNow(cur().biome, cur().seed).id); // the theme and weather beds follow the park on screen
+    R.setQuiet(Edit.active || !!preview); // no joy flourishes while the park is being edited or an expansion previewed
+    if (!Host.active) {
+      const f = view.worldAt(w / 2, h / 2);
+      R.setFocus(f.x, f.y); // the partner at best-friend tier stays near the middle of what the player looks at
+    }
+    BondUI.frame(p);
     $("park-hint").textContent = Edit.active
       ? editHint
       : preview
@@ -3291,6 +3314,10 @@ G.ParkUI = (() => {
     const at = view.worldAt(e.clientX - rect.left, e.clientY - rect.top); // the same transform as the edit mode and the preview
     const id = R.pick(at.x, at.y);
     R.select(id);
+    if (id) {
+      P.Talk.say(p, "tap", id); // a tap is answered (a bubble over it, within its cooldown), whatever else opens
+      BondUI.pump();
+    }
     // A resident opens its profile popup; closing it returns to the scene with the selection kept.
     if (id) openPopup("profile", id);
     else render();
@@ -3696,6 +3723,9 @@ G.ParkUI = (() => {
     ctx = cv.getContext("2d");
     resize();
     showPark(P.currentPark(p).id);
+    P.Talk.reset(); // another account's session must not leave lines or moments behind
+    BondUI.reset();
+    BondUI.onStart(); // the partner (or the closest friend) says hello in a moment
     const starter = p.residents.find((r) => r.from === "starter");
     if (fresh && starter) {
       R.select(starter.id);
@@ -3791,6 +3821,25 @@ G.ParkUI = (() => {
     G.Icons.installCss();
     watchArt();
     EvUI.init({ esc, spr, ico, itm, emb, bar, name });
+    BondUI.init({
+      park: () => p,
+      cur,
+      esc,
+      spr,
+      ico,
+      bar,
+      name,
+      toast,
+      render,
+      changed,
+      push: (id, arg) => pushPopup(id, arg),
+      closeTop: () => closePopup(),
+      popupOpen,
+      sceneOn: () => !Host.active && !!M.active && !!sceneId,
+      canMoment: () => !popupOpen() && !Host.active && !busy && !Edit.active && !preview && !!sceneId,
+      weatherId: () => B.weatherNow(cur().biome, cur().seed).id,
+      screenAt: (x, y) => view.screenAt(x, y),
+    });
     NurseryUI.init({
       park: () => p,
       cur,
@@ -4005,6 +4054,8 @@ G.ParkUI = (() => {
     research: ResearchUI,
     /** The legend trails and the trust scene (js/ui/park-legends-ui.js). */
     legends: LegendsUI,
+    /** The favourite partner, the speech bubbles and the bond moments (js/ui/park-bond-ui.js). */
+    bond: BondUI,
     get report() {
       return lastReport;
     },

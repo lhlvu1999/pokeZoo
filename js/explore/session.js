@@ -5,7 +5,7 @@
  *     seed,                 // integer; the caller stores it with the expedition (a reload cannot re-roll)
  *     biome,                // 'meadow' | 'forest' | 'lake' | 'cave'
  *     region,               // park region id, echoed in the result (e.g. 'meadow_trail')
- *     team: [{ id, dex, role, level, friendship, stamina, types, name?, cdMul?, restMul? }],   // the three members (cdMul 0.5..1 and restMul 1..2: optional multipliers of the ability cooldowns and the camps' stamina)
+ *     team: [{ id, dex, role, level, friendship, stamina, types, name?, cdMul?, restMul?, energyCut?, lead? }],   // the three members (cdMul 0.5..1 and restMul 1..2: optional multipliers of the ability cooldowns and the camps' stamina; energyCut 0..2: energy its ability costs less; lead: informative, the first member leads)
  *     supplies: { berries, balls, medicine, bait, tools },                  // what the park packs
  *     rules: { size?, weather?, wildPool?, rarePool?, wildSpread?, objectives?, field?, legend? },          // all optional (field, legend: see below)
  *     onEncounter(e) {},    // e = { wildId, dex, name, temperament, rare, ambushed, approachOptions, position, modifiers, shiny? }
@@ -113,6 +113,7 @@ G.Explore.Session = (() => {
       friendship: clamp(num(src.friendship, 0), 0, 100),
       cdMul: clamp(num(src.cdMul, 1), 0.5, 1), // optional multipliers the host may pass (an inherited trait): ability cooldowns, camp rest
       restMul: clamp(num(src.restMul, 1), 1, 2),
+      energyCut: clamp(num(src.energyCut, 0), 0, 2), // optional: energy points its own ability costs less (the host passes it: a favourite partner); 0 = none
       types,
       stamina0: clamp(num(src.stamina, S.indMax), 0, S.indMax),
       stamina: clamp(num(src.stamina, S.indMax), 0, S.indMax),
@@ -1009,6 +1010,11 @@ G.Explore.Session = (() => {
           wadeT: q.wadeT,
           stuck: q.stuck,
           ft: q.ft,
+          // The host's optional multipliers (a trait, a favourite partner) are written only when they differ from the plain 1 / 1 / 0, so a trip
+          // with none serialises exactly as before and a resumed trip keeps the bonuses it began with.
+          ...(q.cdMul !== 1 ? { cdMul: q.cdMul } : {}),
+          ...(q.restMul !== 1 ? { restMul: q.restMul } : {}),
+          ...(q.energyCut > 0 ? { energyCut: q.energyCut } : {}),
         })),
         trail: this.trail.map((p) => ({ x: p.x, y: p.y })),
         wild: this.wild.map((w) => Object.assign({}, w)),

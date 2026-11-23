@@ -126,8 +126,11 @@ G.Park.ExploreHost = (() => {
       seed: exp.seed,
       biome: biomeFor(pk.biome),
       region: exp.region,
-      team: exp.team.map((id) => {
-        const r = P().find(p, id);
+      // The favourite partner (partner.js) leads by default (the first member is the walk's leader; the player can still switch on the trail) and
+      // adds its small bonuses to the same optional inputs the traits use. Without a partner on the team every number below is exactly what it was.
+      team: P().Partner.leadOrder(p, exp.team).map((id) => {
+        const r = P().find(p, id),
+          pf = P().Partner.memberFx(p, exp.team, id);
         return {
           id: r.id,
           dex: r.dex,
@@ -135,8 +138,10 @@ G.Park.ExploreHost = (() => {
           level: r.lvl,
           friendship: r.friend,
           stamina: r.stamina,
-          cdMul: P().Traits.cdMul(r), // inherited traits (traits.js): keen scout cools abilities faster...
-          restMul: P().Traits.restMul(r), // ...swift recovery rests better at camps
+          cdMul: P().Partner.combineCd(P().Traits.cdMul(r), pf.cd), // inherited traits (traits.js): keen scout cools abilities faster (and a partner of tier 2+: 5% more, never below 0.6x)...
+          restMul: P().Partner.combineRest(P().Traits.restMul(r), pf.rest), // ...swift recovery rests better at camps (and a best-friend partner: +10%)
+          ...(pf.cut ? { energyCut: pf.cut } : {}), // a best-friend partner's own ability costs 1 less energy
+          ...(pf.lead ? { lead: true } : {}), // the partner is the leader by default (it is first in this list)
           types: S().types(r.dex),
           name: P().nameOf(r),
         };

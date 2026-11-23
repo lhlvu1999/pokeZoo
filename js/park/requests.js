@@ -764,6 +764,7 @@ G.Park.Requests = (() => {
     b.done = Math.min(1e6, int(b.done) + 1);
     b.last = req.tpl;
     p.stats.requests = Math.min(1e6, int(p.stats.requests) + 1);
+    if (G.Park.Talk) G.Park.Talk.remark(p, "request", pk.id, { n: p.stats.requests }); // the partner (or the closest friend) is glad (talk.js)
     const next = draw(p, pk, b, i);
     if (next) b.slots[i] = next;
     else b.slots.splice(i, 1);

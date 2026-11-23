@@ -278,6 +278,6 @@ G.Sprites = (() => {
     }
   }
 
-  return { PX, meta, hasShiny, hovers, white, animMeta, sheet, preload, dirFromAngle, bodyRadius, bodyHeight, playerScale, playerRadius,
+  return { PX, meta, hasShiny, hovers, white, animName, animMeta, sheet, preload, dirFromAngle, bodyRadius, bodyHeight, playerScale, playerRadius,
            drawShadow, Animator, ANIMS, get sheetCount() { return sheets.size; } };
 })();

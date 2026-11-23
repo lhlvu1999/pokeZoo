@@ -303,6 +303,8 @@ G.DB = (() => {
       if (r.park && loser && G.Park && G.Park.Research && G.Park.Research.mergeInto) G.Park.Research.mergeInto(r.park, loser);
       // (The legend trails of the copy that loses are folded in too: the union of the finished trails and the best of every counter, a guardian never copied, see js/park/legends.js.)
       if (r.park && loser && G.Park && G.Park.Legends && G.Park.Legends.mergeInto) G.Park.Legends.mergeInto(r.park, loser);
+      // (The bond tiers seen and the memories of a Pokémon both copies know are unioned; the winner's partner and settings stay, see js/park/partner.js.)
+      if (r.park && loser && G.Park && G.Park.Partner && G.Park.Partner.mergeInto) G.Park.Partner.mergeInto(r.park, loser);
     }
     // Survivor link: a union / max merge (G.Link.merge): no device can undo a claim, a companion or a partner unlock of another.
     if (G.Link && G.Link.merge) r.link = G.Link.merge(r.link, older.link);

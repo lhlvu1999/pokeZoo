@@ -344,6 +344,21 @@ function legends() {
   return out;
 }
 
+/**
+ * STEP 7 (docs/ART_PROMPTS.md section 18): the optional art of the favourite partner: one 16 x 16 icon, `icons/mark-partner`, the heart over the partner's head
+ * (js/park/bubbles.js draws a code-drawn heart until it is delivered). → { icons: [{ id, cell }] } of what is not on disk, and `total`.
+ */
+function partner() {
+  const have = delivered(),
+    all = { icons: [{ id: "mark-partner", cell: [16, 16] }] };
+  const out = { total: 0 };
+  for (const g of Object.keys(all)) {
+    out[g] = all[g].filter((e) => !(have[g] && have[g][e.id]));
+    out.total += all[g].length;
+  }
+  return out;
+}
+
 /** The two tables of the legend trails read headless (no DOM): the decoration catalog and the trail table. */
 function loadGame() {
   const vm = require("vm"),
@@ -354,7 +369,7 @@ function loadGame() {
   return vm.runInContext("G.Park", sb);
 }
 
-module.exports = { pack, delivered, report, pending, eggs, shinies, research, legends };
+module.exports = { pack, delivered, report, pending, eggs, shinies, research, legends, partner };
 if (require.main === module) {
   const r = report();
   if (process.argv.includes("--json")) console.log(JSON.stringify(r, null, 1));
@@ -393,6 +408,10 @@ if (require.main === module) {
     const lg = legends();
     console.log(
       `step 6 art (legend trails) not delivered yet (code-drawn until then; docs/ART_PROMPTS.md section 17): ${lg.props.length + lg.fx.length + lg.icons.length} of ${lg.total} ids`,
+    );
+    const pt = partner();
+    console.log(
+      `step 7 art (favourite partner, optional) not delivered yet (a code-drawn heart until then; docs/ART_PROMPTS.md section 18): ${pt.icons.length} of ${pt.total} ids`,
     );
     const pe = pending();
     console.log(

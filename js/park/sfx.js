@@ -369,6 +369,17 @@ G.Park.Sfx = (() => {
       ["b", 1568, 0.05, 0, 0.5],
       ["b", 2093, 0.05, 0.09, 0.5],
     ],
+    // A resident speaks (a speech bubble, the Talk button): a very soft two-note chime; its cry plays quietly after it (audio-config.js EVENT_CRY).
+    "park.talk": [
+      ["b", 988, 0.035, 0, 0.5],
+      ["t", "sine", 740, 880, 0.09, 0.02, 0.07],
+    ],
+    // A bond moment (the first time a friendship reaches a new tier): a gentle rising arpeggio over a warm pad.
+    "park.bond": [
+      ["arp", "sine", [523, 659, 784, 1047], 0.13, 0.45, 0.04],
+      ["pad", 262, 1.5, 0.025],
+      ["pad", 392, 1.5, 0.018],
+    ],
     // ---- edit mode ----
     "edit.enter": [
       ["t", "triangle", 440, 660, 0.1, 0.05],

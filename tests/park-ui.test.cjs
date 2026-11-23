@@ -183,7 +183,7 @@ test(
       Object.keys(flags)
         .filter((k) => !flags[k])
         .sort(),
-      ["announce", "evolving", "hatching", "report"],
+      ["announce", "evolving", "hatching", "moment", "report"], // (the bond moment is a short scene that ends with Continue or Esc)
     );
     // the welcome-back announcement
     t.ui.open("announce", {

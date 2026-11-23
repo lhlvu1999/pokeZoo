@@ -474,6 +474,12 @@ G.Park.Expedition = (() => {
       R.note(p, exp.park, "sight", new Set((Array.isArray(result.sightings) ? result.sightings : []).filter((d) => S().has(+d))).size);
     }
     const items = Object.assign({}, exp.loot.items);
+    // The partner (or the leader) says how the trip felt, and a rescue is remarked on (talk.js: lines for the screens, nothing for the rules).
+    if (P().Talk) {
+      const T = P().Talk;
+      T.returned(p, exp, how);
+      if (rescued.length) T.note(p, "rescue", T.speakerOf(p, exp));
+    }
     p.expedition = null;
     return {
       how: result.outcome,

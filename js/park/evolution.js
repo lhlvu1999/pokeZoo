@@ -299,6 +299,7 @@ G.Park.Evolution = (() => {
     E().add(p, "berries", -1);
     r.friend = Math.min(100, Math.floor(r.friend) + gain);
     if (P().Requests) P().Requests.note(p, null, "feed"); // a visitor request that asks for berries shared
+    if (P().Talk) P().Talk.note(p, "gift", r.id, { item: "berry" }); // thanks for the berry (talk.js)
     return { ok: true, gain };
   }
 
@@ -711,6 +712,7 @@ G.Park.Evolution = (() => {
     p.stats.evolutions++;
     if (P().Requests) P().Requests.note(p, r.park, "evolve"); // a visitor request that asks for an evolution in this park
     note(r, { k: "evolve", from, to, park: r.park });
+    if (P().Talk) P().Talk.note(p, "evolve", r.id); // its first words in the new form (talk.js)
     const first = !p.evos[to];
     const reward = first
       ? { rp: EC().REWARD.rp, rep: EC().REWARD.rep }

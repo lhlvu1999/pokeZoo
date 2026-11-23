@@ -246,6 +246,7 @@
   function freshPark() {
     const p = P.create(T.STARTER.dex, T.STARTER.pers);
     p.tickAt = Date.now();
+    p.settings = { moments: false }; // fast-forwarded time (skip 200 days) must not open a moment over the screen under test; the Account switch (or the Bond lab) turns them on
     return p;
   }
 
@@ -1617,7 +1618,24 @@
       }
     }
   }
-  const CUSTOM = { evolutionLab, expeditionTeams, tampered, nurseryLab, linkLab, shinyLab, requestLab, researchLab, legendLab };
+  /**
+   * The "Bond lab": the eight residents of the first roster with the five personalities and friendship at every tier (100, 75, 45, 20, 55, 99, 39, 10),
+   * the second of them the favourite partner, the tiers they already reached marked as seen (no burst of moments), the one at 39 one point short of
+   * Friend. See js/park/dev-bond.js (the Bond lab section of the Tools tab).
+   */
+  function bondLab(p) {
+    const PERS = S.PERSONALITIES,
+      FRIEND = [100, 75, 45, 20, 55, 99, 39, 10];
+    p.residents.forEach((r, i) => {
+      r.pers = PERS[i % PERS.length];
+      r.friend = FRIEND[i % FRIEND.length];
+      r.happy = 90;
+    });
+    P.Partner.markAll(p);
+    p.partner = p.residents[1].id;
+    p.settings = { moments: true };
+  }
+  const CUSTOM = { evolutionLab, expeditionTeams, tampered, nurseryLab, linkLab, shinyLab, requestLab, researchLab, legendLab, bondLab };
 
   /** One park row of a scenario spec, applied (the first replaces the Meadow, the others are added). */
   function specPark(p, row, i) {
@@ -1674,6 +1692,8 @@
         seed: i + 1,
         park: p.parks[0].id,
       });
+    P.Partner.markAll(p); // a scenario is a game already in progress: the bond tiers its residents have reached are old news (no burst of moments)
+    p.settings = { moments: sc.id === "bond-lab" }; // and fast-forwarded time must not open a moment over the screen under test: only the Bond lab plays them (the Account switch turns them on)
     return { park: p, meta, raw: !!sc.raw };
   }
   /** `n` decoration objects that the real clean accepts (walkable pieces cost half a slot): the edit mode's performance test. */

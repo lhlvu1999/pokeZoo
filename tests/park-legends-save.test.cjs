@@ -28,16 +28,16 @@ function parkAt(id, last) {
 }
 
 test('version 17: a new game has an empty legends record; an older save loads as it was and its revision goes up once', () => {
-  assert.equal(P.VERSION, 17);
+  assert.equal(P.VERSION, 18);
   const p = P.create(7, 'Calm');
-  assert.equal(p.v, 17);
+  assert.equal(p.v, 18);
   assert.deepEqual(clone(p.legends), { trails: {}, done: 0 });
   const old = clone(p);
   old.v = 16;
   old.rev = 9;
   delete old.legends;
   const q = P.sanitize(old);
-  assert.equal(q.v, 17);
+  assert.equal(q.v, 18);
   assert.equal(q.rev, 10, 'the migrated copy wins a merge');
   assert.deepEqual(clone(q.legends), { trails: {}, done: 0 });
   assert.equal(q.residents.length, p.residents.length);

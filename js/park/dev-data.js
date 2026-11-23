@@ -312,6 +312,12 @@
         },
       },
       {
+        id: "bond-lab",
+        name: "Bond lab",
+        text: "Friendship and the favourite partner: the eight residents of the first roster with the five personalities and every bond tier (friendship 100, 75, 45, 20, 55, 99, 39, 10), the second one is your partner. The resident at 39 is a point short of Friend: raise it to see its bond moment. Use the Bond lab section of the Tools tab (choose the partner, set a tier, play any moment, read any line, validate the tables, run 1000 selections).",
+        spec: { fresh: true, rank: 3, custom: "bondLab", roster: { n: 8 }, res: { coins: 500, berries: 100 }, parks: [{ biome: "meadow", size: 3, fence: true }] },
+      },
+      {
         id: "tampered",
         name: "Tampered save",
         text: "Deliberately broken values (negative coins, unknown species, a park of an unknown biome, size 99, duplicate ids...). Loading it shows what sanitize repaired.",
