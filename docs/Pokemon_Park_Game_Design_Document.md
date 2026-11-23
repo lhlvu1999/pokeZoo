@@ -1944,6 +1944,54 @@ These are the **defaults in force since 2026-11-23**; the rationale bullets foll
 - **A shiny that evolves into a form with no shiny sheets** keeps its flag and is drawn normal (the data has no such edge today).
 - **The shiny never counts as the rare sighting** and is not shown on the minimap before it is seen.
 
+## 22. Implementation status (audit of 2026-11-23)
+
+What the tree does against what this document promises. Updated whenever a gap is closed; the code is the truth, this table is the map.
+
+### 22.1 Built (sections of this document)
+
+| **Area** | **Where** | **State** |
+| --- | --- | --- |
+| Parks, ten biomes, limits, upkeep, size steps | 3, 17 | Built: one park per biome, 7 expansion steps, camera, edit mode and decoration catalog (3.5 to 3.6) |
+| Residents, jobs, habitats, 'why these values?' | 3, 4 | Built |
+| Real-time expedition, roles, abilities, type routes, hazards, camps, landmarks, rescues, sightings | 5.6 | Built (hazard, mood-bubble and effect art still code-drawn) |
+| Catch scene: peaceful and battle catches, four ball tiers, knock out, notes and guidance | 5.3, 5.4 | Built |
+| Evolution, all six triggers (477 edges self-checked), items, workshop | 6.3 | Built (12 achievement ids deferred, below) |
+| Breeding, Nursery, traits, mystery eggs | 7 | Built |
+| Pokédex (967 species), Storage, Bag, release | 4.3, 8.1, 9 | Built |
+| Wild pools (744 species catchable directly, more by evolving), weather and time conditions | 9.1 | Built |
+| Audio: music, weather beds, synthesized cries, effects | 19 | Built (verified numerically; not by ear) |
+| Survivor link (supplies, companions, gifts, partners, shared shinies) | 20 | Built, with the fairness guarantee tested |
+| Shiny encounters (the Shiny Sign) | 21 | Built |
+| Dev mode (sandbox, evolution self-check, shiny lab, link lab...) | 18 | Built, never in the release bundle |
+| Hand-made art pipeline (ready files, manifest, file:// support) | ART_PROMPTS 11 | Built; 256 of 257 pack ids delivered |
+
+### 22.2 Not built yet, in the order I would build them
+
+| **#** | **Gap** | **Promised in** | **Notes** |
+| --- | --- | --- | --- |
+| 1 | **Visitor requests** | 8.2 | Reputation and coins only come from running the park; nothing gives goals to chase. In progress (8.2 now carries the implemented rules once built). |
+| 2 | **Resident nicknames in the UI** | 4.2 | The data (`nick`, sanitized to 16 characters) and `nameOf` exist; no screen lets the player set one. In progress. |
+| 3 | **Research tree** | 8.4 | Research Points have sinks (Workshop recipes, Nursery upgrades, move lessons, park expansion gates) but no tree of permanent upgrades (habitat science, field research, care and medicine, park operations). |
+| 4 | **The other buildings** | 3.3 | Only Welcome Center, Berry Garden, Care Center and Nursery are buildable. Research Lab, Training Yard, Workshop (today a popup), Conservation Office and Trade Station have delivered art (`assets/park/buildings`) but no rules; land slots are the constraint (7.3). The Research Lab is the natural home of the research tree. |
+| 5 | **Legendary quests** | 9.3 | The park has no legendary encounters (rifts own them in Survivor). Needs the research tree and a protected habitat first. |
+| 6 | **Favourite partner moments and dialogue** | 6.2 | Friendship unlocks numbers (traits, evolutions, partners) but no dialogue, animation variants or team bonuses. |
+| 7 | **Specialist staff, seasons and events** | 8.3, 14.1 | Rank unlock text only. |
+| 8 | **Social layer** | 16 | Park snapshot and trainer card; visiting and trading are post-MVP (11.2). |
+| 9 | **Analytics** | 14 | Intentionally none: no server and no paid services (CLAUDE.md). The Dev mode counters stand in for balance questions. |
+
+### 22.3 Stubs and deferrals inside built features
+
+- **12 deferred evolution achievements** (`EvoConfig.DEFERRED`: `beauty_showcase`, `coop_session`, `defeat_bisharp_leaders`, `meltan_candies`, `recoil_damage:294`, `shed_shell`, `spin_treat`, `trade_with:shelmet`, `style_move:agile`, `tower_of_darkness`, `tower_of_waters`, `turn_upside_down`): each is listed in the UI as "Not available yet" with its reason and never counts as met.
+- **Art still code-drawn** (every one has a working fallback): hazards, mood bubbles, pickups, ability and obstacle effects, status effects, weather overlays, ground markers (ART_PROMPTS 12), the four new biomes' emblems, backdrops, landmarks and decor (13), eggs and trait icons (14), shiny effects (15).
+- **Not obtainable in the park:** 87 legendary and mythical species, 11 Ultra Beasts and 13 Paradox species by design, and the species that have no Mystery Dungeon sprites yet (the Pokédex counts only the 967 that do).
+- **The walk has no time of day**: the park clock hour only selects wild pools and evolution time conditions.
+- **Roadmap (section 13):** phases 0 to 2 are done; phase 3 (content beta) has its content, audio and polish, with onboarding limited to the "first steps" list and no analytics (by design); phase 4 is post-MVP.
+
+### 22.4 Documents versus the tree
+
+README, the design doc and the changelog agree with the tree: README lists the park pages, dev mode and the data scripts; the changelog entry of 2026-11-23 describes the Survivor link, which is the only park-related change that ships in the Survivor game (the park itself is not published yet).
+
 ## Appendix A. Content Definition Checklist
 
 Use this checklist before a species is marked ready for a playable build.
