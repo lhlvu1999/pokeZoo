@@ -87,6 +87,7 @@ G.Park.Sfx = (() => {
     const env = (t, dur, vol, atk) => {
       const g = ctx.createGain();
       const a = Math.min(atk, dur / 3);
+      g.gain.value = 0; // silent until the envelope starts (a GainNode's default is 1: a source that starts a few samples early would click)
       g.gain.setValueAtTime(0.0001, t);
       g.gain.linearRampToValueAtTime(Math.max(0.0002, vol), t + a);
       g.gain.exponentialRampToValueAtTime(0.0005, t + Math.max(dur, a + 0.01));
@@ -694,7 +695,25 @@ G.Park.Sfx = (() => {
       ["pad", 330, 1.4, 0.035],
       ["inc", "jingle.hatch", 0.12],
     ],
+    // ---- shiny encounters (the notes of the game's own `shiny` chime, shimmering; docs: "Shiny encounters") ----
+    "walk.shiny": [
+      ["arp", "sine", [2093, 2637, 3136, 2349, 3520, 4186], 0.07, 0.3, 0.03],
+      ["b", 3136, 0.02, 0.2, 0.9],
+      ["n", "highpass", 6000, 6000, 0.12, 0.01, 0.05],
+    ],
+    "walk.shinyGone": [["arp", "sine", [3136, 2637, 2093, 1568], 0.09, 0.3, 0.02]],
+    "catch.shiny": [["inc", "jingle.shiny"]],
+    "shiny.join": [["inc", "jingle.shinyGet"]],
     // ---- jingles (the music ducks while they play) ----
+    "jingle.shiny": [
+      ["mel", "bell", 132, "E6:2 G6:2 B6:2 E7:6", 0.05],
+      ["pad", 523, 1.4, 0.02, 0.05],
+    ],
+    "jingle.shinyGet": [
+      ["mel", "bell", 150, "C6:2 E6:2 G6:2 C7:2 E7:6 G7:6", 0.05],
+      ["mel", "pluck", 150, "C5:2 E5:2 G5:2 C6:6", 0.04],
+      ["arp", "sine", [2093, 2637, 3136, 3520, 4186], 0.06, 0.3, 0.03, 0.4],
+    ],
     "jingle.hatch": [
       ["mel", "bell", 138, "E5:2 G5:2 C6:2 E6:6 G6:4", 0.06],
       ["mel", "pluck", 138, "C5:2 E5:2 G5:2 C6:6", 0.04],

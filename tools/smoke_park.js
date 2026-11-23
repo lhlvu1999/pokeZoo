@@ -56,6 +56,20 @@
  * rendered in an OfflineAudioContext (alone and through the game's master chain at full volume) and must be non-silent, below 0 dBFS, finite,
  * inside its length bounds and the same on a second render; its peak and RMS numbers are printed. Sound cannot be heard here: numbers only.
  *   SMOKE_AUDIO=http SMOKE_VIEWPORT=1440x900 node tools/smoke_park.js        (and 390x844; and SMOKE_AUDIO=file for both)
+ * SMOKE_LINK=http (or =file, both pages opened by their file:// URL) runs the SURVIVOR LINK steps (design doc, "Survivor link"): an account is seeded
+ * (a Survivor save that owns six species with one shiny, and a rank 3 park with a Zubat at friendship 100 that it caught), then, in ONE browser
+ * and with real clicks: dev.html shows the Sanctuary button and the weekly gift notice; a REAL Survivor run of 2+ minutes is played on a fast
+ * virtual clock (the game's own start and end of run, a bot keeps the player alive; js/core/db.js is served with its local "own everything" test switch
+ * off, only for this run) and its summary says what was sent to the sanctuary; the Sanctuary button opens dev-park.html, which claims the delivery (badge,
+ * toast, coins) and unlocks the Zubat partner; the Supplies card, Invite companion (a shiny companion), its profile and Pokédex entry; the Account
+ * popup link goes back to dev.html, whose menu announces the partner and whose collection shows it from the park; a reload pays nothing twice.
+ *   SMOKE_LINK=http SMOKE_TIMEOUT=90000 SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-link node tools/smoke_park.js   (and 390x844; and =file for both)
+ * SMOKE_SHINY=http (or =file) runs the SHINY ENCOUNTER steps (design doc, "Shiny encounters"; dev-park.html?dev so the dev API can force a shiny): the
+ * Shiny Sign card of the Expedition popup, a trip that carries a forced shiny walked with the game's own frame loop (the sparkle through the fog, the
+ * HUD line, the frame time of the walk with the shiny on screen), the catch scene (badge, sparkle, the two-step knock out confirmation, a Master
+ * Ball thrown with real clicks), the report, the shiny in the park scene and its profile, the evolution scene, Storage, the Pokédex (the filter, the
+ * counter, the normal / shiny switch), the release confirmation and a shiny egg's hatch scene. SMOKE_SHOTS gets the screenshots.
+ *   SMOKE_SHINY=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-shiny node tools/smoke_park.js   (and 390x844; and =file for both)
  * It serves the repository root itself (Node's http module only) on a free port of 127.0.0.1 and stops that server at
  * the end. Requests to any other host (Firebase, fonts...) are blocked, so the run never touches the network.
  */
@@ -202,16 +216,23 @@ async function main() {
   const PLOTS = process.env.SMOKE_PLOTS || ""; // "file" or "http": the buildings-on-the-map run instead of the normal one
   const AUDIO = process.env.SMOKE_AUDIO || ""; // "file" or "http": the sound run instead of the normal one
   const NURSERY = process.env.SMOKE_NURSERY || ""; // "file" or "http": the Nursery run (eggs, breeding, the hatch scene) instead of the normal one
+  const SHINY = process.env.SMOKE_SHINY || ""; // "file" or "http": the shiny encounters run (a forced shiny trip, the catch scene, the park, the Pokédex, a hatch)
+  const LINK = process.env.SMOKE_LINK || ""; // "file" or "http": the Survivor link run (a Survivor run, then the park, then back) instead of the normal one
+  if (LINK && LINK !== "file" && LINK !== "http")
+    throw new Error('SMOKE_LINK must be "file" or "http"');
+  if (SHINY && SHINY !== "file" && SHINY !== "http")
+    throw new Error('SMOKE_SHINY must be "file" or "http"');
   if (NURSERY && NURSERY !== "file" && NURSERY !== "http")
     throw new Error('SMOKE_NURSERY must be "file" or "http"');
   if (AUDIO && AUDIO !== "file" && AUDIO !== "http")
     throw new Error('SMOKE_AUDIO must be "file" or "http"');
-  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
+  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
   if (PLOTS && PLOTS !== "file" && PLOTS !== "http")
     throw new Error('SMOKE_PLOTS must be "file" or "http"');
   const FILE_ROOT = require("url").pathToFileURL(ROOT).href + "/";
   let fontFails = 0, // the PixelifyPS preloads a file:// page cannot make (known; see the header)
     bareFails = 0; // the "Failed to load resource: net::ERR_FAILED" lines of the console: each must be one of those
+  let manifestFails = 0; // the refused manifest of dev.html over file:// (one more bare ERR_FAILED line each)
   if (shots) fs.mkdirSync(shots, { recursive: true });
   const server = await serve();
   const problems = []; // console errors, page errors, failed local requests: any of them fails the run
@@ -256,13 +277,20 @@ async function main() {
     const reqLog = []; // every local request of the page (the plots run reads it)
     page.on("request", (r) => local(r.url()) && reqLog.push(r.url()));
     await page.setRequestInterception(true);
-    page.on("request", (r) =>
-      local(r.url()) ||
-      r.url().startsWith("data:") ||
-      r.url().startsWith("blob:")
+    if (LINK) await page.setBypassServiceWorker(true); // a service worker would answer db.js from its cache, past the rewrite below
+    page.on("request", (r) => {
+      // The link run needs a Survivor account that does NOT own every species (local mode owns them all, js/core/db.js UNLOCK_ALL_LOCAL: a
+      // testing switch): only for this run, the file is served with that switch off. Nothing in the repository is changed.
+      if (LINK && /\/js\/core\/db\.js(\?|$)/.test(r.url()) && local(r.url()))
+        return void r.respond({
+          status: 200,
+          contentType: "text/javascript; charset=utf-8",
+          body: fs.readFileSync(path.join(ROOT, "js/core/db.js"), "utf8").replace("const UNLOCK_ALL_LOCAL = true;", "const UNLOCK_ALL_LOCAL = false;"),
+        });
+      return local(r.url()) || r.url().startsWith("data:") || r.url().startsWith("blob:")
         ? r.continue()
-        : r.abort("blockedbyclient"),
-    );
+        : r.abort("blockedbyclient");
+    });
     page.on("pageerror", (e) => problems.push("page error: " + e.message));
     page.on("console", (m) => {
       if (m.type() !== "error") return;
@@ -276,6 +304,12 @@ async function main() {
         /Access to font at .*PixelifyPS-\d+\.ttf.*CORS policy/.test(text)
       )
         return;
+      // file:// only: dev.html names the web app manifest, which a file page cannot fetch (the same CORS refusal; the Survivor page of the link run)
+      if (
+        FILE_MODE &&
+        /Access to manifest at .*manifest\.webmanifest.*CORS policy/.test(text)
+      )
+        return void manifestFails++;
       if (
         FILE_MODE &&
         /^Failed to load resource: net::ERR_FAILED$/.test(text)
@@ -285,6 +319,8 @@ async function main() {
     });
     page.on("requestfailed", (r) => {
       if (FILE_MODE && FONT_FILE.test(r.url())) return void fontFails++;
+      if (FILE_MODE && /\/manifest\.webmanifest$/.test(r.url())) return; // the refused manifest of dev.html over file:// (see above)
+      if (FILE_MODE && /\/manifest\.webmanifest$/.test(r.url())) return; // the refused manifest of dev.html over file:// (see above)
       if (local(r.url()))
         problems.push(
           `request failed: ${r.url()} (${r.failure() && r.failure().errorText})`,
@@ -1692,6 +1728,277 @@ async function main() {
       return ok;
     };
 
+    // ---------------- SURVIVOR LINK run (SMOKE_LINK=file|http): a quick Survivor run, its delivery claimed in the park, a companion, a partner ----------------
+    const linkRun = async () => {
+      const base = LINK === "file" ? FILE_ROOT : server.url + "/";
+      const tag = (n) => `link-${LINK}-${vw}x${vh}-${n}`;
+      const ev = (fn, ...a) => page.evaluate(fn, ...a);
+      const pshot = async (n) => (await sleep(450), shot(n));
+      const toasts = () => ev(() => window.__toasts.slice());
+      // The seeded account: made by the real rules in a vm (tests/park-fixtures.cjs), written into localStorage before the first page script runs.
+      const fx = require("../tests/park-fixtures.cjs");
+      const Gx = fx.boot();
+      await Gx.DB.register("e2e", "pass1234");
+      const save = JSON.parse(JSON.stringify(Gx.DB.save));
+      delete save.led;
+      save.owned = {};
+      save.shiny = {};
+      for (const d of [25, 6, 133, 143, 150, 1]) save.owned[d] = { at: Date.now() - 86400000, from: "gacha" };
+      save.shiny[133] = { at: Date.now() - 86400000, from: "gacha" }; // an Eevee shiny (small enough to live in the Meadow)
+      save.partner = 25;
+      save.starter = 25;
+      save.pupg = {};
+      const park = Gx.Park.create(7, "Calm");
+      park.rep = 25; // rank 3: one gacha ticket a week
+      park.parks[0].size = Gx.Park.SizeConfig.at(park.parks[0].biome, 3).step; // room for companions
+      const zub = Gx.Park.makeResident(park, 41, { seed: 3, from: "expedition", park: "p1" }); // a Zubat caught in the park, at friendship 100
+      zub.friend = 100;
+      park.residents.push(zub);
+      Gx.Park.Dex.caught(park, 41, Date.now(), "park");
+      Gx.Park.Dex.credit(park);
+      save.park = JSON.parse(JSON.stringify(park));
+      // two earlier runs already waiting (10 min with 1 boss and 1 rift, 25 min with 4 bosses and 3 rifts): the park pays three runs at once
+      save.link = Gx.Link.blank();
+      [[600, 1, 1, 3], [1500, 4, 3, 1]].forEach(([runSec, bosses, rifts, hoursAgo]) => {
+        const at = Date.now() - hoursAgo * 3600000;
+        save.link.deliveries.push({ id: Gx.Link.newId(at), at, runSec, bosses, rifts });
+      });
+      save.link.tot.runs = 2;
+      const seed = {
+        "ps.accounts": JSON.stringify({ e2e: { name: "e2e", salt: "aa", hash: "x", created: 1 } }),
+        "ps.session": JSON.stringify("e2e"),
+        "ps.save.e2e": JSON.stringify(save),
+      };
+      await page.evaluateOnNewDocument((seed) => {
+        // seeded once; the Survivor and the park pages then share the browser's storage as in real life
+        if (!localStorage.getItem("ps.smoke.seeded")) {
+          for (const k of Object.keys(seed)) localStorage.setItem(k, seed[k]);
+          localStorage.setItem("ps.smoke.seeded", "1");
+        }
+        // every toast text (the toast is one element whose text is replaced, so two in one tick would leave only the last): G.UI is
+        // watched as it is defined, and its toast function wrapped to keep a list
+        window.__toasts = [];
+        window.G = window.G || {};
+        let ui;
+        Object.defineProperty(window.G, "UI", {
+          configurable: true,
+          get: () => ui,
+          set: (v) => {
+            ui = v;
+            if (v && v.toast && !v.toast.__kept) {
+              const orig = v.toast;
+              v.toast = function (m, ms) {
+                window.__toasts.push(String(m));
+                return orig.call(this, m, ms);
+              };
+              v.toast.__kept = true;
+            }
+          },
+        });
+        // A QUICK RUN: with __fast on, the page's clock and animation frames run ahead (1/30 s of game per frame, as fast as the machine
+        // allows) so 2+ minutes of a real, unmodified run take seconds. performance.now follows it, so the game's own check that the run's
+        // clock is not faster than real time (G.Game clean()) still passes. A bot keeps the player alive and answers the cards.
+        let vt = 0;
+        const rafReal = window.requestAnimationFrame.bind(window),
+          nowReal = performance.now.bind(performance);
+        performance.now = () => (window.__fast ? vt : nowReal());
+        window.requestAnimationFrame = (cb) =>
+          window.__fast
+            ? setTimeout(() => {
+                vt += 1000 / 30;
+                if (window.__tick) window.__tick();
+                cb(vt);
+              }, 0)
+            : rafReal((ts) => cb(window.__fast ? vt : ts));
+        window.__fastOn = () => {
+          vt = nowReal();
+          window.__fast = true;
+        };
+        window.__fastOff = () => {
+          window.__fast = false;
+        };
+      }, seed);
+      const tapStart = async () => {
+        await waitFor(() => !document.getElementById("tap-start").classList.contains("hidden") || !document.getElementById("scr-menu").classList.contains("hidden"), "the tap-to-start screen or the menu");
+        if (await ev(() => !document.getElementById("tap-start").classList.contains("hidden"))) {
+          await page.mouse.click(Math.floor(vw / 2), Math.floor(vh / 2));
+        }
+        await waitFor(() => !document.getElementById("scr-menu").classList.contains("hidden"), "the Survivor main menu");
+      };
+      const menuNote = () => text("#menu-link-note").catch(() => "");
+      let alive = await step(`open dev.html over ${LINK}://: the main menu shows the Sanctuary button and the weekly gift (rank 3: 1 ticket)`, async () => {
+        await page.goto(base + "dev.html", { waitUntil: "load", timeout: TIMEOUT });
+        await waitFor(() => window.G && G.Game && G.Link && G.DB && G.DB.loggedIn, "the Survivor game and its save");
+        await tapStart();
+        await waitFor(() => !document.querySelector('#scr-menu [data-go="sanctuary"]').classList.contains("hidden"), "the Sanctuary button");
+        const note = await menuNote();
+        if (!/Sanctuary gift: 1 gacha ticket from your park/.test(note)) throw new Error("the gift notice says: " + note);
+        const t1 = await ev(() => G.DB.save.tickets.t1);
+        if (t1 < 1) throw new Error("no ticket: " + t1);
+        const owns = await ev(() => Object.keys(G.DB.save.owned).length);
+        if (owns !== 6) throw new Error("the account owns " + owns + " species: UNLOCK_ALL_LOCAL was not switched off for this run");
+        // the right column of the menu scrolls on a small screen: show its end (the Sanctuary button and the notice under the list)
+        await ev(() => (document.querySelector("#scr-menu .menu-right").scrollTop = 1e6));
+        await sleep(300);
+        const nb = await box("#menu-link-note");
+        if (nb.x < 0 || nb.x + nb.width > vw + 1) throw new Error("the gift notice sticks out of the screen: " + JSON.stringify(nb));
+        await pshot(tag("01-survivor-menu"));
+        return note;
+      });
+      alive =
+        alive &&
+        (await step("a quick Survivor run of 2+ minutes (virtual clock, real game): the summary says what was sent to the sanctuary", async () => {
+          await ev(() => {
+            window.__tick = () => {
+              const g = G.Game,
+                pl = g.player;
+              if (pl && !pl.dead) pl.hp = pl.maxHp;
+              if (g.state === "levelup") G.RunUI.pick(0);
+              else if (g.state === "choice") {
+                if (G.UI.isOpen("scr-bond")) G.RunUI.pickBond(0);
+                else {
+                  const c = document.querySelector("#item-cards .card");
+                  if (c) c.click();
+                }
+              }
+            };
+            window.__fastOn();
+          });
+          await realClick('#scr-menu [data-go="play"]');
+          await waitFor(() => G.Game.state === "playing" || G.Game.state === "levelup", "the run to start");
+          await waitFor(() => G.Game.st.time >= 126, "126 seconds of game time", null);
+          await shot(tag("02a-survivor-run"));
+          await page.keyboard.press("Escape");
+          await realClick("#btn-quit");
+          await waitFor(() => !document.getElementById("scr-over").classList.contains("hidden"), "the run summary");
+          await ev(() => window.__fastOff());
+          const line = await text("#over-stats .link-line");
+          if (!/Supplies sent to your sanctuary: .*coins/i.test(line)) throw new Error("the summary line says: " + line);
+          const d = await ev(() => JSON.parse(JSON.stringify(G.DB.save.link.deliveries)));
+          if (d.length !== 3 || d[2].runSec < 125) throw new Error("deliveries: " + JSON.stringify(d));
+          await pshot(tag("02-survivor-summary"));
+          return line;
+        }));
+      alive =
+        alive &&
+        (await step("back to the menu, then the Sanctuary button (real click) opens the park page", async () => {
+          await realClick("#btn-again");
+          await waitFor(() => !document.getElementById("scr-menu").classList.contains("hidden"), "the menu");
+          const ownedBefore = await ev(() => Object.keys(G.DB.save.owned).length);
+          if (ownedBefore !== 6) throw new Error("after the run the account owns " + ownedBefore + " species");
+          const stored = await ev(() => Object.keys(JSON.parse(localStorage.getItem("ps.save.e2e")).owned).length);
+          if (stored !== 6) throw new Error("the stored save owns " + stored);
+          await realClick('#scr-menu [data-go="sanctuary"]');
+          await waitFor(() => window.G && G.ParkUI && G.ParkUI.park && document.getElementById("scr-park-login").classList.contains("hidden"), "the park page");
+          return page.url().replace(base, "");
+        }));
+      alive =
+        alive &&
+        (await step("the park claimed the delivery (bar badge, toast, coins), unlocked the Zubat partner and says so", async () => {
+          await waitFor(() => document.querySelector('#park-bar [data-alert="supplies"]'), "the supplies alert badge");
+          const t = await toasts();
+          if (!t.some((m) => /Supplies from your PokéSurvivor runs: .*coins/.test(m))) throw new Error("toasts: " + t.join(" | "));
+          if (!t.some((m) => /Zubat can now join you in PokéSurvivor!/.test(m))) {
+            const why = await ev(() => ({ owned: Object.keys(G.DB.save.owned).length, candidates: G.Link.partnerCandidates(G.DB.save), partners: G.DB.save.link.partners }));
+            throw new Error("toasts: " + t.join(" | ") + " :: " + JSON.stringify(why));
+          }
+          const r = await ev(() => ({ owned: G.DB.save.owned[41], claimed: G.DB.save.link.claimed.length, coins: G.ParkUI.park.coins }));
+          if (!r.owned || r.owned.from !== "park" || r.claimed !== 3) throw new Error(JSON.stringify(r));
+          await ev(() => G.ParkUI.closeAll());
+          await pshot(tag("03-park-badge"));
+          return JSON.stringify(r);
+        }));
+      alive =
+        alive &&
+        (await step("the Supplies from your runs card (real click on the badge)", async () => {
+          await realClick('#park-bar [data-alert="supplies"]');
+          await waitFor(() => document.querySelector('[data-card="supplies"]'), "the supplies card");
+          const t = await text('[data-card="supplies"]');
+          if (!/25:00 run .*46 coins · 16 berries · 4 research/.test(t) || !/10:00 run .*17 coins/.test(t)) throw new Error(t);
+          await pshot(tag("04-park-supplies"));
+          await ev(() => G.ParkUI.closeAll());
+          return t.slice(0, 120);
+        }));
+      alive =
+        alive &&
+        (await step("Invite companion from Residents (real clicks): the reasons, the shiny star, a shiny companion joins", async () => {
+          await realClick('#park-bar [data-arg="residents"]');
+          await realClick('[data-act="push"][data-arg="invite"]');
+          await waitFor(() => document.querySelector('[data-invite="133"]'), "the invite list");
+          const legend = await text('[data-invite="150"]');
+          if (!/Legendary and mythical Pokémon do not live in the parks/.test(legend)) throw new Error(legend);
+          if (!(await ev(() => !!document.querySelector('[data-invite="133"] .pk-shiny')))) throw new Error("no shiny star on Eevee");
+          await pshot(tag("05-invite"));
+          await realClick('[data-invite="133"] button');
+          await waitFor(() => !document.querySelector('[data-invite="133"]'), "the row to go");
+          const r = await ev(() => {
+            const p = G.ParkUI.park,
+              x = [...p.residents, ...p.pending, ...p.box].find((y) => y.dex === 133 && y.from === "survivor");
+            return { shiny: x && x.shiny, own: Object.keys(G.DB.save.owned).length, rep: p.rep };
+          });
+          if (!r.shiny || r.own !== 7) throw new Error(JSON.stringify(r));
+          return JSON.stringify(r);
+        }));
+      alive =
+        alive &&
+        (await step("the shiny companion in its profile, the scene and the Pokédex entry (star and shiny sprite)", async () => {
+          await ev(() => G.ParkUI.closeAll());
+          const id = await ev(() => {
+            const p = G.ParkUI.park,
+              x = [...p.residents].find((y) => y.dex === 133 && y.from === "survivor");
+            return x ? x.id : 0;
+          });
+          if (!id) throw new Error("the companion lives in no park (it is waiting or in Storage)");
+          await ev((id) => G.ParkUI.open("profile", id), id);
+          await waitFor(() => document.querySelector('.pk-profile canvas[data-shiny="1"]'), "the shiny profile sprite");
+          await pshot(tag("06-shiny-companion"));
+          await ev(() => G.ParkUI.closeAll());
+          await shot(tag("06b-park-scene"));
+          await ev(() => G.ParkUI.open("dexentry", 133));
+          await waitFor(() => document.querySelector('[data-card="from-survivor"] .pk-shiny'), "the star in the entry");
+          await pshot(tag("07-dex-shiny"));
+          await ev(() => G.ParkUI.closeAll());
+          return "ok";
+        }));
+      alive =
+        alive &&
+        (await step("the Account popup links to PokéSurvivor (real click); the menu announces the partner, the collection shows it from the park", async () => {
+          await realClick('#park-bar [data-arg="status"]');
+          await waitFor(() => document.querySelector('[data-card="link"] a[data-link="survivor"]'), "the link in the Account card");
+          await pshot(tag("08-park-account"));
+          await realClick('[data-card="link"] a[data-link="survivor"]');
+          await waitFor(() => window.G && G.Game && G.DB && G.DB.loggedIn, "the Survivor game");
+          await tapStart();
+          await waitFor(() => /Zubat can now join you in PokéSurvivor!/.test(document.getElementById("menu-link-note").textContent), "the partner notice");
+          await pshot(tag("09-survivor-menu-partner"));
+          await realClick('#scr-menu [data-go="dex"]');
+          await waitFor(() => [...document.querySelectorAll("#dex-grid .cell")].some((c) => /Zubat/.test(c.textContent)), "Zubat in the collection");
+          const sel = await ev(() => {
+            const c = [...document.querySelectorAll("#dex-grid .cell")].find((x) => /Zubat/.test(x.textContent));
+            c.scrollIntoView({ block: "center" });
+            c.click();
+            return { badge: !!c.querySelector(".badge-r"), from: G.DB.save.owned[41].from };
+          });
+          if (!sel.badge || sel.from !== "park") throw new Error(JSON.stringify(sel));
+          await waitFor(() => /Joined from your Pokémon Park/.test(document.getElementById("dex-detail").textContent), "the detail line");
+          await pshot(tag("10-survivor-collection"));
+          return JSON.stringify(sel);
+        }));
+      alive =
+        alive &&
+        (await step("nothing was paid twice: reload the park, the same delivery stays claimed, the coins are the same", async () => {
+          const before = await ev(() => G.DB.save.link.claimed.length);
+          await page.goto(base + "dev-park.html", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && G.ParkUI && G.ParkUI.park, "the park page");
+          const r = await ev(() => ({ claimed: G.DB.save.link.claimed.length, waiting: G.Link.pending(G.DB.save, Date.now()).length, owned41: G.DB.save.owned[41].from }));
+          if (r.claimed !== before || r.waiting !== 0 || r.owned41 !== "park") throw new Error(JSON.stringify({ before, r }));
+          return JSON.stringify(r);
+        }));
+      if (bareFails > fontFails + manifestFails)
+        problems.push(`${bareFails - fontFails - manifestFails} "Failed to load resource: net::ERR_FAILED" console line(s) that no font or manifest request explains`);
+      return alive;
+    };
+
     // ---------------- SOUND run (SMOKE_AUDIO=http|file) ----------------
     /** Runs INSIDE the page: renders cries and effects offline and measures them. Returns the numbers and the failures. */
     const offlineRender = async () => {
@@ -2069,9 +2376,346 @@ async function main() {
       return alive;
     };
 
+
+    // ---------------- SHINY run (SMOKE_SHINY=file|http): a forced shiny trip, the catch, the park, the Pokédex and a hatch, with real clicks ----------------
+    const shinyRun = async () => {
+      const base = SHINY === "file" ? FILE_ROOT : server.url + "/";
+      const tag = (n) => `shiny-${SHINY}-${vw}x${vh}-${n}`;
+      const ev = (fn, ...a) => page.evaluate(fn, ...a);
+      const pshot = async (n) => (await page.mouse.move(1, 1), await ev(() => { const t = document.getElementById("pk-tip"); if (t) t.hidden = true; }), await sleep(420), shot(n)); // (the pointer away from the notes' buttons, no tooltip over the scene)
+      let alive = await step(`open dev-park.html?dev over ${SHINY}://: the sandbox starts at once, the Shiny lab API is there`, async () => {
+        await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+        await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev && window.G.ParkDev.shiny, "the sandbox park and the Shiny lab API");
+        await ev(() => {
+          const p = G.ParkUI.park;
+          Object.assign(p, { rep: 100, coins: 9000, berries: 400, rp: 100 });
+          p.parks[0].size = 3;
+          p.balls.master = 1;
+          for (const d of G.DEX.slice(0, 260)) G.Park.Dex.seen(p, d.dex, "", 1);
+          G.Park.Shiny.state(p).meter = 55;
+          G.Park.Shiny.state(p).since = 14;
+          G.ParkUI.closeAll();
+          G.ParkUI.render();
+        });
+        return "sandbox park ready";
+      });
+      alive =
+        alive &&
+        (await step("the Expedition popup has the Shiny Sign card (real click on the launcher): the meter, the rate in plain words, the next step", async () => {
+          await realClick('#park-bar [data-arg="expedition"]');
+          await waitFor(() => !!document.querySelector("[data-shiny-sign]"), "the Shiny Sign card");
+          const t = await text("[data-shiny-sign]");
+          if (!/Shiny Sign/.test(t) || !/about 1 trip in \d+/.test(t) || !/Next step: Shimmering/.test(t) || !/Trips since the last shiny: 14/.test(t)) throw new Error("the card says: " + t);
+          await ev(() => document.querySelector("[data-shiny-sign]").scrollIntoView({ block: "center" }));
+          await pshot(tag("1-shiny-sign-card"));
+          return t.slice(0, 150);
+        }));
+      alive =
+        alive &&
+        (await step("a trip that carries a forced shiny Eevee: the walk opens (the game's own frame loop), one shiny wild Pokémon is on the map", async () => {
+          await ev(() => G.ParkUI.closeAll());
+          const r = await ev(() => {
+            G.ParkDev.shiny.forceNext(133);
+            const x = G.ParkDev.expedition.start({ balls: { poke: 0, great: 0, ultra: 0, master: 1 }, begin: true });
+            return { ok: x.ok, why: x.why, shiny: x.ok && G.ParkUI.park.expedition.wild.shiny };
+          });
+          if (!r.ok) throw new Error("start refused: " + r.why);
+          if (!r.shiny || r.shiny[0] !== 133) throw new Error("the record has no shiny Eevee: " + JSON.stringify(r.shiny));
+          await waitFor(() => G.Park.ExploreHost.active && G.Park.ExploreHost.session && document.getElementById("pkx-loading").classList.contains("hidden"), "the walk on screen");
+          const n = await ev(() => G.Park.ExploreHost.session.wild.filter((w) => w.shiny).length);
+          if (n !== 1) throw new Error(n + " shiny wild Pokémon on the map");
+          await ev(() => G.Park.ExploreHost.session && G.Park.ExploreHost.debug && (G.Park.ExploreHost.debug.infinite = true));
+          return "record " + JSON.stringify(r.shiny);
+        }));
+      alive =
+        alive &&
+        (await step("the shiny's sparkle peeks through the fog before it is seen (its place is not on the minimap); then it comes into view: the HUD line", async () => {
+          // the team walks to about eight tiles from it: inside the glint reach, outside the vision radius
+          const info = await ev(() => {
+            const s = G.Park.ExploreHost.session,
+              TS = G.Explore.Config.TS,
+              w = s.wild.find((x) => x.shiny);
+            const vis = s.vision();
+            // just beyond the vision radius, and still on the screen (a phone shows fewer tiles than the vision radius: then it is simply in view)
+            const half = G.Camera.w / G.Camera.scale / TS / 2;
+            const d = Math.min(vis + 1.2, half - 1.5) * TS;
+            s.members.forEach((m, i) => ((m.x = w.x - d + i * 3), (m.y = w.y + i * 2)));
+            s.revealAll();
+            s.trail = [{ x: s.leader().x, y: s.leader().y }];
+            G.Camera.x = s.leader().x + 0; // (the camera is on the team at once)
+            G.Camera.y = s.leader().y - 10;
+            w.cool = 1e9; // it keeps its distance: nothing starts the encounter yet
+            return { vis, hidden: d > vis * TS * 0.95 };
+          });
+          await sleep(500);
+          const mid = await ev(() => G.Park.ExploreHost.session.wild.find((x) => x.shiny).seenAt);
+          if (info.hidden && mid >= 0) throw new Error("it was seen from beyond the vision radius");
+          await pshot(tag("2-walk-glint-in-fog"));
+          // now into view
+          await ev(() => {
+            const s = G.Park.ExploreHost.session,
+              TS = G.Explore.Config.TS,
+              w = s.wild.find((x) => x.shiny);
+            s.members.forEach((m, i) => ((m.x = w.x - 4.5 * TS + i * 3), (m.y = w.y + i * 2)));
+            s.revealAll();
+            s.trail = [{ x: s.leader().x, y: s.leader().y }];
+          });
+          await waitFor(() => G.Park.ExploreHost.session.wild.find((x) => x.shiny).seenAt >= 0, "the first sight");
+          const log = await ev(() => G.Park.ExploreHost.session.log.filter((l) => l.kind === "shiny").map((l) => l.text));
+          if (!log.some((t) => /A shiny Eevee appeared!/.test(t))) throw new Error("the HUD line is missing: " + JSON.stringify(log));
+          const heard = await ev(() => G.Park.Audio.log.filter((e) => e.name === "walk.shiny").length);
+          await pshot(tag("3-walk-shiny-in-view-hud"));
+          return `${log[0]} (sound events ${heard})`;
+        }));
+      alive =
+        alive &&
+        (await step("the frame time of the walk with the shiny on screen (rAF intervals over 3 s)", async () => {
+          const r = await ev(
+            () =>
+              new Promise((res) => {
+                const t = [];
+                let last = performance.now();
+                const t0 = last;
+                const loop = (now) => {
+                  t.push(now - last);
+                  last = now;
+                  if (now - t0 < 3000) requestAnimationFrame(loop);
+                  else {
+                    t.shift();
+                    t.sort((a, b) => a - b);
+                    res({ n: t.length, p50: t[Math.floor(t.length / 2)], p95: t[Math.floor(t.length * 0.95)], max: t[t.length - 1] });
+                  }
+                };
+                requestAnimationFrame(loop);
+              }),
+          );
+          // the CPU cost of drawing the walk with and without the shiny (the shiny leaves for the second measure)
+          const cpu = await ev(() => {
+            const H = G.Park.ExploreHost,
+              s = H.session,
+              c = H.dom.ctx;
+            const time = (n) => {
+              const t0 = performance.now();
+              for (let i = 0; i < n; i++) s.draw(c);
+              return (performance.now() - t0) / n;
+            };
+            time(10);
+            const withShiny = time(80);
+            const w = s.wild.find((x) => x.shiny);
+            w.gone = true;
+            const without = time(80);
+            w.gone = false;
+            return { withShiny, without };
+          });
+          console.log(`  shiny walk frame time (${vw}x${vh}, shiny in view): ${r.n} frames, median ${r.p50.toFixed(1)} ms, p95 ${r.p95.toFixed(1)} ms, max ${r.max.toFixed(1)} ms; CPU per drawn frame ${cpu.withShiny.toFixed(2)} ms with the shiny, ${cpu.without.toFixed(2)} ms without`);
+          if (r.p50 > 40) throw new Error("the walk is slow with a shiny: median " + r.p50);
+          return `median ${r.p50.toFixed(1)} ms, p95 ${r.p95.toFixed(1)} ms`;
+        }));
+      alive =
+        alive &&
+        (await step("contact: the catch scene opens with the Shiny badge, the shiny sprite, the sparkle, the gentle line and the sting", async () => {
+          await ev(() => {
+            const s = G.Park.ExploreHost.session,
+              w = s.wild.find((x) => x.shiny);
+            w.cool = 0;
+            s.members.forEach((m, i) => ((m.x = w.x + i), (m.y = w.y)));
+          });
+          await waitFor(() => !document.getElementById("pkx-catch").classList.contains("hidden") && !!document.querySelector("#pkx-catch [data-act]"), "the catch scene");
+          const t = await text("#pkx-catch .pk-head");
+          if (!/Wild shiny Eevee/.test(t) || !/Shiny/.test(t)) throw new Error("the head says: " + t);
+          const has = await ev(() => ({
+            chip: !!document.querySelector("#pkx-catch .pk-chip.shiny"),
+            sprite: !!document.querySelector('#pkx-catch .pk-foe canvas[data-shiny="1"]'),
+            sparkle: document.querySelectorAll("#pkx-catch .pk-sparkle i").length,
+            line: /A shiny! Use your best ball: it will not wait forever\./.test(document.getElementById("pk-guide").textContent),
+            sting: G.Park.Audio.log.some((e) => e.name === "catch.shiny"),
+          }));
+          if (!has.chip || !has.sprite || has.sparkle !== 4 || !has.line || !has.sting) throw new Error("scene: " + JSON.stringify(has));
+          await pshot(tag("4-catch-scene-shiny"));
+          return JSON.stringify(has);
+        }));
+      alive =
+        alive &&
+        (await step("Knock out of a shiny asks twice: the stronger confirmation says it will leave and you will not catch it; the safe button has the focus", async () => {
+          await ev(() => (G.ParkUI.park.expedition.enc.hp = 1, G.ParkUI.mountCatch(G.Park.ExploreHost.dom.box)));
+          await realClick('#pkx-catch [data-act="ko-ask"]');
+          await waitFor(() => !!document.querySelector("#pkx-catch .pk-confirm.shiny"), "the stronger confirmation");
+          const t = await text("#pkx-catch .pk-confirm.shiny");
+          if (!/it will leave for good and you will NOT catch it/.test(t)) throw new Error("it says: " + t);
+          const focus = await ev(() => document.activeElement && document.activeElement.dataset.act);
+          if (focus !== "ko-cancel") throw new Error("the focus is on " + focus);
+          if (await page.$('#pkx-catch .pk-confirm.shiny [data-act="ko-do"]')) throw new Error("a one-click way out in step one");
+          await pshot(tag("5-knock-out-confirm-1"));
+          await realClick('#pkx-catch [data-act="ko-more"]');
+          await waitFor(() => /Last check/.test(document.querySelector("#pkx-catch .pk-confirm.shiny").textContent), "the last check");
+          await pshot(tag("6-knock-out-confirm-2"));
+          await realClick('#pkx-catch [data-act="ko-cancel"]');
+          await waitFor(() => !document.querySelector("#pkx-catch .pk-confirm"), "back to the scene");
+          return "two steps, then back to the scene";
+        }));
+      alive =
+        alive &&
+        (await step("a Master Ball (a shiny is not legendary) is picked and thrown with real clicks: it is caught", async () => {
+          await ev(() => G.ParkUI.mountCatch(G.Park.ExploreHost.dom.box));
+          if (await page.$('#pkx-catch [data-act="ball-pick"][data-arg="master"]')) await realClick('#pkx-catch [data-act="ball-pick"][data-arg="master"]');
+          await realClick('#pkx-catch [data-act="ball"]');
+          await waitFor(() => !!document.querySelector('#pkx-catch [data-act="continue"]'), "the scene's end", 20000);
+          const t = await text("#pkx-catch");
+          if (!/Caught!/.test(t) || !/shiny Eevee/.test(t)) throw new Error("the end says: " + t.slice(0, 200));
+          await pshot(tag("7-caught"));
+          await realClick('#pkx-catch [data-act="continue"]');
+          await waitFor(() => document.getElementById("pkx-catch").classList.contains("hidden"), "the catch scene to close");
+          return "caught";
+        }));
+      alive =
+        alive &&
+        (await step("the walk is ended from the pause menu (real clicks): the report says a shiny joined and the Shiny Sign starts again", async () => {
+          await page.keyboard.press("Escape");
+          await waitFor(() => !document.getElementById("pkx-pause").classList.contains("hidden"), "the pause menu");
+          await realClick('#pkx-pause [data-pkx="retreat"]');
+          await realClick('#pkx-pause [data-pkx="retreat"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="report"]'), "the expedition report");
+          const t = await text('.pk-pop[data-popup="report"]');
+          if (!/A shiny Eevee joined you!/.test(t) || !/Shiny Sign|starts again/.test(t)) throw new Error("report: " + t.slice(0, 300));
+          const st = await ev(() => ({ meter: G.ParkUI.park.shiny.meter, since: G.ParkUI.park.shiny.since, found: G.ParkUI.park.shiny.found }));
+          if (st.meter !== 0 || st.since !== 0 || st.found !== 1) throw new Error("the sign: " + JSON.stringify(st));
+          await pshot(tag("8-report"));
+          await realClick('.pk-pop[data-popup="report"] [data-act="report-done"]');
+          await waitFor(() => !document.querySelector(".pk-pop") && !document.getElementById("park-app").classList.contains("walking"), "the park to come back");
+          return "a shiny Eevee joined; sign " + JSON.stringify(st);
+        }));
+      alive =
+        alive &&
+        (await step("in the park: the shiny resident has the shiny sheets and a glint in the scene; its profile has the star, the chip and the word", async () => {
+          const id = await ev(() => {
+            const r = G.ParkUI.park.residents.find((x) => x.dex === 133 && x.shiny);
+            if (!r) return 0;
+            G.ParkUI.park.parks[0].size = 7;
+            G.Park.Residents.select(r.id);
+            return r.id;
+          });
+          if (!id) throw new Error("no shiny Eevee among the residents");
+          await sleep(600);
+          await pshot(tag("9-park-scene"));
+          await ev((id) => G.ParkUI.open("profile", id), id);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="profile"] .pk-chip.shiny'), "the shiny chip");
+          const t = await text('.pk-pop[data-popup="profile"]');
+          const sheets = await ev(() => !!document.querySelector('.pk-pop[data-popup="profile"] canvas[data-shiny="1"]'));
+          if (!/Shiny/.test(t) || !sheets) throw new Error("profile: " + t.slice(0, 160) + " sheets " + sheets);
+          await pshot(tag("10-profile"));
+          return "profile with the star";
+        }));
+      alive =
+        alive &&
+        (await step("evolving the shiny (Fire Stone): the scene and the result keep its colours", async () => {
+          const r = await ev(() => {
+            const p = G.ParkUI.park,
+              x = p.residents.find((q) => q.dex === 133 && q.shiny);
+            p.items.fire_stone = 2;
+            x.lvl = 30;
+            x.friend = 100;
+            G.ParkUI.render();
+            return x.id;
+          });
+          await ev((id) => (G.ParkUI.closeAll(), G.ParkUI.open("evolution", id)), r);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="evolution"] [data-act="evolve"][data-arg^="136"]'), "the Flareon option");
+          await realClick('.pk-pop[data-popup="evolution"] [data-act="evolve"][data-arg^="136"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="evolving"]'), "the evolution scene");
+          await pshot(tag("11-evolution-scene"));
+          await realClick('[data-act="evo-skip"]');
+          await waitFor(() => !!document.querySelector('[data-act="evo-done"]'), "the end of the scene");
+          await realClick('[data-act="evo-done"]');
+          const after = await ev((id) => { const q = G.ParkUI.park.residents.find((x) => x.id === id); return { dex: q.dex, shiny: q.shiny }; }, r);
+          if (after.dex !== 136 || after.shiny !== true) throw new Error("after: " + JSON.stringify(after));
+          return "Flareon, still shiny";
+        }));
+      alive =
+        alive &&
+        (await step("Storage: the shiny goes there (real clicks), keeps its star; the release asks for its own confirmation", async () => {
+          const id = await ev(() => G.ParkUI.park.residents.find((x) => x.dex === 136 && x.shiny).id);
+          await ev(() => G.ParkUI.closeAll());
+          await ev((id) => G.ParkUI.open("profile", id), id);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="profile"] [data-act="store"]'), "Send to storage");
+          await realClick('.pk-pop[data-popup="profile"] [data-act="store"]');
+          await waitFor(() => G.Park.Storage.box(G.ParkUI.park).some((r) => r.dex === 136 && r.shiny), "the Pokémon in Storage");
+          await ev(() => (G.ParkUI.closeAll(), G.ParkUI.open("storage")));
+          await waitFor(() => !!document.querySelector("[data-box] .pk-shiny"), "the star in the Storage grid");
+          await pshot(tag("12-storage"));
+          const bid = await ev(() => G.Park.Storage.box(G.ParkUI.park).find((r) => r.shiny).id);
+          await realClick(`[data-box="${bid}"] [data-arg="release"]`);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="release"] [data-act="release-ack-shiny"]'), "the shiny confirmation");
+          const dis = await ev(() => document.querySelector('.pk-pop[data-popup="release"] [data-act="release-do"]').disabled);
+          if (!dis) throw new Error("Release is enabled before the box is ticked");
+          await pshot(tag("13-release-shiny-confirm"));
+          await realClick('.pk-pop[data-popup="release"] [data-act="popup-close"]'); // Keep
+          await waitFor(() => !document.querySelector('.pk-pop[data-popup="release"]'), "the confirmation to close");
+          if (!(await ev(() => G.Park.Storage.box(G.ParkUI.park).some((r) => r.shiny)))) throw new Error("the shiny is gone");
+          return "kept";
+        }));
+      alive =
+        alive &&
+        (await step("Pokédex: the Shiny filter (real click), the counter, an entry with the star and the normal / shiny switch", async () => {
+          await ev(() => G.ParkUI.closeAll());
+          await realClick('#park-bar [data-arg="pokedex"]');
+          await waitFor(() => !!document.querySelector(".pk-dex-cell"), "the grid");
+          const sum = await text("#pk-dex-sum");
+          if (!/Shiny\s*\d/.test(sum)) throw new Error("the summary: " + sum);
+          await ev(() => (document.getElementById("pk-dex-more").open = true));
+          await realClick('[data-dexf="shiny"]');
+          await waitFor(() => /Showing \d+ of \d+ \(filtered\)/.test(document.getElementById("pk-dex-count").textContent), "the filtered count");
+          const cnt = await text("#pk-dex-count");
+          await sleep(400);
+          await pshot(tag("14-dex-filter"));
+          await realClick(".pk-dex-cell");
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="dexentry"] [data-act="dex-shiny"]'), "the shiny switch");
+          await pshot(tag("15-dex-entry-shiny"));
+          await realClick('.pk-pop[data-popup="dexentry"] [data-act="dex-shiny"]');
+          await waitFor(() => /Showing: normal/.test(document.querySelector('.pk-pop[data-popup="dexentry"] [data-act="dex-shiny"]').textContent), "the normal colours");
+          await sleep(300);
+          await pshot(tag("16-dex-entry-normal"));
+          return cnt;
+        }));
+      alive =
+        alive &&
+        (await step("a shiny egg hatches (real click, the scene): the reveal says A SHINY and the newborn is a shiny resident", async () => {
+          await ev(() => {
+            G.ParkUI.closeAll();
+            const p = G.ParkUI.park,
+              pk = G.Park.currentPark(p);
+            pk.size = 7;
+            if (!pk.buildings.includes("nursery")) pk.buildings.push("nursery");
+            pk.nursery = 1;
+            G.ParkDev.shiny.giveEgg(172, { ready: true });
+            G.ParkUI.render();
+          });
+          await realClick('#park-bar [data-arg="park"]');
+          await waitFor(() => !!document.querySelector("[data-nursery-card] [data-act=goto]"), "the Nursery card");
+          await realClick('[data-nursery-card] [data-act="goto"]');
+          await waitFor(() => !!document.querySelector('[data-act="egg-hatch"]'), "the Hatch button");
+          await realClick('[data-act="egg-hatch"]');
+          await waitFor(() => !!document.querySelector(".pk-hatch-scene"), "the hatch scene");
+          await sleep(1600);
+          await shot(tag("17-hatch-scene"));
+          await waitFor(() => !!document.querySelector("[data-hatch-card]"), "the newborn's card", 15000);
+          await sleep(400);
+          const msg = await text("#hatch-msg");
+          if (!/A SHINY Pichu hatched!/.test(msg)) throw new Error("the scene says: " + msg);
+          if (!(await page.$("[data-hatch-shiny]"))) throw new Error("no Shiny chip on the card");
+          await shot(tag("18-hatch-reveal"));
+          if (!(await ev(() => G.ParkUI.park.residents.some((r) => r.dex === 172 && r.shiny)))) throw new Error("the newborn is not a shiny resident");
+          await realClick('[data-act="hatch-done"]:not([data-arg])');
+          return msg;
+        }));
+      if (bareFails > fontFails)
+        problems.push(`${bareFails - fontFails} "Failed to load resource: net::ERR_FAILED" console line(s) that no font request explains`);
+      return alive;
+    };
+
     let alive = true;
     if (DEV) alive = await devRun();
+    else if (LINK) alive = await linkRun();
     else if (NURSERY) alive = await nurseryRun();
+    else if (SHINY) alive = await shinyRun();
     else if (PLOTS) alive = await plotsRun();
     else if (AUDIO) alive = await audioRun();
     else {

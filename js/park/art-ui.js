@@ -100,6 +100,9 @@ G.Park.ArtUI = (() => {
     storage: ["icons", "storage", "storage"], // delivered; the code-drawn crate above is the fallback
     lock: ["icons", "lock", "star"], // the code-drawn set has no padlock: the old star stays as the fallback
     check: ["icons", "check", "check"],
+    // shiny encounters (docs/ART_PROMPTS.md section 15): the star icon (16 x 16) and the badge of the catch scene (24 x 24), with the code-drawn star as the fallback
+    shiny: ["icons", "icon-shiny", "shiny"],
+    "badge-shiny": ["items", "badge-shiny", "shiny"],
     // eggs and the Nursery: the delivered icons (icons/icon-egg, icons/trait-*), with the code-drawn ones of egg-art.js as the fallback
     "icon-egg": ["icons", "icon-egg", "icon-egg"],
     "trait-quick_bond": ["icons", "trait-quick_bond", "trait-quick_bond"],

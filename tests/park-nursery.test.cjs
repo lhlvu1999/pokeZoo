@@ -553,7 +553,7 @@ test('Expedition.finish gives the mystery egg: the report carries the line and t
 // ============================ the save ============================
 
 test('save version 13: an older save loads unchanged (no eggs, no trait), its revision goes up once, and everything is sanitized', () => {
-  assert.equal(P.VERSION, 13);
+  assert.ok(P.VERSION >= 13);
   const p = P.create(7, 'Calm');
   const old = clone(p);
   old.v = 12;
@@ -564,7 +564,7 @@ test('save version 13: an older save loads unchanged (no eggs, no trait), its re
   delete old.stats.hatched;
   old.rev = 5;
   const q = P.sanitize(clone(old));
-  assert.equal(q.v, 13);
+  assert.equal(q.v, P.VERSION);
   assert.equal(q.rev, 6, 'the revision goes up once so the upgraded copy wins a merge');
   same([q.eggs, q.day, q.parks[0].nursery, q.stats.hatched], [[], 0, 0, 0]);
   assert.ok(q.residents.every(r => r.trait === '' && !('parent' in r)));

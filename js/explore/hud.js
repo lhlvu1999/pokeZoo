@@ -260,10 +260,10 @@ G.Explore.Hud = (() => {
       rr(ctx, x - w / 2, y - h, w, h, 7);
       ctx.fillStyle = t.alert ? "rgba(120,20,20,.85)" : "rgba(10,18,38,.8)";
       ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = t.color;
+      ctx.lineWidth = t.gold ? 2.5 : 1.5;
+      ctx.strokeStyle = t.gold ? "#ffe66d" : t.color; // a shiny's tag has a gold edge
       ctx.stroke();
-      ctx.fillStyle = "#f4f8ff";
+      ctx.fillStyle = t.gold ? "#fff3a8" : "#f4f8ff";
       ctx.font = F(700, 12);
       ctx.fillText(t.text, x, y - h + 14);
       if (t.sub) {
@@ -383,8 +383,8 @@ G.Explore.Hud = (() => {
     )
       dot(mp.injured.tx + 0.5, mp.injured.ty + 0.5, "#ff5f6d", 2.2);
     for (const w of sess.wild)
-      if (!w.gone && w.rev > sess.t)
-        dot(w.x / TS, w.y / TS, TEMPER_COLOR[w.temper], 1.8);
+      if (!w.gone && w.rev > sess.t && (!w.shiny || w.seenAt >= 0)) // a shiny's place is not on the minimap until it was seen
+        dot(w.x / TS, w.y / TS, w.shiny ? "#ffe66d" : TEMPER_COLOR[w.temper], 1.8);
     sess.members.forEach((mb, i) =>
       dot(
         mb.x / TS,
@@ -752,7 +752,7 @@ G.Explore.Hud = (() => {
       const q = msgs[i],
         a = Math.min(1, (9 - (sess.t - q.t)) / 2);
       const lines = wrap(ctx, q.text, lw).slice(0, 2);
-      const col = { good: "#bff0c0", bad: "#ffb0a8", warn: "#ffe08a", info: "#e6efff" }[q.kind] || "#e6efff";
+      const col = { good: "#bff0c0", bad: "#ffb0a8", warn: "#ffe08a", info: "#e6efff", shiny: "#fff0a0" }[q.kind] || "#e6efff";
       ctx.globalAlpha = a;
       for (let j = lines.length - 1; j >= 0; j--) {
         ctx.lineWidth = 3;
@@ -763,6 +763,27 @@ G.Explore.Hud = (() => {
         ly -= 16;
       }
       ly -= 4;
+      ctx.globalAlpha = 1;
+    }
+    // ---------- the shiny banner: a gold line at the top while the "appeared" message is fresh ----------
+    const sh = sess.log.filter((q) => q.kind === "shiny" && sess.t - q.t < 5).pop();
+    if (sh) {
+      const age = sess.t - sh.t,
+        pulse = 0.85 + 0.15 * Math.sin(age * 8);
+      ctx.font = F(800, compact ? 14 : 16);
+      const bw = Math.min(w - 24, ctx.measureText(sh.text).width + 34),
+        bx = w / 2 - bw / 2,
+        by = (compact ? 84 : 66) + sa.top;
+      ctx.globalAlpha = Math.min(1, (5 - age) / 1.2) * pulse;
+      rr(ctx, bx, by, bw, 30, 15);
+      ctx.fillStyle = "rgba(60,44,6,.88)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffe66d";
+      ctx.stroke();
+      ctx.fillStyle = "#fff3a8";
+      ctx.textAlign = "center";
+      ctx.fillText(sh.text, w / 2, by + 20);
       ctx.globalAlpha = 1;
     }
     ctx.restore();

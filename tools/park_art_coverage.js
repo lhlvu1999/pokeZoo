@@ -283,7 +283,30 @@ function eggs() {
   return out;
 }
 
-module.exports = { pack, delivered, report, pending, eggs };
+/**
+ * STEP 4 (docs/ART_PROMPTS.md section 15): the art of the shiny encounters that is NOT delivered yet: the sparkle and reveal sheets, the star
+ * icon and the catch badge. Every one has a code-drawn fallback (js/park/shiny-fx.js, the star of js/ui/icons.js), so a missing file is a to-do,
+ * never a gap. → { group: [{ id, cell }] } of what is not on disk, and `total`.
+ */
+function shinies() {
+  const have = delivered(),
+    all = {
+      fx: [
+        { id: "fx-shiny-glint", cell: [192, 32] }, // 6 frames of 32 x 32
+        { id: "fx-shiny-reveal", cell: [256, 32] }, // 8 frames of 32 x 32
+      ],
+      icons: [{ id: "icon-shiny", cell: [16, 16] }],
+      items: [{ id: "badge-shiny", cell: [24, 24] }],
+    };
+  const out = { total: 0 };
+  for (const g of Object.keys(all)) {
+    out[g] = all[g].filter((e) => !(have[g] && have[g][e.id]));
+    out.total += all[g].length;
+  }
+  return out;
+}
+
+module.exports = { pack, delivered, report, pending, eggs, shinies };
 if (require.main === module) {
   const r = report();
   if (process.argv.includes("--json")) console.log(JSON.stringify(r, null, 1));
@@ -310,6 +333,10 @@ if (require.main === module) {
     const eg = eggs();
     console.log(
       `step 3 art (eggs) not delivered yet (code-drawn until then; docs/ART_PROMPTS.md section 14): ${Object.keys(eg).filter((g) => g !== "total").reduce((n, g) => n + eg[g].length, 0)} of ${eg.total} ids`,
+    );
+    const sh = shinies();
+    console.log(
+      `step 4 art (shiny encounters) not delivered yet (code-drawn until then; docs/ART_PROMPTS.md section 15): ${Object.keys(sh).filter((g) => g !== "total").reduce((n, g) => n + sh[g].length, 0)} of ${sh.total} ids`,
     );
     const pe = pending();
     console.log(

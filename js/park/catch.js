@@ -104,6 +104,7 @@ G.Park.Catch = (() => {
       lvl,
       maxHp,
       hp: maxHp,
+      ...(e.shiny ? { shiny: 1 } : {}), // a shiny wild Pokémon (shiny.js): the same odds and rules, only more words and a stronger confirmation
       temper,
       ambushed: e.ambushed ? 1 : 0,
       calmed: m.calmed ? 1 : 0,
@@ -214,9 +215,22 @@ G.Park.Catch = (() => {
     return how;
   }
 
+  /**
+   * What the scene adds when a SHINY is lost (it fled, or it was knocked out): said plainly and kindly, with the consolation the walk gives
+   * (a seen shiny that got away gives the Shiny Sign a step, shiny.js afterTrip). Nothing about the odds changes.
+   */
+  const lostLine = (enc) =>
+    !enc.shiny || !enc.over
+      ? ""
+      : enc.over === "knocked"
+        ? " It was a shiny and it will not come back. The Shiny Sign grows a little for next time."
+        : enc.over === "fled"
+          ? " It was a shiny, and it got away. The Shiny Sign grows a little: the next one will come sooner."
+          : "";
+
   const result = (p, exp, ok, msg, events = []) => ({
     ok,
-    msg,
+    msg: ok ? msg + lostLine(exp.enc) : msg,
     events,
     over: exp.enc.over,
     conf: exp.enc.over ? null : confidence(p, exp),
@@ -548,6 +562,7 @@ G.Park.Catch = (() => {
       reward: koReward(p, exp),
       pct,
       noBalls,
+      shiny: !!enc.shiny, // the confirmation says plainly that a shiny will leave and cannot be caught afterwards
     };
     if (enc.over) return Object.assign(info, { why: "The encounter is over." });
     if (!alive(p, exp).length)
@@ -669,6 +684,7 @@ G.Park.Catch = (() => {
     selectBall,
     knockOut,
     knockoutCheck,
+    lostLine,
     koReward,
     bestMove,
     defaultBall,

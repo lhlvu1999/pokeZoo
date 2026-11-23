@@ -412,6 +412,12 @@
         gone: false,
         moving: false,
       };
+      // A shiny encounter: the walk's flag, and the trip's record carries the same species as its shiny (the park believes only that).
+      if (o.shiny && P.Shiny.eligible(dex)) {
+        Object.assign(w, { shiny: true, seenAt: s.t, warned: 0 });
+        const exp = park().expedition;
+        if (exp && exp.wild) exp.wild.shiny = [dex, w.temper, "common"];
+      }
       s.wild.push(w);
       s.requestEncounter(w, !!o.ambushed);
       return ok({ wildId: w.id });

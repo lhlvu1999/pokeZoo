@@ -8,14 +8,16 @@
  *     team: [{ id, dex, role, level, friendship, stamina, types, name?, cdMul?, restMul? }],   // the three members (cdMul 0.5..1 and restMul 1..2: optional multipliers of the ability cooldowns and the camps' stamina)
  *     supplies: { berries, balls, medicine, bait, tools },                  // what the park packs
  *     rules: { size?, weather?, wildPool?, rarePool?, wildSpread?, objectives? },                   // all optional
- *     onEncounter(e) {},    // e = { wildId, dex, name, temperament, rare, ambushed, approachOptions, position, modifiers }
+ *     onEncounter(e) {},    // e = { wildId, dex, name, temperament, rare, ambushed, approachOptions, position, modifiers, shiny? }
  *     onFinish(result) {}   // called exactly once, see below
  *   });
  *   session.update(dt, input);       // input: G.Explore.Team.readInput() (or built by hand), see Team.idle()
  *   session.draw(ctx);               // draws world + HUD on a canvas context (screen = canvas size)
  *   session.resolveEncounter({ outcome, caught?, suppliesUsed?, staminaCost? });
  *                                    // outcome: 'caught' | 'calmed' | 'observed' | 'fled' | 'left'
- *                                    // caught = { dex, lvl, method:'peaceful'|'battle' }
+ *                                    // caught = { dex, lvl, method:'peaceful'|'battle' }; a scene that knocked a shiny out adds knocked: true
+ *   A rules.wildPool entry flagged `shiny: true` is ONE extra wild Pokémon (plain data; config.js SHINY: more skittish, seen from farther,
+ *   it slips away a while after it was first seen). The module draws it with the shiny sheets; it knows nothing else about shinies.
  *   session.retreat();               // recall the team at once ('retreated')
  *   const data = session.serialize();            // plain JSON; map is re-generated from the seed
  *
@@ -34,7 +36,8 @@
  *     team: [{ id, dex, staminaStart, staminaLeft, staminaCost, status: ['burn', ...] }],
  *     staminaCost: { id: n }, statusLeft: { id: ['burn', ...] },   // the same, keyed by member id
  *     suppliesUsed, suppliesLeft,    // { berries, balls, medicine, bait, tools }
- *     clues: { dex: n }, sightings: [dex], caught: [{ dex, lvl, method }], rescued: [{ dex, method }],
+ *     clues: { dex: n }, sightings: [dex], caught: [{ dex, lvl, method, shiny? }], rescued: [{ dex, method }],
+ *     shiny?: { dex, seen, gone },   // the trip's shiny wild Pokémon (when the rules placed one): was it seen, did it leave
  *     objectives: { haul, sighting, landmark, rescue },   // booleans
  *     reputation,                    // hint (number) for the park's reputation, objectives only
  *     summary: ['...'],              // lines for a report screen
@@ -868,7 +871,7 @@ G.Explore.Session = (() => {
       lines.push(...rw.lines);
       if (this.caught.length)
         lines.push(
-          `Joined the team: ${this.caught.map((c) => E().Wild.dexOf(c.dex).name).join(", ")}.`,
+          `Joined the team: ${this.caught.map((c) => (c.shiny ? "shiny " : "") + E().Wild.dexOf(c.dex).name).join(", ")}.`,
         );
       if (this.rescued.length)
         lines.push(
@@ -887,6 +890,7 @@ G.Explore.Session = (() => {
       lines.push(
         `Stamina spent: ${team.map((t) => `${E().Wild.dexOf(t.dex).name} -${t.staminaCost}`).join(", ")}.`,
       );
+      const shinyW = this.wild.find((q) => q.shiny);
       this.result = {
         outcome,
         trailComplete: outcome === "returned" && gate === "return",
@@ -900,6 +904,8 @@ G.Explore.Session = (() => {
         sightings: this.sightings.slice(),
         caught: this.caught.map((c) => Object.assign({}, c)),
         rescued: this.rescued.map((c) => Object.assign({}, c)),
+        // The trip's shiny (rules.wildPool `shiny`), if it was placed: was it seen, did it leave? (a catch is in `caught`)
+        ...(shinyW ? { shiny: { dex: shinyW.dex, seen: shinyW.seenAt >= 0, gone: !!shinyW.gone } } : {}),
         objectives: {
           haul:
             outcome === "returned" &&

@@ -44,6 +44,8 @@ G.ParkUI = (() => {
     StoreUI = G.ParkStoreUI,
     BagUI = G.ParkBagUI,
     NurseryUI = G.ParkNurseryUI, // the Nursery, eggs, the pair-up flow and the hatch scene (js/ui/park-nursery-ui.js)
+    ShinyUI = G.ParkShinyUI, // the Shiny Sign card and the shiny lines of the report (js/ui/park-shiny-ui.js)
+    LinkUI = G.ParkLinkUI, // the Survivor link: supplies, companions, partner toasts (js/ui/park-link-ui.js)
     Edit = G.ParkEditUI;
   const $ = (id) => document.getElementById(id);
   const esc = (s) =>
@@ -90,6 +92,7 @@ G.ParkUI = (() => {
   let unlockPick = ""; // biome chosen in the "open a new park" popup
   let unlockName = ""; // the park name typed there (kept while the biome choice redraws)
   let relAck = false; // the extra box of releasing the last Pokémon of all is ticked
+  let relShinyAck = false; // the extra box of releasing a shiny is ticked
   let workshopPick = ""; // the item the Bag sent the player to the Workshop to craft (its button is marked and focused)
   let supplyWant = null; // the extra medicine, bait and tools chosen for the next trip ({ kind: n }), null = none
   let storeErr = ""; // why the last try to send a stored Pokémon to a park failed, shown in that popup
@@ -116,7 +119,14 @@ G.ParkUI = (() => {
   }
   /** Placeholder for an animated sprite; hydrate() turns it into a live canvas. */
   const spr = (dex, size, o = {}) =>
-    `<canvas width="${size}" height="${o.h || size}" data-dex="${dex}" data-scale="${o.scale || 2}" data-dir="${o.dir || 0}"${o.key ? ` data-key="${o.key}"` : ""}></canvas>`;
+    `<canvas width="${size}" height="${o.h || size}" data-dex="${dex}" data-scale="${o.scale || 2}" data-dir="${o.dir || 0}"${o.key ? ` data-key="${o.key}"` : ""}${o.shiny ? ' data-shiny="1"' : ""}></canvas>`;
+  /** A resident's sprite: the shiny sheets when its `shiny` flag is set (a shiny caught or hatched in a park, or a companion of a species Survivor owns shiny; cosmetic only). */
+  const sprR = (r, size, o = {}) => spr(r.dex, size, { ...o, shiny: !!r.shiny });
+  /** The shiny star of a Pokémon that IS shiny ('' otherwise): a small gold star with the word for screen readers. Cosmetic only. */
+  const shinyBadge = (r, size = 14) =>
+    r && r.shiny ? ` <span class="pk-shiny" title="Shiny" role="img" aria-label="Shiny">${ico("shiny", size)}</span>` : "";
+  /** "Shiny" as a chip (profiles, reports): the word and the star. */
+  const shinyChip = (r) => (r && r.shiny ? ` <span class="pk-chip shiny">${ico("shiny", 12)} Shiny</span>` : "");
   /** The catch scene's backdrop (scenes/<biome>.png) when it was delivered; until then the code-drawn one (art-ui.js sceneFallback). */
   function paintScenes(root) {
     root.querySelectorAll("[data-scene]:not(.art), [data-scene].fallback").forEach((el) => {
@@ -140,8 +150,10 @@ G.ParkUI = (() => {
       const s = G.UI.sprite(c, +c.dataset.dex, {
         scale: +c.dataset.scale,
         dir: +c.dataset.dir,
+        shiny: c.dataset.shiny === "1",
       });
       if (c.dataset.key) sp[c.dataset.key] = s;
+      if (c.dataset.shiny === "1") c.classList.add("pk-spark"); // a soft golden glow (CSS; still for calm / reduced motion)
     });
     paintScenes(root);
     DexUI.paintStills(root); // the Pokédex's still sprites and silhouettes
@@ -282,6 +294,8 @@ G.ParkUI = (() => {
       });
     const egg = NurseryUI.alertEntry(p);
     if (egg) out.push(egg);
+    const sup = LinkUI.alertEntry(); // supplies from Survivor runs: arrived, or waiting for the day limit
+    if (sup) out.push(sup);
     if (p.pending.length)
       out.push({
         id: "home",
@@ -469,7 +483,7 @@ G.ParkUI = (() => {
       icon: "ball",
       dismissOutside: true,
       focus: "body", // the first button is "Keep": the safe answer has the focus
-      body: (id) => StoreUI.releaseHtml(p, id, relAck),
+      body: (id) => StoreUI.releaseHtml(p, id, relAck, relShinyAck),
     },
     // The Bag: everything the park owns, in pockets; an action previews its effect and asks before it spends anything.
     bag: {
@@ -587,6 +601,7 @@ G.ParkUI = (() => {
   };
   Object.assign(POPUPS, Edit.POPUPS); // the shop, the summary of Done and the discard confirmation of the edit mode
   Object.assign(POPUPS, NurseryUI.POPUPS); // the Nursery, the pair-up flow and the hatch scene
+  Object.assign(POPUPS, LinkUI.POPUPS); // the supplies popup and the Invite companion flow
 
   const stack = []; // the open popups; the last one is the live one
   let popupSeq = 0;
@@ -684,6 +699,7 @@ G.ParkUI = (() => {
   /** Everything on screen that depends on the park's numbers: the bar, and the live popup. */
   function render() {
     if (!p) return;
+    if (!Host.active && !busy) LinkUI.onRender(p); // supplies of finished runs and Survivor partner unlocks (rate limited; never during a walk or a catch animation)
     refreshReady();
     const eggNews = NurseryUI.readyNews(p);
     if (eggNews) toast(eggNews, 4500);
@@ -972,8 +988,8 @@ G.ParkUI = (() => {
           })
           .join("");
         return `<div class="pk-card pk-alert"><h3>Waiting for a home</h3>
-        <div class="pk-profile">${spr(w.dex, 64, { scale: 2 })}<div class="grow"><b>${S.name(w.dex)}</b> <span class="pk-muted">Lv ${w.lvl}</span><br>${G.UI.typeChips(S.types(w.dex))}
-          <p class="pk-muted">Won on an expedition from ${parkName(w.park)}. It waits safely: nothing is lost until you decide. Storage keeps it as it is until a park has room.</p></div></div>
+        <div class="pk-profile">${sprR(w, 64, { scale: 2 })}<div class="grow"><b>${S.name(w.dex)}</b> <span class="pk-muted">Lv ${w.lvl}</span><br>${G.UI.typeChips(S.types(w.dex))}
+          <p class="pk-muted">${w.from === "survivor" ? "A companion from your PokéSurvivor collection, invited from" : "Won on an expedition from"} ${parkName(w.park)}. It waits safely: nothing is lost until you decide. Storage keeps it as it is until a park has room.</p></div></div>
         ${opts}
         <div class="pk-actions">${storeCta("store-pending", w.id, St.canStorePending(p, w.id))}</div>${storeFullNote(St.canStorePending(p, w.id))}</div>`;
       })
@@ -1161,7 +1177,7 @@ G.ParkUI = (() => {
       if (!r)
         return '<div class="pk-slot"><span class="pk-muted">Free slot. Select a resident and press “Assign job”.</span></div>';
       const sk = S.skill(r.dex);
-      return `<div class="pk-slot full">${spr(r.dex, 44, { scale: 1 })}<div class="grow"><b>${name(r)}</b> · ${sk.name}<br><span class="pk-muted">${sk.text}</span></div>
+      return `<div class="pk-slot full">${sprR(r, 44, { scale: 1 })}<div class="grow"><b>${name(r)}${shinyBadge(r, 12)}</b> · ${sk.name}<br><span class="pk-muted">${sk.text}</span></div>
         <button class="btn small ghost" data-act="duty" data-id="${r.id}" data-arg="0">Stand down</button></div>`;
     });
     return `<div class="pk-card"><h3>Park jobs <span class="pk-muted">${duty.length}/${count}</span></h3><div class="pk-slots">${slots.join("")}</div></div>`;
@@ -1175,7 +1191,7 @@ G.ParkUI = (() => {
     return r
       ? plain
         ? P.nameOf(r)
-        : `${P.nameOf(r)} · Lv ${r.lvl}`
+        : `${P.nameOf(r)} · Lv ${r.lvl}${r.shiny ? " · Shiny" : ""}`
       : "Resident";
   }
 
@@ -1211,8 +1227,9 @@ G.ParkUI = (() => {
       ? `<p>${v.ready ? `<span class="pk-chip ok">${ico("sparkle", 14, "", "up")} Evolution ready</span> ` : ""}<button class="btn small ${v.ready ? "gold" : ""}" data-act="push" data-arg="evolution" data-id="${r.id}">Evolution…</button></p>`
       : `<p class="pk-muted">${name(r)} has no further evolution. It stays a valued resident.</p>`;
     return `<div class="pk-card">
-        <div class="pk-profile">${spr(r.dex, 96, { scale: 3 })}
-          <div class="grow">${G.UI.typeChips(S.types(r.dex))}<p class="pk-muted">${persIco(r.pers)}${r.pers} · ${roleIco(r.role)}${r.role} · ${status}</p>
+        <div class="pk-profile">${sprR(r, 96, { scale: 3 })}
+          <div class="grow">${G.UI.typeChips(S.types(r.dex))}${shinyChip(r)}<p class="pk-muted">${persIco(r.pers)}${r.pers} · ${roleIco(r.role)}${r.role} · ${status}</p>
+            ${r.shiny ? `<p class="pk-muted">${r.shinyKept ? `A shiny, but ${esc(S.name(r.dex))} has no shiny sheets yet: it shows in normal colours and keeps its shine for a later form.` : "A shiny: only its colours are special. Friendship and park skill are the same as any other."}</p>` : ""}
             ${bar("Stamina", r.stamina * 10, `${Math.floor(r.stamina)}/${P.MAX_STAMINA}`)}${bar("Happiness", r.happy, r.happy)}${bar("Friendship", r.friend, Math.floor(r.friend))}</div></div>
         <p><b>${sk.name}</b>: ${sk.text}</p>
         <p class="pk-muted">Lives in ${esc(pk.name)}. ${esc(fit.text)}</p>
@@ -1256,7 +1273,7 @@ G.ParkUI = (() => {
       .map((r) => {
         const dis = pick ? !pick(r) : false;
         return `<button class="pk-cell ${R.selected === r.id && act === "select" ? "on" : ""} ${tired(r) || away(r) ? "tired" : ""}" data-act="${act}" data-id="${r.id}" ${dis ? "disabled" : ""}>
-          ${r.job ? '<span class="dot" title="On duty"></span>' : ""}${spr(r.dex, 56, { scale: 2, h: 52 })}<div>${name(r)}</div>${pips(r)}
+          ${r.job ? '<span class="dot" title="On duty"></span>' : ""}${sprR(r, 56, { scale: 2, h: 52 })}<div>${name(r)}${shinyBadge(r, 12)}</div>${pips(r)}
           <div class="pk-muted">${away(r) ? "away" : roleIco(r.role, 12) + esc(r.role)}</div></button>`;
       })
       .join("")}</div>`;
@@ -1279,7 +1296,7 @@ G.ParkUI = (() => {
   /** Residents popup: the jobs and the roster of the park on screen; a resident opens its profile on top. */
   function residentsBody() {
     const c = St.capacity(p);
-    return `<div class="pk-actions pk-links"><button type="button" class="btn small" data-act="push" data-arg="storage" aria-label="Storage, ${c.used} of ${c.total} slots used">${ico("storage", 16)} Storage <span class="pk-chip">${c.used}/${c.total}</span></button>${NurseryUI.residentsLink(p, cur())}</div>${jobsCard()}<div class="pk-card"><h3>Residents <span class="pk-muted">${here().length} in ${esc(cur().name)}</span></h3>${
+    return `<div class="pk-actions pk-links"><button type="button" class="btn small" data-act="push" data-arg="storage" aria-label="Storage, ${c.used} of ${c.total} slots used">${ico("storage", 16)} Storage <span class="pk-chip">${c.used}/${c.total}</span></button>${NurseryUI.residentsLink(p, cur())}${LinkUI.residentsLink()}</div>${jobsCard()}<div class="pk-card"><h3>Residents <span class="pk-muted">${here().length} in ${esc(cur().name)}</span></h3>${
       here().length
         ? `<p class="pk-muted">Select a Pokémon to see its profile.</p>${rosterCells("select")}`
         : '<p class="pk-muted">Nobody lives here yet. Move residents in from another park or lead an expedition from here.</p>'
@@ -1328,6 +1345,7 @@ G.ParkUI = (() => {
       goalsCard() +
       habitatCard(hl) +
       NurseryUI.parkCard(p, pk) +
+      LinkUI.parkCard() +
       `<div class="pk-actions pk-links">
           <button type="button" class="btn small" data-act="goto" data-arg="environment">Environment…</button>
           <button type="button" class="btn small" data-act="goto" data-arg="land">Land and buildings…</button>
@@ -1386,6 +1404,7 @@ G.ParkUI = (() => {
           <div class="pk-rep wide"><span class="bar"><i style="width:${rk.pct}%"></i></span></div>
           <p class="pk-muted">Reputation ${Math.floor(p.rep)} · ${toNext}. Rank unlocks more parks. It is earned from new residents, catches, expedition returns and thriving parks.</p></div>
         ${P.Audio ? P.Audio.settingsHtml() : ""}
+        ${LinkUI.accountCard()}
         <div class="pk-card"><h3>Account</h3><p class="pk-muted" translate="no">${acct}</p>
           <div class="pk-actions">${G.DB.mode === "cloud" && !G.DB.guest ? '<button type="button" class="btn small" data-act="save">Save</button>' : ""}
             <button type="button" class="btn small ghost" data-act="logout">Log out</button></div></div>`;
@@ -1408,8 +1427,8 @@ G.ParkUI = (() => {
         const state = locked
           ? '<span class="pk-chip">On the trail</span>'
           : `<span class="pk-chip ${ready ? "ok" : "no"}">${ready ? "Ready" : "Too tired"}</span>`;
-        return `<div class="pk-slot full"><button type="button" class="pk-slot-open" data-act="select" data-id="${r.id}" aria-label="Open the profile of ${esc(P.nameOf(r))}">${spr(r.dex, 48, { scale: 1 })}
-            <span class="grow"><b>${name(r)}</b> <span class="pk-chip">${roleIco(r.role, 12)}${esc(r.role)}</span> ${state}<br>
+        return `<div class="pk-slot full"><button type="button" class="pk-slot-open" data-act="select" data-id="${r.id}" aria-label="Open the profile of ${esc(P.nameOf(r))}">${sprR(r, 48, { scale: 1 })}
+            <span class="grow"><b>${name(r)}</b>${shinyBadge(r, 12)} <span class="pk-chip">${roleIco(r.role, 12)}${esc(r.role)}</span> ${state}<br>
             <span class="pk-muted">Stamina ${Math.floor(r.stamina)}/${P.MAX_STAMINA}${ready || locked ? "" : ` (needs ${X.MIN_STAMINA} to depart)`}${elsewhere}</span></span></button>
           ${locked ? "" : `<button type="button" class="btn small ghost" data-act="team-del" data-id="${r.id}" aria-label="Remove ${esc(P.nameOf(r))} from the team">Remove</button>`}</div>`;
       })
@@ -1557,7 +1576,7 @@ G.ParkUI = (() => {
 
   const BL = P.Balls,
     CH = P.CatchHelp;
-  let koAsk = false; // the confirm step of Knock out is showing
+  let koAsk = 0; // the confirm step of Knock out is showing (1); a SHINY has a second, stronger step (2)
   let helpOpen = false; // the Help panel of the scene is open
   let tipPinned = ""; // the note an (i) tap keeps open
   let packWant = null; // the balls chosen for the next trip ({ tier: n }), null = the default pack
@@ -1703,12 +1722,12 @@ G.ParkUI = (() => {
         (
           r,
         ) => `<button type="button" class="pk-ally ${r.id === actorId ? "on" : ""} ${C.staOf(exp, r) < 1 ? "tired" : ""}" data-act="actor" data-id="${r.id}" aria-pressed="${r.id === actorId}">
-          ${spr(r.dex, 64, { scale: 2, dir: 2, key: "ally-" + r.id })}<div>${name(r)}</div>${pips(r, 5, C.staOf(exp, r))}</button>`,
+          ${sprR(r, 64, { scale: 2, dir: 2, key: "ally-" + r.id })}<div>${name(r)}</div>${pips(r, 5, C.staOf(exp, r))}</button>`,
       )
       .join("");
-    return `<div class="pk-head"><h3>${enc.ambushed ? "Ambush! " : ""}Wild ${S.name(enc.dex)} <span class="pk-muted">Lv ${enc.lvl}</span></h3>${enc.over ? "" : `<button type="button" class="btn small ghost" data-act="help" aria-expanded="${helpOpen}" aria-controls="pk-help">${AUI ? AUI.only("help", 14) : ""} Help</button>`}</div>
-        <div class="pk-scene" id="pk-scene" data-scene="${P.parkOf(p, exp.park).biome}"><div class="pk-team">${allies}</div>
-          <div class="pk-foe" id="pk-foe">${spr(enc.dex, 128, { scale: 3, dir: 6, h: 120, key: "foe" })}</div></div>
+    return `<div class="pk-head"><h3>${enc.ambushed ? "Ambush! " : ""}Wild ${enc.shiny ? "shiny " : ""}${S.name(enc.dex)} ${enc.shiny ? `<span class="pk-chip shiny" role="status">${ico("shiny", 14)} Shiny</span> ` : ""}<span class="pk-muted">Lv ${enc.lvl}</span></h3>${enc.over ? "" : `<button type="button" class="btn small ghost" data-act="help" aria-expanded="${helpOpen}" aria-controls="pk-help">${AUI ? AUI.only("help", 14) : ""} Help</button>`}</div>
+        <div class="pk-scene${enc.shiny ? " shiny" : ""}" id="pk-scene" data-scene="${P.parkOf(p, exp.park).biome}"><div class="pk-team">${allies}</div>
+          <div class="pk-foe" id="pk-foe">${spr(enc.dex, 128, { scale: 3, dir: 6, h: 120, key: "foe", shiny: !!enc.shiny })}${enc.shiny ? '<div class="pk-sparkle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' : ""}</div>${enc.shiny ? `<span class="pk-badge-shiny" aria-hidden="true">${ico("badge-shiny", 28)}</span>` : ""}</div>
         ${G.UI.typeChips(S.types(enc.dex))} <span class="pk-chip">${known && AUI ? AUI.ico(AUI.temper(enc.temper), 14) + " " : ""}${known ? tm.label : "Unknown temper"}</span>${enc.ambushed ? ' <span class="pk-chip no">Ambushed</span>' : ""}${enc.calmed ? ' <span class="pk-chip ok">Calmed</span>' : ""}`;
   }
 
@@ -1716,12 +1735,12 @@ G.ParkUI = (() => {
   function encounterOver(exp, head) {
     const enc = exp.enc;
     const text = {
-      caught: `${S.name(enc.dex)} decided to follow you home!`,
-      fled: "It got away, but you learned something about it.",
+      caught: `${enc.shiny ? "The shiny " : ""}${S.name(enc.dex)} decided to follow you home!`,
+      fled: enc.shiny ? "It was a shiny, and it got away. You learned something about it, and the Shiny Sign grows a little: the next one will come sooner." : "It got away, but you learned something about it.",
       left: "You backed away. You noted some clues for next time.",
       calmed: "It stays calm. You noted some details.",
       observed: "You noted some details and left it in peace.",
-      knocked: `${S.name(enc.dex)} fainted, woke up and ran off. It was not caught.`,
+      knocked: `${enc.shiny ? "The shiny " : ""}${S.name(enc.dex)} fainted, woke up and ran off${enc.shiny ? " for good. The Shiny Sign grows a little for next time" : ""}. It was not caught.`,
     }[enc.over];
     const k = enc.ko;
     const koLine = k
@@ -1737,14 +1756,24 @@ G.ParkUI = (() => {
     const enc = exp.enc,
       r = ko.reward;
     if (koAsk && ko.ok) {
+      const reward = `<p>The team gets ${ico("book", 14)} +${r.rp} research, ${ico("berry", 14)} +${r.berries} berries and ${ico("up", 14)} +${r.xp} experience each${r.prior ? ` (less: it was knocked out ${r.prior} ${r.prior === 1 ? "time" : "times"} before)` : ""}.${ko.mode === "attrition" ? ` It is still strong, so every member who acts loses ${P.CatchConfig.KO.attritionStamina} stamina.` : ""}</p>`;
+      if (enc.shiny) {
+        // A SHINY gets a stronger confirmation, in two steps: it says plainly that it will leave and will not be caught, and the
+        // safe choice is the first button (focused).
+        return `<div class="pk-confirm shiny" role="alertdialog" aria-labelledby="pk-ko-h" aria-describedby="pk-ko-d"><h4 id="pk-ko-h">${ico("shiny", 16)} Knock out the SHINY ${S.name(enc.dex)}?</h4>
+          <p id="pk-ko-d"><b>It is a shiny. If you knock it out it will leave for good and you will NOT catch it.</b> It will not come back on this trip, and you can never undo this.</p>
+          ${koAsk === 2 ? `<p><b>Last check:</b> you will lose the shiny. A normal Pokémon could be knocked out and met again; this one cannot.</p>` : "<p>Throw your best ball instead, or keep building trust: it is the same odds as for any other Pokémon.</p>"}
+          ${reward}
+          <div class="pk-actions"><button type="button" class="btn gold" data-act="ko-cancel">Keep trying to catch it</button>${koAsk === 2 ? '<button type="button" class="btn ghost danger" data-act="ko-do">Yes, let the shiny go</button>' : '<button type="button" class="btn ghost" data-act="ko-more">Knock it out anyway…</button>'}</div></div>`;
+      }
       return `<div class="pk-confirm" role="group" aria-labelledby="pk-ko-h"><h4 id="pk-ko-h">Knock out the wild ${S.name(enc.dex)}?</h4>
           <p>It faints, wakes up and runs off. <b>You will not catch it.</b> Nobody is hurt for good.</p>
-          <p>The team gets ${ico("book", 14)} +${r.rp} research, ${ico("berry", 14)} +${r.berries} berries and ${ico("up", 14)} +${r.xp} experience each${r.prior ? ` (less: it was knocked out ${r.prior} ${r.prior === 1 ? "time" : "times"} before)` : ""}.${ko.mode === "attrition" ? ` It is still strong, so every member who acts loses ${P.CatchConfig.KO.attritionStamina} stamina.` : ""}</p>
+          ${reward}
           <div class="pk-actions"><button type="button" class="btn gold" data-act="ko-do">Yes, knock it out</button><button type="button" class="btn ghost" data-act="ko-cancel">Not now</button></div></div>`;
     }
     const fallback = ko.ok && ko.noBalls;
-    return `<p></p><b>Knock out</b> <span class="pk-muted">${ko.ok ? "ends the fight with no catch and a small reward" : esc(ko.why)}</span>
-        <div class="pk-actions">${actBtn("ko", "Knock out", { act: "ko-ask", cls: fallback ? "gold pk-hl" : "" })}</div>`;
+    return `<p></p><b>Knock out</b> <span class="pk-muted">${ko.ok ? (enc.shiny ? "ends the fight with no catch: a shiny would leave for good" : "ends the fight with no catch and a small reward") : esc(ko.why)}</span>
+        <div class="pk-actions">${actBtn("ko", "Knock out", { act: "ko-ask", cls: fallback && !enc.shiny ? "gold pk-hl" : "" })}</div>`;
   }
 
   /** The balls: every tier with its bonus and count, the suggestion, and the throw. With no ball left there is only a line saying so. */
@@ -1874,6 +1903,7 @@ G.ParkUI = (() => {
       rolesCard(team) +
       (locked ? packedCard(exp) : packCard()) +
       departCard(locked, check) +
+      ShinyUI.card(p) +
       (exp ? tripCard() : "") +
       report +
       regionCard
@@ -1890,7 +1920,7 @@ G.ParkUI = (() => {
         : "The team is about to set out.";
     return `<div class="pk-card"><h3>Expedition underway</h3>
       <p class="pk-muted">From ${parkName(exp.park)} · ${esc(B.REGIONS[exp.region].name)} · ${AUI ? AUI.only(AUI.weather(exp.weather), 16) + " " : ""}${esc(B.weatherById(P.parkOf(p, exp.park).biome, exp.weather).name)}</p>
-      <div class="pk-grid">${team.map((r) => `<div class="pk-cell">${spr(r.dex, 56, { scale: 2, h: 52 })}<div>${name(r)}</div>${pips(r)}<div class="pk-muted">${roleIco(r.role, 12)}${esc(r.role)}</div></div>`).join("")}</div>
+      <div class="pk-grid">${team.map((r) => `<div class="pk-cell">${sprR(r, 56, { scale: 2, h: 52 })}<div>${name(r)}${shinyBadge(r, 12)}</div>${pips(r)}<div class="pk-muted">${roleIco(r.role, 12)}${esc(r.role)}</div></div>`).join("")}</div>
       <p>${where}</p>
       <div class="pk-actions"><button class="btn gold" data-act="resume-trip" ${Host.active ? "disabled" : ""}>Continue the expedition</button>
         <button class="btn ghost" data-act="recall" ${Host.active ? "disabled" : ""}>Call the team home</button></div>
@@ -1973,7 +2003,7 @@ G.ParkUI = (() => {
   /** Runs one encounter action: apply the rule, animate its events, then redraw. */
   function encounterAction(fn) {
     if (busy || !p.expedition || !p.expedition.enc) return;
-    koAsk = false;
+    koAsk = 0;
     hideTip();
     const res = fn(p.expedition);
     encMsg = res.msg || encMsg;
@@ -2023,7 +2053,7 @@ G.ParkUI = (() => {
       case "push": // a sub-flow: opens on top of the popup it came from and returns to it
         if (arg === "unlock") initUnlock();
         if (arg === "move") moveErr = "";
-        if (arg === "release") relAck = false;
+        if (arg === "release") relAck = relShinyAck = false;
         if (arg === "storepark") storeErr = "";
         if (arg === "pairup") NurseryUI.pairStart(id); // the flow starts with this resident picked (from a profile) or empty
         if (arg === "storage" && isOpen("storage")) return showStorage(0); // one Storage at a time
@@ -2135,16 +2165,23 @@ G.ParkUI = (() => {
         encounterAction((e) => C.selectBall(p, e, arg));
         break;
       case "ko-ask": // the first step of a knock out: say what it does and what it pays, then ask
-        koAsk = true;
+        koAsk = 1;
         renderCatch();
-        focusIn('[data-act="ko-do"]', catchBox());
+        focusIn(p.expedition && p.expedition.enc && p.expedition.enc.shiny ? '[data-act="ko-cancel"]' : '[data-act="ko-do"]', catchBox()); // a shiny's safe button comes first
+        break;
+      case "ko-more": // a shiny's second, stronger step
+        koAsk = 2;
+        renderCatch();
+        focusIn('[data-act="ko-cancel"]', catchBox());
         break;
       case "ko-cancel":
-        koAsk = false;
+        koAsk = 0;
         renderCatch();
         focusIn('[data-act="ko-ask"]', catchBox());
         break;
       case "ko-do":
+        // a shiny is only ever knocked out after BOTH confirmation steps (a stray press or a stale button does nothing)
+        if (p.expedition && p.expedition.enc && p.expedition.enc.shiny && koAsk !== 2) break;
         encounterAction((e) => C.knockOut(p, e, actorId));
         break;
       case "help":
@@ -2329,6 +2366,10 @@ G.ParkUI = (() => {
         if (P.Dex.stateOf(p, id) !== "unknown") G.Sprites.preload([id], 3000); // an unknown species fetches nothing
         pushPopup("dexentry", id, { returnKey: focusKey(el) });
         break;
+      case "dex-shiny": // the switch of an entry between its normal and its shiny colours
+        DexUI.toggleShiny(id);
+        render();
+        break;
       case "dex-resident": {
         // from an entry: the resident's profile, on top
         const r = P.find(p, id);
@@ -2340,6 +2381,10 @@ G.ParkUI = (() => {
       }
       case "release-ack": // the extra box for the last Pokémon of all
         relAck = !!el.checked;
+        render();
+        break;
+      case "release-ack-shiny": // the extra box of a shiny
+        relShinyAck = !!el.checked;
         render();
         break;
       case "release-do":
@@ -2438,6 +2483,7 @@ G.ParkUI = (() => {
       default:
         if (Edit.handles(a)) Edit.act(a, el); // the edit mode: toolbar, selection panel, shop, summary
         else if (NurseryUI.handles(a)) NurseryUI.act(a, el); // the Nursery: pairing, care, hatching, upgrade
+        else if (LinkUI.handles(a)) LinkUI.act(a, el); // the Survivor link: claim, invite
         break;
     }
   }
@@ -2454,7 +2500,8 @@ G.ParkUI = (() => {
       toast(res.why, 4000);
       return;
     }
-    G.Sprites.preload([to], 3000);
+    const wasShiny = !!r.shiny;
+    G.Sprites.preload([to], 3000, wasShiny);
     syncScene();
     P.commit(p);
     render();
@@ -2472,11 +2519,11 @@ G.ParkUI = (() => {
           `first ${S.name(to)}: +${res.reward.rp} research, +${res.reward.rep} reputation`,
         );
       toast(
-        `${label} evolved into ${S.name(to)}!${bits.length ? " (" + bits.join("; ") + ")" : ""}`,
+        `${label} evolved into ${S.name(to)}!${bits.length ? " (" + bits.join("; ") + ")" : ""}${res.shinyNote ? " " + res.shinyNote : ""}`,
         5000,
       );
       render();
-    });
+    }, wasShiny);
   }
 
   // ---------------- the walk's hooks: leaving the park scene, the catch scene, the report ----------------
@@ -2505,7 +2552,8 @@ G.ParkUI = (() => {
     encDone = done;
     actorId = 0;
     encMsg = "";
-    koAsk = helpOpen = false;
+    koAsk = 0;
+    helpOpen = false;
     catchBox()._html = null; // the host cleared the box: draw even when the words are the same as before
     renderCatch();
   }
@@ -2527,6 +2575,7 @@ G.ParkUI = (() => {
     if (report) {
       // The report opens as a popup; it stays reachable in Expedition until dismissed.
       lastReport = { title: reportTitle(report), html: reportHtml(report) };
+      if (report.shiny) snd("shiny.join", { dex: report.shiny.dex }); // the shiny jingle, once, when it joins
       openPopup("report");
     } else {
       render();
@@ -2551,24 +2600,25 @@ G.ParkUI = (() => {
       <p class="center">${gotHtml(r.got)}${itemsHtml(r.items)}</p>`;
     for (const c of r.caught) {
       const sk = S.skill(c.dex);
-      html += `<div class="pk-profile">${spr(c.dex, 96, { scale: 3 })}<div class="grow"><h3>${name(c)} joined ${esc(r.park.name)}!</h3>
-        ${G.UI.typeChips(S.types(c.dex))}<p class="pk-muted">${persIco(c.pers)}${c.pers} · ${roleIco(c.role)}${c.role}</p>
+      html += `<div class="pk-profile">${sprR(c, 96, { scale: 3 })}<div class="grow"><h3>${name(c)}${shinyBadge(c, 18)} joined ${esc(r.park.name)}!</h3>
+        ${G.UI.typeChips(S.types(c.dex))}${shinyChip(c)}<p class="pk-muted">${persIco(c.pers)}${c.pers} · ${roleIco(c.role)}${c.role}</p>
         <p><b>Park skill: ${sk.name}</b><br>${sk.text}</p>
         <p class="pk-muted">${c.job ? `It already started working in ${esc(r.park.name)}.` : "All job slots are taken: free one to put it to work."}</p></div></div>`;
     }
     for (const { w, why } of r.waiting) {
-      html += `<div class="pk-profile">${spr(w.dex, 96, { scale: 3 })}<div class="grow"><h3>${S.name(w.dex)} is waiting for a home</h3>
-        ${G.UI.typeChips(S.types(w.dex))}<p>${esc(why)}</p>
+      html += `<div class="pk-profile">${sprR(w, 96, { scale: 3 })}<div class="grow"><h3>${S.name(w.dex)}${shinyBadge(w, 18)} is waiting for a home</h3>
+        ${G.UI.typeChips(S.types(w.dex))}${shinyChip(w)}<p>${esc(why)}</p>
         <p class="pk-muted">It is safe. In Waiting for a home you can choose another park, or send it to Storage. Nothing is lost.</p></div></div>`;
     }
     for (const x of r.stored || [])
-      html += `<div class="pk-profile">${spr(x.dex, 96, { scale: 3 })}<div class="grow"><h3>${S.name(x.dex)} went to Storage</h3>
-        ${G.UI.typeChips(S.types(x.dex))}<p>${esc(x.why)}</p>
+      html += `<div class="pk-profile">${sprR(x, 96, { scale: 3 })}<div class="grow"><h3>${S.name(x.dex)}${shinyBadge(x, 18)} went to Storage</h3>
+        ${G.UI.typeChips(S.types(x.dex))}${shinyChip(x)}<p>${esc(x.why)}</p>
         <p class="pk-muted">It is safe and keeps everything it has. Open Storage from Residents to send it to a park when there is room.</p></div></div>`;
     for (const x of r.released)
       html += `<p class="center">${esc(S.name(x.dex))}: ${esc(x.why)}</p>`;
     if (r.knockouts)
       html += `<p class="center">${ico("up")} ${r.knockouts} Pokémon ${r.knockouts === 1 ? "was" : "were"} knocked out and ran off (no catch): the research, berries and experience are in the totals above.</p>`;
+    html += ShinyUI.reportBlock(r);
     if (r.egg) html += `<p class="center" data-trip-egg>${ico("icon-egg")} ${esc(r.egg.line)}</p>`;
     if (r.rescued.length)
       html += `<p class="center">${ico("heart")} The team helped a hurt ${r.rescued.map((x) => esc(S.name(+x.dex))).join(", ")}: a new bond.</p>`;
@@ -2733,13 +2783,13 @@ G.ParkUI = (() => {
 
   /** The player confirmed a release (from Storage, the only place): the rule runs, a farewell says what it gave. */
   function doRelease(id) {
-    const res = St.release(p, id, { confirmLast: relAck });
+    const res = St.release(p, id, { confirmLast: relAck, confirmShiny: relShinyAck });
     if (!res.ok) {
       toast(res.why, 4000);
       render();
       return;
     }
-    relAck = false;
+    relAck = relShinyAck = false;
     P.commit(p);
     const news = dexNews(); // a Pokédex step this release completed goes in the farewell, not over it
     closePopup(); // the confirmation; a stored profile below closes itself next (the Pokémon is gone)
@@ -3632,6 +3682,22 @@ G.ParkUI = (() => {
       sync: syncScene,
     });
     DexUI.init({ esc, spr, ico, itm, emb, bar, strip, stat, park: () => p });
+    ShinyUI.init({ esc, ico });
+    // The game's "calm" setting (less shaking and flashing) also stills the sparkles of the shinies (css/park.css body.calm).
+    const applyCalm = () => document.body.classList.toggle("calm", !!(G.Settings && G.Settings.get("calm")));
+    applyCalm();
+    if (G.Settings && G.Settings.on) G.Settings.on(applyCalm);
+    LinkUI.init({
+      park: () => p,
+      esc,
+      spr,
+      ico,
+      toast,
+      render,
+      hydrate,
+      backLink,
+      commit: () => P.commit(p),
+    });
     StoreUI.init({
       esc,
       spr,

@@ -471,6 +471,19 @@ G.Explore.Config = (() => {
       repeat: 0.1, // weight left to a species for each copy already placed on the map (only with rules.wildSpread)
     },
 
+    // A SHINY wild Pokémon (a rules.wildPool entry flagged `shiny`, placed by mapgen.js, plain data: this module knows nothing of the
+    // park). It keeps its species' temperament but is a bit more skittish, it is seen from farther away (its sparkle peeks through
+    // the fog) and it does not hang around for ever: `stay` seconds (run clock, never counted during an encounter) after the moment
+    // it was first SEEN it slips away. It is never impossible: contact starts the usual encounter.
+    SHINY: {
+      viewMul: 1.25, // its view distance x this (it notices the team a little sooner)
+      fleeMul: 1.15, // its flee speed x this
+      glint: 4, // tiles beyond the vision radius at which its sparkle still shows (the Pokémon itself stays hidden until seen)
+      stay: { timid: 70, curious: 110, calm: 140, aggressive: 100, territorial: 110 }, // seconds before it leaves, by temperament
+      warn: 15, // seconds before it leaves: one "restless" line
+      sparkle: { rate: 5, radius: 26 }, // the sparkles around it: per second, spread in px
+    },
+
     CAMP: {
       radius: 4.5,
       restTime: 5,
@@ -927,7 +940,7 @@ G.Explore.Config = (() => {
   // Same idea as the art: the module makes no sound itself, it only announces what happened and a page that has sound plugs a handler in:
   //   G.Explore.Config.setAudio((name, data) => {})
   // Names (data): ability ({ role }), obstacle ({ kind, method }), status ({ id }), notice ({ dex, temper }), hidden, rescue ({ how }),
-  // lightning, warn. Pages without a handler (dev-explore.html alone) are silent; a handler that throws is ignored.
+  // lightning, warn, shiny ({ dex }: a shiny came into view), shinyGone ({ dex }: it slipped away). Pages without a handler (dev-explore.html alone) are silent; a handler that throws is ignored.
   let audioFn = null;
   C.setAudio = (f) => {
     audioFn = typeof f === "function" ? f : null;

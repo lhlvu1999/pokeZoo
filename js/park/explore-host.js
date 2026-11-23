@@ -145,6 +145,7 @@ G.Park.ExploreHost = (() => {
       // The walk only knows the TOTAL of balls; the tiers are settled into the record (Expedition.settleScene).
       suppliesUsed: { berries: enc.used.berries, balls: enc.used.balls },
       staminaCost: {},
+      ...(enc.over === "knocked" ? { knocked: true } : {}), // a shiny that was knocked out does not come back (the walk keeps a normal one)
     };
     for (const id of Object.keys(enc.sta0))
       res.staminaCost[id] = Math.max(
@@ -387,11 +388,14 @@ G.Park.ExploreHost = (() => {
     await G.Sprites.preload(
       [
         ...cfg.team.map((m) => m.dex),
-        ...cfg.rules.wildPool.map((x) => x.dex),
+        ...cfg.rules.wildPool.filter((x) => !x.shiny).map((x) => x.dex),
         ...(cfg.rules.rarePool || []).map((x) => x.dex),
       ],
       3000,
     );
+    // the trip's shiny: its shiny sheets (the walk draws them)
+    const sh = cfg.rules.wildPool.filter((x) => x.shiny).map((x) => x.dex);
+    if (sh.length) await G.Sprites.preload(sh, 3000, true);
     try {
       if (!active || !exp()) return false; // abandoned while loading
       if (e.run) {
@@ -546,7 +550,8 @@ G.Park.ExploreHost = (() => {
     show(dom.catchEl, true);
     if (A()) {
       A().setScene("catch"); // the catch music crossfades in over the walk's
-      A().onEvent("catch.start", { dex: e.dex }); // and the species calls (only a species the player has met)
+      A().onEvent("catch.start", { dex: e.dex, shiny: !!e.shiny }); // and the species calls (only a species the player has met; a shiny's cry shimmers)
+      if (e.shiny) A().onEvent("catch.shiny", { dex: e.dex }); // the shiny sting
     }
     ui.openCatch(dom.box, sceneDone);
   }

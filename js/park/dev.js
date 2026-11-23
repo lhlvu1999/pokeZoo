@@ -32,13 +32,43 @@
   const fail = (why) => ({ ok: false, why });
   const DAY = 86400000;
 
+  /**
+   * The FAKE SURVIVOR SAVE of the Survivor link (js/link/*): the sandbox simulates the Survivor side with these fields (owned species,
+   * shinies, the partner, tickets, run counters and the `link` section). They live in `meta.survivor` (saved with the sandbox) and are
+   * visible on sb.save through accessors (bindSurvivor), so G.Link reads them as it reads a real save.
+   */
+  const freshSurvivor = () => ({
+    owned: {},
+    shiny: {},
+    partner: null,
+    partnerShiny: false,
+    coins: 0,
+    tickets: { t1: 0, t10: 0 },
+    stats: { runs: 0, bestTime: 0, riftWins: 0, bossesTotal: 0 },
+    link: null,
+  });
   /** Everything that is dev-only state (it lives in the sandbox blob next to the save). */
   const freshMeta = () => ({
     cheat: false,
     clock: 0,
     slot: 0,
     weather: {},
+    survivor: freshSurvivor(),
   });
+  /** Makes the fake Survivor fields readable and writable on the sandbox save (the data stays in sb.meta.survivor). */
+  function bindSurvivor() {
+    sb.meta.survivor = Object.assign(freshSurvivor(), sb.meta.survivor);
+    if (G.Link && sb.meta.survivor.link) G.Link.sanitize(sb.meta.survivor.link);
+    for (const k of Object.keys(freshSurvivor()))
+      Object.defineProperty(sb.save, k, {
+        get: () => sb.meta.survivor[k],
+        set: (v) => {
+          sb.meta.survivor[k] = v;
+        },
+        enumerable: false,
+        configurable: true,
+      });
+  }
   const sb = { meta: freshMeta(), save: null };
   const listeners = new Set();
 
@@ -240,6 +270,7 @@
     if (!sb.save.park || !P.sanitize(sb.save.park) || !sb.save.park.started)
       sb.save.park = freshPark();
     sb.save.park.tickAt = Date.now(); // no offline catch-up when the sandbox opens: fast-forward is an action
+    bindSurvivor();
     persist();
     return sb.save.park;
   }
@@ -1462,7 +1493,69 @@
     P.Nursery.giveEgg(p, pk.id, { dex: 172, ready: true, pa: 25, pb: 25, trait: "quick_bond", pers: "Curious" });
     P.Nursery.giveEgg(p, pk.id, { dex: 175, prog: 3, pa: 35, pb: 132, pers: "Shy" });
   }
-  const CUSTOM = { evolutionLab, expeditionTeams, tampered, nurseryLab };
+  /**
+   * The "Link lab": rank 3 (a weekly gift of 1 ticket), a few residents at friendship 100 that tell the partner rules apart (eligible
+   * species caught in a park; a rarity 4, a legendary, a shiny, a starting-roster Pokémon and a companion are NOT), and a fake Survivor save
+   * (a few owned species, two shinies, a partner) with two deliveries waiting (a 5 and a 15 minute run). See js/park/dev-link.js.
+   */
+  function linkLab(p, meta) {
+    const pk = p.parks[0];
+    p.rep = E.RANKS[2][0];
+    const add = (dex, o = {}) => {
+      const r = P.addResident(p, dex, { seed: dex, park: pk.id, noRep: true, ...o });
+      r.friend = 100;
+      return r;
+    };
+    add(16, { from: "expedition" }); // Pidgey: rarity 1, eligible
+    add(41, { from: "expedition" }); // Zubat: rarity 1, eligible
+    add(130, { from: "expedition" }); // Gyarados: rarity 4, never
+    add(150, { from: "expedition" }); // Mewtwo: legendary, never
+    add(129, { from: "expedition", shiny: true }); // a shiny: never
+    add(52, { from: "survivor" }); // a companion: never (it was not caught here)
+    const sv = freshSurvivor();
+    const now = Date.now();
+    for (const d of [25, 6, 133, 150, 1, 7]) sv.owned[d] = { at: now, from: "gacha" };
+    for (const d of [6, 25]) sv.shiny[d] = { at: now, from: "gacha" };
+    sv.partner = 25;
+    sv.stats.runs = 12;
+    // Two runs waiting for the park (5 min with 1 boss and 1 rift, 15 min with 4 bosses and 2 rifts), as G.Link.recordRun would have left them.
+    sv.link = G.Link.blank();
+    [[300, 1, 1], [900, 4, 2]].forEach(([runSec, bosses, rifts], i) => {
+      const at = now - (2 - i) * 60000;
+      sv.link.deliveries.push({ id: G.Link.newId(at, () => 0.5), at, runSec, bosses, rifts });
+    });
+    sv.link.tot.runs = 2;
+    meta.survivor = sv;
+  }
+  /**
+   * The "Shiny lab": rank 3, a Meadow park with a Nursery, shiny residents (a Charmander ready to evolve into a form with shiny sheets, a Pikachu and a
+   * Gyarados), one normal Magikarp, a shiny egg ready to hatch, a Shiny Sign at 60 with 12 trips since the last shiny and 30% of the Pokédex seen
+   * (the first Pokédex boost). See js/park/dev-shiny.js.
+   */
+  function shinyLab(p) {
+    const pk = p.parks[0];
+    p.rep = E.RANKS[2][0];
+    pk.size = SZ.at(pk.biome, 3).step;
+    if (!pk.buildings.includes("nursery")) pk.buildings.push("nursery");
+    pk.nursery = 1;
+    pk.habitats[pk.biome].fence = 1;
+    const add = (dex, o = {}) => {
+      const r = P.addResident(p, dex, { seed: dex, park: pk.id, noRep: true, from: "expedition", ...o });
+      r.friend = 70;
+      return r;
+    };
+    const ch = add(4, { shiny: true, lvl: 16 }); // Charmander: evolves at 16
+    add(25, { shiny: true });
+    add(130, { shiny: true });
+    add(129);
+    ch.xp = 0;
+    for (const d of [4, 25, 130]) P.Shiny.caught(p, d, "wild");
+    P.Nursery.giveEgg(p, pk.id, { dex: 172, ready: true, pa: 25, pb: 25, shiny: true });
+    const sh = P.Shiny.state(p);
+    Object.assign(sh, { meter: 60, since: 12 });
+    for (const d of G.DEX.slice(0, 300)) P.Dex.seen(p, d.dex, "", 1);
+  }
+  const CUSTOM = { evolutionLab, expeditionTeams, tampered, nurseryLab, linkLab, shinyLab };
 
   /** One park row of a scenario spec, applied (the first replaces the Meadow, the others are added). */
   function specPark(p, row, i) {
@@ -1597,6 +1690,7 @@
         clock: b.meta.clock || 0,
         slot: 0,
       };
+      if (b.meta.survivor) meta.survivor = b.meta.survivor; // the Link lab brings its fake Survivor save
       const r = replace(b.park, { meta });
       if (r.ok) {
         if (!meta.clock) sb.meta.clock = 0;

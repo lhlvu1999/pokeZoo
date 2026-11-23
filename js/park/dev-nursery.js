@@ -43,6 +43,7 @@
         pa: o.pa,
         pb: o.pb,
         from: o.from,
+        shiny: o.shiny, // true: a shiny egg (js/park/dev-shiny.js)
       });
       if (!r.ok) return r;
       if (

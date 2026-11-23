@@ -23,7 +23,7 @@ G.ParkDexUI = (() => {
     C = P.DexConfig,
     GRID = C.GRID;
   let u = null; // helpers shared by park-ui.js: esc, ico, spr, strip, stat, bar, park()
-  const state = { f: null, scroll: 0, active: 0, filtersOpen: false }; // what the grid keeps while the page lives
+  const state = { f: null, scroll: 0, active: 0, filtersOpen: false, normal: new Set() }; // what the grid keeps while the page lives
   let view = null; // the grid on screen (null when its popup is closed)
 
   const esc = (s) => u.esc(s);
@@ -59,8 +59,9 @@ G.ParkDexUI = (() => {
    * → false while the sheet is not ready.
    */
   function drawStill(cv, dex, mode) {
-    const sh = G.Sprites.sheet(dex, "Idle"),
-      m = G.Sprites.animMeta(dex, "Idle");
+    const shiny = cv.dataset.sshiny === "1"; // a species Survivor owns shiny: the shiny sheet (cosmetic)
+    const sh = G.Sprites.sheet(dex, "Idle", shiny),
+      m = G.Sprites.animMeta(dex, "Idle", shiny);
     if (!sh || !m || !sh.ready) return false;
     const x = cv.getContext("2d");
     x.setTransform(1, 0, 0, 1, 0, 0);
@@ -101,7 +102,7 @@ G.ParkDexUI = (() => {
     while (inflight < GRID.batch && queue.length) {
       const cv = queue.shift();
       if (!cv.isConnected) continue; // scrolled away before its turn: never fetched
-      const sh = G.Sprites.sheet(+cv.dataset.sdex, "Idle");
+      const sh = G.Sprites.sheet(+cv.dataset.sdex, "Idle", cv.dataset.sshiny === "1");
       if (!sh || sh.failed) {
         placeholder(cv);
         continue;
@@ -135,6 +136,12 @@ G.ParkDexUI = (() => {
     root.querySelectorAll("canvas[data-sdex]").forEach(request);
   }
 
+  /**
+   * Does the player own a shiny of this species: caught or hatched in a park (the record stays after a release), or owned in
+   * PokéSurvivor (save.shiny, js/link/link.js)? Only an owned species says so (dex.js hasShiny), so nothing leaks about an unknown one.
+   */
+  const shinyOf = (dex) => !!(cur() && D.hasShiny(cur(), dex));
+
   // ---------------- the summary header ----------------
 
   function summaryHtml(p) {
@@ -145,7 +152,7 @@ G.ParkDexUI = (() => {
           `<span class="pk-dex-gen" role="listitem" title="${esc(`${g.name}: ${g.owned} owned, ${g.seen} seen, of ${g.total}`)}"><b>${esc(g.name)}</b><i class="pk-dex-meter" aria-hidden="true"><u class="s" style="width:${g.pctSeen}%"></u><u class="o" style="width:${g.pct}%"></u></i><em>${g.pct}%</em></span>`,
       )
       .join("");
-    return `${u.strip(u.stat("Seen", s.seen), u.stat("Owned", s.owned), u.stat("Total", s.total), u.stat("Complete", `${s.pctOwned}%`))}
+    return `${u.strip(u.stat("Seen", s.seen), u.stat("Owned", s.owned), u.stat("Total", s.total), u.stat("Complete", `${s.pctOwned}%`), u.stat("Shiny", s.shinies))}
       <div class="pk-dex-gens" role="list" aria-label="Owned, by generation">${gens}</div>`;
   }
 
@@ -179,7 +186,7 @@ G.ParkDexUI = (() => {
       <details class="pk-dex-more" id="pk-dex-more"><summary>Filters <span id="pk-dex-fcount" class="pk-muted"></span></summary>
         <div class="pk-dex-filters">
           <div class="pk-actions" role="group" aria-label="Discovery state">${["unknown", "seen", "owned"].map((v) => chip("state", v, v[0].toUpperCase() + v.slice(1), f.states.includes(v))).join("")}
-            ${chip("evolvable", "1", u.ico("evolve", 14) + " Can evolve now", f.evolvable)}${chip("hint", "1", "Has a hint", f.hint)}</div>
+            ${chip("evolvable", "1", u.ico("evolve", 14) + " Can evolve now", f.evolvable)}${chip("hint", "1", "Has a hint", f.hint)}${chip("shiny", "1", u.ico("shiny", 14) + " Shiny", f.shiny)}</div>
           <div class="pk-dex-pair"><label for="pk-dex-gen">Generation</label><select id="pk-dex-gen" class="field"><option value="0">All</option>${gens}</select>
             <label for="pk-dex-hab">Habitat</label><select id="pk-dex-hab" class="field"><option value="">All</option>${habs}</select></div>
           <div class="pk-actions" role="group" aria-label="Types (any of)">${types}</div>
@@ -199,8 +206,9 @@ G.ParkDexUI = (() => {
         : st === "seen"
           ? '<i class="pk-dex-eye"></i>'
           : "";
-    return `<canvas width="${GRID.still}" height="${GRID.still}" data-sdex="${dex}" data-smode="${st === "unknown" ? "silhouette" : "sprite"}" aria-hidden="true"></canvas>
-      <span class="pk-dex-n">${D.numberOf(dex)}</span><span class="pk-dex-nm">${esc(D.labelOf(st, dex))}</span><span class="pk-dex-bd" aria-hidden="true">${badge}</span>`;
+    const sh = st === "owned" && shinyOf(dex); // Survivor owns its shiny: the shiny sprite and a star (no effect)
+    return `<canvas width="${GRID.still}" height="${GRID.still}" data-sdex="${dex}" data-smode="${st === "unknown" ? "silhouette" : "sprite"}"${sh ? ' data-sshiny="1"' : ""} aria-hidden="true"></canvas>
+      <span class="pk-dex-n">${D.numberOf(dex)}</span><span class="pk-dex-nm">${esc(D.labelOf(st, dex))}</span><span class="pk-dex-bd" aria-hidden="true">${sh ? u.ico("shiny", 12) : ""}${badge}</span>`;
   };
   const cellLabel = (row) =>
     `${D.numberOf(row.dex)} ${row.state === "unknown" ? "unknown" : row.d.name}, ${row.state}`;
@@ -302,7 +310,8 @@ G.ParkDexUI = (() => {
     (f.habitat ? 1 : 0) +
     f.states.length +
     (f.evolvable ? 1 : 0) +
-    (f.hint ? 1 : 0);
+    (f.hint ? 1 : 0) +
+    (f.shiny ? 1 : 0);
 
   /** Brings the controls in line with the filter state (values, pressed buttons, the count of active filters). */
   function syncTools() {
@@ -324,9 +333,11 @@ G.ParkDexUI = (() => {
               ? f.evolvable
               : k === "hint"
                 ? f.hint
-                : k === "desc"
-                  ? f.desc
-                  : null;
+                : k === "shiny"
+                  ? f.shiny
+                  : k === "desc"
+                    ? f.desc
+                    : null;
       if (on === null) return;
       b.setAttribute("aria-pressed", String(on));
       b.classList.toggle("gold", on);
@@ -364,6 +375,7 @@ G.ParkDexUI = (() => {
     else if (k === "type") f.types = toggle(f.types, v);
     else if (k === "evolvable") f.evolvable = !f.evolvable;
     else if (k === "hint") f.hint = !f.hint;
+    else if (k === "shiny") f.shiny = !f.shiny;
     else if (k === "desc") f.desc = !f.desc;
     else if (k === "clear")
       state.f = Object.assign(D.blankFilter(), { sort: f.sort, desc: f.desc });
@@ -520,7 +532,7 @@ G.ParkDexUI = (() => {
       .map((r) => {
         const pk = P.parkOf(p, r.park);
         const away = p.expedition && p.expedition.team.includes(r.id);
-        return `<div class="pk-slot full">${u.spr(r.dex, 48, { scale: 1 })}<div class="grow"><b>${esc(P.nameOf(r))}</b> <span class="pk-muted">Lv ${r.lvl} · friendship ${Math.floor(r.friend)}</span>${G.ParkNurseryUI.dexTrait(r)}<br>
+        return `<div class="pk-slot full">${u.spr(r.dex, 48, { scale: 1, shiny: !!r.shiny })}<div class="grow"><b>${esc(P.nameOf(r))}</b> <span class="pk-muted">Lv ${r.lvl} · friendship ${Math.floor(r.friend)}</span>${G.ParkNurseryUI.dexTrait(r)}<br>
           <span class="pk-muted">Lives in ${esc(pk ? pk.name : "?")}${away ? " · out on an expedition" : r.job ? " · on duty" : ""}</span></div>
           <button type="button" class="btn small" data-act="dex-resident" data-id="${r.id}">Open profile</button></div>`;
       })
@@ -528,7 +540,7 @@ G.ParkDexUI = (() => {
     const stored = own.stored
       .map(
         (r) =>
-          `<div class="pk-slot full">${u.spr(r.dex, 48, { scale: 1 })}<div class="grow"><b>${esc(P.nameOf(r))}</b> <span class="pk-chip">${u.ico("storage", 12)} In storage</span> <span class="pk-muted">Lv ${r.lvl} · friendship ${Math.floor(r.friend)}</span><br>
+          `<div class="pk-slot full">${u.spr(r.dex, 48, { scale: 1, shiny: !!r.shiny })}<div class="grow"><b>${esc(P.nameOf(r))}</b> <span class="pk-chip">${u.ico("storage", 12)} In storage</span> <span class="pk-muted">Lv ${r.lvl} · friendship ${Math.floor(r.friend)}</span><br>
           <span class="pk-muted">Frozen in Storage since ${esc(fmtDate(r.storedAt))}: it counts as owned</span></div>
           <button type="button" class="btn small" data-act="store-open" data-id="${r.id}">${u.ico("storage", 14)} Open in Storage</button></div>`,
       )
@@ -536,7 +548,7 @@ G.ParkDexUI = (() => {
     const waiting = own.waiting
       .map(
         (w) =>
-          `<div class="pk-slot full">${u.spr(w.dex, 48, { scale: 1 })}<div class="grow"><b>${esc(S.name(w.dex))}</b> <span class="pk-muted">Lv ${w.lvl} · waiting for a home</span></div>
+          `<div class="pk-slot full">${u.spr(w.dex, 48, { scale: 1, shiny: !!w.shiny })}<div class="grow"><b>${esc(S.name(w.dex))}</b> <span class="pk-muted">Lv ${w.lvl} · waiting for a home</span></div>
           <button type="button" class="btn small" data-act="push" data-arg="home">Choose a home</button></div>`,
       )
       .join("");
@@ -574,8 +586,11 @@ G.ParkDexUI = (() => {
     ]
       .filter(Boolean)
       .join(" · ");
-    const head = `<div class="pk-card"><div class="pk-profile">${u.spr(dex, 112, { scale: 3 })}
-        <div class="grow"><h3>${esc(d.name)} <span class="pk-muted">${D.numberOf(dex)}</span></h3>${G.UI.typeChips(d.types)}
+    const hasShiny = st === "owned" && shinyOf(dex);
+    const shiny = hasShiny && !state.normal.has(dex); // the switch below shows the normal colours of a species whose shiny you own
+    const head = `<div class="pk-card"><div class="pk-profile">${u.spr(dex, 112, { scale: 3, shiny })}
+        <div class="grow"><h3>${esc(d.name)} ${hasShiny ? `<span class="pk-shiny" title="You own its shiny" role="img" aria-label="shiny">${u.ico("shiny", 18)}</span>` : ""} <span class="pk-muted">${D.numberOf(dex)}</span></h3>${G.UI.typeChips(d.types)}
+          ${hasShiny ? `<p><button type="button" class="btn small ghost" data-act="dex-shiny" data-id="${dex}" aria-pressed="${shiny}">${shiny ? "Showing: shiny. Show normal colours" : "Showing: normal. Show shiny colours"}</button></p>` : ""}
           <p>${G.UI.stars(d.rarity)} <span class="pk-muted">Rarity ${d.rarity} of 5 · generation ${d.gen}</span></p>
           <p><span class="pk-muted">Prefers:</span> ${habitats}</p>
           <p class="pk-muted">${seenLine || "Seen on an expedition."}</p>
@@ -595,8 +610,32 @@ G.ParkDexUI = (() => {
         <p><span class="pk-muted">Expedition roles:</span> ${sp.roles.map((x) => `<span class="pk-chip">${esc(x)}</span>`).join(" ")} <span class="pk-muted">· takes ${sp.size} space</span></p></div>
       <div class="pk-card"><h3>Evolution family</h3>${familyHtml(p, dex)}</div>
       ${G.ParkNurseryUI.dexSection(p, dex)}
+      ${shinySection(p, dex, hasShiny)}
+      ${G.ParkLinkUI.dexSection(p, dex)}
       <div class="pk-card"><h3>Research</h3>${progressHtml(p, dex)}${stats}</div>
       <div class="pk-card"><h3>Your ${esc(d.name)}</h3>${individualsHtml(p, dex)}</div>`;
+  }
+
+  /** The "Shiny" card of an entry: what the park holds of it (count, first date, where it came from) and what Survivor adds. */
+  function shinySection(p, dex, has) {
+    if (!has && !P.Shiny.eligible(dex)) return "";
+    const r = p.dex[dex] || {};
+    const here = (r.shiny || 0) > 0;
+    const live = D.shinyNow(p, dex);
+    const sv = D.survivorShiny(dex);
+    if (!has)
+      return `<div class="pk-card"><h3>${u.ico("shiny", 16)} Shiny</h3><p class="pk-muted">A shiny ${esc(S.name(dex))} can appear on an expedition (the Shiny Sign in Expedition shows your chances) or hatch from an egg. You do not own one yet.</p></div>`;
+    return `<div class="pk-card"><h3>${u.ico("shiny", 16)} Shiny</h3>
+      ${here ? `<p>Shinies in your parks: <b>${r.shiny}</b> · first on ${fmtDate(r.shinyAt)} · ${r.shinySrc === "egg" ? "hatched from an egg" : "found on an expedition"}.</p>` : ""}
+      ${live && !here ? `<p>A shiny ${esc(S.name(dex))} lives in your park: it evolved from a shiny you found.</p>` : ""}
+      ${sv ? `<p class="pk-muted">You also own its shiny in PokéSurvivor. That one stays there: a shiny of the park never goes to Survivor, and the other way round it is only a colour here.</p>` : ""}
+      <p class="pk-muted">A shiny only looks different: its friendship, skills and evolution are the same.</p></div>`;
+  }
+  /** The switch of an entry between its normal and its shiny colours (a view setting, never saved). */
+  function toggleShiny(dex) {
+    dex = +dex;
+    if (state.normal.has(dex)) state.normal.delete(dex);
+    else state.normal.add(dex);
   }
 
   return {
@@ -605,6 +644,7 @@ G.ParkDexUI = (() => {
     mount,
     resume,
     unmount,
+    toggleShiny,
     entryTitle,
     entryHtml,
     paintStills,

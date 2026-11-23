@@ -890,9 +890,9 @@ test('guidance: the line reacts to the situation (every variant) and always has 
   assert.equal(done.variant, 'over');
 });
 
-test('help: short sections that quote the config numbers (odds, balls, patience, turns, knock out, backing away)', () => {
+test('help: short sections that quote the config numbers (odds, balls, patience, turns, knock out, backing away, shiny)', () => {
   const h = CH.help();
-  assert.deepEqual(clone(h.map(([t]) => t)), ['Catch odds', 'Balls', 'Patience', 'Turns', 'Knock out', 'Backing away']);
+  assert.deepEqual(clone(h.map(([t]) => t)), ['Catch odds', 'Balls', 'Patience', 'Turns', 'Knock out', 'Backing away', 'Shiny']);
   const all = h.map(([t, x]) => t + '. ' + x).join(' ');
   assert.ok(all.includes(`x${BL.BALLS.great.mult}`) && all.includes(`x${BL.BALLS.ultra.mult}`) && all.includes('Master Ball'));
   assert.ok(all.includes(`${CC.KO.hpFraction * 100}%`) && all.includes('Knock out'));

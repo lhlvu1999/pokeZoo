@@ -914,3 +914,10 @@ html:lang(zh-Hans) { --font: 'Pixelify', 'PingFang SC', 'Microsoft YaHei', 'Noto
   --font-body: system-ui, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif; }
 html:lang(zh) body { line-height: 1.5; -webkit-font-smoothing: antialiased; }
 html:lang(zh) .btn, html:lang(zh) .chip { letter-spacing: 0; }
+
+/* Sanctuary link (js/ui/link-ui.js): the run summary line and the notices under the menu */
+.link-line { margin-top: 2px; padding: 8px 10px; border-radius: 10px; background: rgba(95, 224, 138, .1); border: 1px solid rgba(95, 224, 138, .35); font-size: 13px; color: var(--ink); text-align: center; }
+.link-line .sub { color: var(--muted); }
+.link-line svg, .link-line canvas, .link-line img { vertical-align: -3px; }
+#menu-link-note { flex: 0 0 auto; } /* the column of the menu shrinks its boxes on a small screen: this one keeps its height */
+.link-note { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--gold, #ffd23f); padding: 2px 0; }

@@ -171,6 +171,9 @@ G.Park.Expedition = (() => {
     );
   };
 
+  /** Does the trip's record carry this species as its shiny? (the park only believes a shiny that it rolled at departure) */
+  const isShinyOf = (exp, dex) => !!(exp.wild && exp.wild.shiny && exp.wild.shiny[0] === dex && G.Park.Shiny.eligible(dex));
+
   /**
    * A new arrival: research for the discovery, reputation, and a home in `park`, or a place on the waiting list. When even the
    * waiting list is full it goes to STORAGE if that has room (the player keeps it, and the report says why), and only when Storage
@@ -178,9 +181,11 @@ G.Park.Expedition = (() => {
    */
   function welcome(p, c, park, seed) {
     const e = E();
+    const shiny = !!c.shiny; // a shiny is never released, whatever is full (it may take an extra place of the waiting list)
     e.add(p, "rp", 5); // a new species discovered
     e.add(p, "rep", e.REP.catch);
     P().Dex.caught(p, c.dex, Date.now(), (P().Biomes.get(park.biome) || {}).region);
+    if (shiny) G.Park.Shiny.caught(p, c.dex, "wild"); // the Pokédex record, the counter, the titles
     const room = P().canHouse(p, c.dex, park.id);
     if (room.ok && p.residents.length < P().MAX_RESIDENTS) {
       const resident = P().addResident(p, c.dex, {
@@ -189,6 +194,7 @@ G.Park.Expedition = (() => {
         from: "expedition",
         friend: 30,
         park: park.id,
+        shiny,
       });
       return { resident, waiting: null, stored: null, why: "", released: false };
     }
@@ -198,7 +204,7 @@ G.Park.Expedition = (() => {
         box = St.capacity(p);
       if (box.free > 0) {
         // Storage has room: the newcomer is kept there (a full record, off duty), to be sent to a park when there is space.
-        const kept = St.putNewcomer(p, { dex: c.dex, lvl: c.lvl, seed, from: "expedition", park: park.id });
+        const kept = St.putNewcomer(p, { dex: c.dex, lvl: c.lvl, seed, from: "expedition", park: park.id, shiny });
         return {
           resident: null,
           waiting: null,
@@ -206,6 +212,12 @@ G.Park.Expedition = (() => {
           why: `${why} The waiting list is full, so it went to Storage (${box.used + 1}/${box.total} slots used). Send it to a park from Storage when there is room.`,
           released: false,
         };
+      }
+      if (shiny && p.pending.length < P().MAX_PENDING + P().SHINY_PENDING) {
+        // Everything is full, but a shiny is never released: it waits in one of the extra places of the list.
+        const w = { id: p.nextId++, dex: c.dex, lvl: c.lvl, seed, from: "expedition", park: park.id, shiny: true };
+        p.pending.push(w);
+        return { resident: null, waiting: w, stored: null, why, released: false };
       }
       // Waiting list and Storage are both full: the last resort is a conservation release, paid as when the player lets a
       // stored Pokémon go (park.js releaseReward).
@@ -229,6 +241,7 @@ G.Park.Expedition = (() => {
       seed,
       from: "expedition",
       park: park.id,
+      ...(shiny ? { shiny: true } : {}),
     };
     p.pending.push(waiting);
     return { resident: null, waiting, stored: null, why, released: false };
@@ -310,7 +323,8 @@ G.Park.Expedition = (() => {
           ) / 10;
     }
 
-    // 4. Clues (added: the park remembers past trips) and sightings.
+    // 4. Clues (added: the park remembers past trips) and sightings. (New species sighted count for the Shiny Sign, below.)
+    const newSightings = [...new Set(Array.isArray(result.sightings) ? result.sightings : [])].filter((d) => S().has(+d) && !p.seen[d]).length;
     for (const d of Object.keys(result.clues || {}))
       if (S().has(+d))
         p.clues[d] = Math.min(3, int(p.clues[d], 3) + int(result.clues[d], 3));
@@ -322,21 +336,25 @@ G.Park.Expedition = (() => {
       waiting = [],
       stored = [],
       released = [];
+    let shinyArrival = null; // the shiny of the trip, once it joined: { dex, name } (at most one per trip)
     (Array.isArray(result.caught) ? result.caught : [])
       .slice(0, 40)
       .forEach((c, i) => {
         if (!c || !S().has(+c.dex)) return;
         p.stats.catches++;
         const seed = 1 + ((exp.seed + 7919 * (i + 1)) % 2147483645);
+        // A shiny is only believed when this trip's record carries exactly that species as its shiny (the walk's flag alone is not enough).
+        const sh = !!c.shiny && !shinyArrival && isShinyOf(exp, +c.dex);
         const w = welcome(
           p,
-          { dex: +c.dex, lvl: int(c.lvl, 100) || 3 },
+          { dex: +c.dex, lvl: int(c.lvl, 100) || 3, shiny: sh },
           park,
           seed,
         );
+        if (sh) shinyArrival = { dex: +c.dex, name: S().name(+c.dex), where: w.resident ? "park" : w.waiting ? "waiting" : "storage" };
         if (w.resident) arrivals.push(w.resident);
         else if (w.waiting) waiting.push({ w: w.waiting, why: w.why });
-        else if (w.stored) stored.push({ dex: +c.dex, name: w.stored.name, why: w.why });
+        else if (w.stored) stored.push({ dex: +c.dex, name: w.stored.name, why: w.why, ...(sh ? { shiny: true } : {}) });
         else released.push({ dex: +c.dex, why: w.why });
       });
 
@@ -400,6 +418,19 @@ G.Park.Expedition = (() => {
       steps,
     });
 
+    // 9. The Shiny Sign: a trip that made a stop adds its points (a shiny trip resets it: the shiny appeared; a seen shiny that was lost
+    //    gives a small consolation). A trip with no stop counts for nothing.
+    const sign = G.Park.Shiny.afterTrip(p, {
+      counts: stops >= 1,
+      how: evoHow,
+      sightings: newSightings,
+      rare: !!(result.objectives && result.objectives.sighting),
+      caught: arrivals.length + waiting.length + stored.length,
+      hadShiny: !!(exp.wild && exp.wild.shiny),
+      shinySeen: !!(result.shiny && result.shiny.seen),
+      shinyCaught: !!shinyArrival,
+    });
+
     p.stats.expeditions++;
     p.flags.first_expedition = 1;
     const items = Object.assign({}, exp.loot.items);
@@ -420,6 +451,9 @@ G.Park.Expedition = (() => {
       items,
       earned,
       knockouts: kos.length,
+      shiny: shinyArrival, // null, or { dex, name, where } of the shiny that joined
+      shinyLost: !!(exp.wild && exp.wild.shiny && !shinyArrival && result.shiny && result.shiny.seen), // a shiny that was seen and got away
+      sign, // the Shiny Sign after this trip (shiny.js afterTrip)
       egg, // null, or { kind: 'egg' | 'swap', line } (a mystery egg from the trip: see nursery.js fromTrip)
       rep: Math.round(rep * 100) / 100,
     };
@@ -611,6 +645,7 @@ G.Park.Expedition = (() => {
       seed: Math.floor(num(x.seed, 1, 2147483646)) || 1,
       dex: +x.dex,
       lvl: clamp(int(x.lvl, 100), 1, 100),
+      ...(x.shiny && out.wild && out.wild.shiny && out.wild.shiny[0] === +x.dex ? { shiny: 1 } : {}), // only the trip's own shiny is one
       maxHp,
       hp: clamp(int(x.hp, 999), 1, maxHp),
       temper: S().TEMPERS[x.temper] ? x.temper : S().get(+x.dex).temper,

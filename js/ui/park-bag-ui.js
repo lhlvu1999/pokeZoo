@@ -276,7 +276,7 @@ G.ParkBagUI = (() => {
           kind === "medicine"
             ? `Stamina ${Math.floor(r.stamina)}/${P.MAX_STAMINA}`
             : `Friendship ${Math.floor(r.friend)}`;
-        return `<button type="button" class="btn pk-opt" data-act="bag-pick" data-id="${r.id}" ${c.ok ? "" : "disabled"}>${u.spr(r.dex, 36, { scale: 1, h: 32 })} ${u.name(r)} <span class="pk-muted">Lv ${r.lvl} · ${esc(detail)} · ${esc(pk ? pk.name : "?")}</span>
+        return `<button type="button" class="btn pk-opt" data-act="bag-pick" data-id="${r.id}" ${c.ok ? "" : "disabled"}>${u.spr(r.dex, 36, { scale: 1, h: 32, shiny: !!r.shiny })} ${u.name(r)} <span class="pk-muted">Lv ${r.lvl} · ${esc(detail)} · ${esc(pk ? pk.name : "?")}</span>
           <small>${esc(c.ok ? (kind === "medicine" ? `Would restore up to ${c.gain} stamina.` : `+${c.gain} friendship.`) : c.why)}</small></button>`;
       })
       .join("");
@@ -368,7 +368,7 @@ G.ParkBagUI = (() => {
         : (() => {
             const r = P.find(p, a.res);
             return r
-              ? `<div class="pk-profile">${u.spr(r.dex, 64, { scale: 2 })}<div class="grow"><h3>${u.name(r)}</h3>${G.UI.typeChips(S.types(r.dex))}<p class="pk-muted">Lv ${r.lvl} · ${esc((P.parkOf(p, r.park) || { name: "" }).name)}</p></div></div>`
+              ? `<div class="pk-profile">${u.spr(r.dex, 64, { scale: 2, shiny: !!r.shiny })}<div class="grow"><h3>${u.name(r)}</h3>${G.UI.typeChips(S.types(r.dex))}<p class="pk-muted">Lv ${r.lvl} · ${esc((P.parkOf(p, r.park) || { name: "" }).name)}</p></div></div>`
               : "";
           })();
     const stepper =

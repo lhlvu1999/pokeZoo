@@ -111,6 +111,14 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/park/balls.js', 'js/park/expedition.js'],
     // The wild pools and their per-trip selection come before everything that reads them (a call, never at start-up, but a missing file is a crash).
     ['js/park/wild-config.js', 'js/park/wild.js'],
+    // The shiny numbers and rules come before everything that rolls, settles or shows a shiny (called at run time, but a missing file is a crash).
+    ['js/park/shiny-config.js', 'js/park/shiny.js'],
+    ['js/park/shiny.js', 'js/park/wild.js'],
+    ['js/park/shiny-fx.js', 'js/park/residents.js'],
+    ['js/park/shiny-fx.js', 'js/ui/park-ui.js'],
+    ['js/park/shiny.js', 'js/park/expedition.js'],
+    ['js/park/shiny.js', 'js/park/park.js'],
+    ['js/park/shiny.js', 'js/ui/park-ui.js'],
     ['js/park/wild.js', 'js/park/expedition.js'],
     ['js/park/wild.js', 'js/park/catch.js'],
     ['js/park/wild.js', 'js/park/dex.js'],
@@ -153,6 +161,9 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/park/dex.js', 'js/link/link-park.js'],
     ['js/link/link-park.js', 'js/ui/park-link-ui.js'],
     ['js/ui/park-link-ui.js', 'js/ui/park-ui.js'],
+    // The Shiny Sign card and the shiny lines of the report, before the page that draws them.
+    ['js/park/shiny.js', 'js/ui/park-shiny-ui.js'],
+    ['js/ui/park-shiny-ui.js', 'js/ui/park-ui.js'],
     ['js/link/link.js', 'js/ui/park-ui.js']
   ];
   const leaked = files.find(f => DEV_FILE.test(f));

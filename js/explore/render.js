@@ -780,22 +780,81 @@ G.Explore.Render = (() => {
 
   // ---------------- Pokemon ----------------
 
-  function anim(rs, key, dex) {
+  function anim(rs, key, dex, shiny) {
     let a = rs.anims.get(key);
     if (!a) {
-      a = new G.Sprites.Animator(dex, G.Sprites.playerScale(dex));
+      a = new G.Sprites.Animator(dex, G.Sprites.playerScale(dex), !!shiny); // a shiny wild Pokémon uses the shiny sheets (plain flag from the map)
       rs.anims.set(key, a);
     }
     return a;
   }
 
-  function drawMon(ctx, rs, key, dex, x, y, face, moving, dt, extra) {
-    const a = anim(rs, key, dex);
+  function drawMon(ctx, rs, key, dex, x, y, face, moving, dt, extra, shiny) {
+    const a = anim(rs, key, dex, shiny);
     a.dir = G.Sprites.dirFromAngle(face);
     if (!(extra && extra.pose)) a.loop(moving ? "Walk" : "Idle");
     a.update(dt);
     G.Sprites.drawShadow(ctx, dex, x, y, G.Sprites.playerScale(dex));
     a.draw(ctx, x, y, extra || {});
+  }
+
+  // ---------------- the sparkle of a shiny (config.js SHINY; hand-made art: fx/fx-shiny-glint, 6 frames of 32 x 32) ----------------
+
+  /** A four-point star glint at (x, y): additive, rotating, with a soft pulse. `k` scales it, `ph` offsets its phase. Code-drawn unless the art exists. */
+  function drawGlint(ctx, x, y, t, k = 1, ph = 0) {
+    const pulse = 0.7 + 0.3 * Math.sin(t * 3.4 + ph);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const a = C.art("fx", "fx-shiny-glint", 2);
+    if (a) {
+      const fw = a.img.width / 6,
+        f = Math.floor(t * 9 + ph * 2) % 6;
+      ctx.globalAlpha = Math.min(1, 0.6 + 0.4 * pulse);
+      ctx.drawImage(a.img, f * fw, 0, fw, a.img.height, Math.round(x - 16 * PX * k), Math.round(y - 16 * PX * k), 32 * PX * k, 32 * PX * k);
+      ctx.restore();
+      return;
+    }
+    const R = (10 + 7 * pulse) * k;
+    const halo = ctx.createRadialGradient(x, y, 0, x, y, R * 1.6);
+    halo.addColorStop(0, "rgba(255,244,176,.5)");
+    halo.addColorStop(1, "rgba(255,244,176,0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(x, y, R * 1.6, 0, 6.2832);
+    ctx.fill();
+    ctx.translate(x, y);
+    ctx.rotate(t * 1.3 + ph);
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 ? R * 0.2 : R;
+      ctx[i ? "lineTo" : "moveTo"](Math.cos((i * Math.PI) / 4) * r, Math.sin((i * Math.PI) / 4) * r);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "rgba(255,252,214,.95)";
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /**
+   * The sparkle of every shiny wild Pokémon within the vision radius plus SHINY.glint tiles: a big glint where it stands (it peeks through
+   * the fog; its exact position is NOT on the minimap until it was seen) and, once it is really in view, a few small stars around it.
+   */
+  function drawShinyFx(ctx, cam, sess, vis, t) {
+    for (const wd of sess.wild) {
+      if (!wd.shiny || wd.gone || !cam.sees(wd.x, wd.y, 80)) continue;
+      let d = Infinity;
+      for (const m of sess.members) d = Math.min(d, Math.hypot(m.x - wd.x, m.y - wd.y));
+      if (d > (vis + C.SHINY.glint) * TS) continue;
+      const bh = G.Sprites.bodyHeight(wd.dex, G.Sprites.playerScale(wd.dex)),
+        inView = visibleMon(sess, wd.x, wd.y, vis) || wd.rev > t;
+      drawGlint(ctx, wd.x, wd.y - bh * 0.55, t, inView ? 1 : 1.35, wd.id);
+      if (inView)
+        for (let i = 0; i < 3; i++) {
+          const a = t * 1.6 + (i * 6.2832) / 3 + wd.id,
+            rr = C.SHINY.sparkle.radius + 4 * Math.sin(t * 2 + i);
+          drawGlint(ctx, wd.x + Math.cos(a) * rr, wd.y - bh * 0.5 + Math.sin(a) * rr * 0.7, t, 0.34, i * 2);
+        }
+    }
   }
 
   // ---------------- fog of war ----------------
@@ -1221,6 +1280,7 @@ G.Explore.Render = (() => {
             wd.moving,
             dt,
             { alpha },
+            wd.shiny,
           );
         },
       });
@@ -1233,7 +1293,8 @@ G.Explore.Render = (() => {
             wd.y -
             G.Sprites.bodyHeight(wd.dex, G.Sprites.playerScale(wd.dex)) -
             6,
-          text: G.Explore.Wild.nameOf(wd) + (wd.rare ? " ★" : ""),
+          text: (wd.shiny ? "Shiny " : "") + G.Explore.Wild.nameOf(wd) + (wd.rare ? " ★" : ""),
+          gold: !!wd.shiny,
           sub:
             T.label +
             (STATE_TEXT[wd.state]
@@ -1301,6 +1362,7 @@ G.Explore.Render = (() => {
     if (G.FX) G.FX.draw(ctx);
     const dbg = sess.debug;
     if (!(dbg && dbg.reveal)) drawFog(ctx, cam, rs, sess); // debug hook: no fog when the map is revealed
+    drawShinyFx(ctx, cam, sess, vis, t); // after the fog: its sparkle peeks through
     if (dbg && dbg.world) dbg.world(ctx, sess, cam); // debug hook: extra drawing in world space
     ctx.restore();
 

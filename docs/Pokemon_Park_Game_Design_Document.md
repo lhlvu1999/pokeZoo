@@ -485,6 +485,8 @@ The Master Ball is a milestone item: one very costly recipe at the top rank, one
 
 A catch pays 5 research, reputation and the Pokémon itself, so a knock out always pays less. For the walk a knock out is a plain "left": the clue and the sighting are recorded once by the walk. The striker's skill counts as used and, when the team wears the Pokémon down, damage taken counts for the evolution achievements.
 
+**Shiny Pokémon.** A wild Pokémon may be a shiny (rare, earned through the Shiny Sign, cosmetic only): the odds do not change, a knock out of one asks twice, see section 21.
+
 **Never a dead end.** At any moment the player can back away, and while the scene is open the "what to do" line points to at least one valid action (a test plays thousands of random scene states and follows the advice to the end of the scene).
 
 **Notes and guidance.** Every action has a note: what it does, its cost, its cooldown (none exist yet, and it says so), which temperaments and types it works best and worst against, the type multiplier against THIS wild Pokémon, how it changes the catch odds, and its expected effect before it is committed. Notes show on hover, on keyboard focus (`aria-describedby` carries the same words), and on a tap of the (i) button for touch; closed actions stay focusable so their note says why. Touch targets are 44 px and sentences use the readable font. The temperament is never given away in a note before the player has observed it or has a Scout. A short "what to do" line reacts to the situation (for example "This Pokémon is timid: try Observe or Offer a berry", "It is low on HP: throw a ball now", "No balls left: Knock out or retreat"), and a Help button explains odds, balls, patience, turns, the knock out and backing away.
@@ -913,6 +915,8 @@ A park of size step 2 or more holds one more egg, step 5 or more another (at mos
 **Pokédex.** The entry of an owned species shows its egg group, the species it can breed with **among the ones already seen or owned** (an unmet name never leaks), the species its eggs hatch as (`???` while unmet) and the hatch time; a species that cannot breed says why. New research step **Hatch one from an egg** (2 research, 0.25 reputation, once per species, only for species an egg can hatch as) and a `hatched` counter.
 
 **Save** (park version **13**): `eggs: []`, `day` (park days elapsed: the cooldowns are measured in it), each park's `nursery` level, each resident's `trait` and `parent` (`{ until, n }`), `stats.hatched`, `dex[n].hatched`, newborns waiting for a home carry `b` (personality, trait, parents), `from: 'hatched'`. An older save loads unchanged (its revision goes up once). Sanitize bounds everything (unknown species, progress, hatch time, traits, personalities, seeds), gives duplicate ids new ones, seats an egg whose park has no Nursery or no free slot in another Nursery, then the waiting list, then Storage, and keeps it where it is when there is no room anywhere: ids are unique across residents, waiting, box and eggs, and the park section is merged whole by its revision, so no merge can duplicate an egg or a Pokémon.
+
+**Shiny eggs** (section 21.6): an egg is shiny with a seeded 1 in 1024 chance (1 in 256 with one shiny parent, 1 in 128 with two), stored on the egg and revealed by the hatch scene. The park version is now **14** (section 21.10).
 
 **Tests.** `tests/park-breeding.test.cjs` (data, compatibility, egg species, Ditto, hatch times, the roll, coverage of the wild), `park-nursery.test.cjs` (building, slots, pairing, cooldowns, care, offline cap, hatch and housing, sources, save, a random walk of pair / hatch / store / release / reload, the dev self-check), `park-traits.test.cjs`, `park-egg-art.test.cjs`, `park-nursery-ui.test.cjs`, `park-nursery-dev-ui.test.cjs`; `SMOKE_NURSERY=http|file node tools/smoke_park.js` for the real-click run.
 
@@ -1696,6 +1700,7 @@ Recipes are short lists of synthesis steps in `sfx.js` (tone, filtered noise, be
 | Catch scene | start, ball throw (the game's), the ball shaking, caught (jingle), escaped, knocked out, ally and foe attacks and hits, the peaceful actions (observe, offer, calm, befriend), retreat |
 | Evolution | charge (a 2.7 s shimmer with accelerating blips, cut when skipped), reveal (hit, bells and the fanfare) |
 | Eggs (7.2) | egg created (a warm pad and two bells), warm (a swell), turn (a soft thud), crack (seeded crackles), hatch (a burst, then the hatch jingle; the newborn's synthesized cry follows 1.3 s later through `EVENT_CRY`) |
+| Shiny (21.7) | the shimmering chime when a shiny comes into view and its goodbye, the catch scene's sting, the bright join jingle, and the shiny cry (the species' cry plus one shimmering layer) |
 | Storage and Bag | store, withdraw, release (a farewell of three falling bells), use an item, craft |
 
 **Presses.** A button makes its sound when the press *ends* (`AudioConfig.ACT`): a rule that was refused (a message and nothing saved) plays the error chime instead; a button that opens a popup is silent itself (the popup's own sound plays); presses with no entry make the soft click.
@@ -1716,6 +1721,206 @@ The Account popup has a **Sound** card: a Sound on/off toggle and three sliders,
 ### 19.6 Dev tools and how the sound is checked
 
 The Audio section of the dev panel (section 18) plays any track, cry or effect and shows what is playing and how many voices are used. Checks: `node --test tests/park-audio.test.cjs` (no browser: cry derivation and bounds for all 967 species, family relation, music validity, the code scanned for effect names, the director's scene, biome, weather, ducking, mute and volume persistence, voice limits, no AudioContext, a blocked one), `tests/park-audio-ui.test.cjs` (jsdom: the mute button, the Sound card, the screens reaching the director, the dev section) and `SMOKE_AUDIO=http|file node tools/smoke_park.js` in headless Chrome: the unlock after the first real click, the scenes through a real expedition and catch scene, and an **offline render** of every cry and effect (non-silent, below 0 dBFS alone and through the game's master chain at 100%, finite, inside the length bounds, repeatable). Last run: 967 cries peak -16.6 dBFS at most before the bus (median RMS -29 dBFS) and -10.8 dBFS through the chain; 91 effects -8.4 dBFS at most (walk lightning, -4.6 dBFS through the chain); the 12 loudest effects at once peak at -2.5 dBFS; in the live mix the Meadow theme alone measures -11.3 dBFS peak (RMS -23.3) and with a cry and an effect every 0.56 s -6.4 dBFS. **These are numbers, not listening:** nothing here says that a cry sounds pleasant.
+
+## 20. Survivor link
+
+PokéSurvivor (the survival game) and the Pokémon Park share ONE save document per account (`G.DB.save`): the Survivor fields (coins, owned species, shinies, partner, tickets, stats, missions, achievements, profile) and `park`. The two games are linked in five ways and by one hard rule. Everything below is data-driven: every number is in `js/link/link-config.js`, the pure rules are `js/link/link.js` (no DOM, used by both games), the park's side is `js/link/link-park.js`, the Survivor screens `js/ui/link-ui.js` and the park screens `js/ui/park-link-ui.js`.
+
+### 20.1 The fairness guarantee (non-negotiable)
+
+**No park advantage ever applies inside a Survivor run**: no stats, damage, health, speed, starting items, luck, starting coins or revive. The link touches a Survivor run in exactly ONE place, and only after the run is over: `endRun` in `js/game.js` calls `G.Link.recordRun` (write a delivery for the park). Gifts (tickets) and unlocks (partners) are written to the SAVE, outside runs: the weekly gift when the Survivor menu opens, the partner unlock in the park. `tests/link-survivor.test.cjs` proves it three ways: (1) a scan of every script the Survivor page loads (only the allow-listed files mention `G.Link` / `.park` / `.link`; `game.js` has exactly one reference, inside `endRun` after the run is over; `startRun` and the frame code have none; the park scripts are not even loaded); (2) the same SEEDED run started with a save without a park and with a maxed park plus a full link section gives an identical player (every numeric field, moves, item, perks, upgrades, coins), an identical stream of random numbers, and is still identical 60 seconds of play later; (3) the ranking submit code (`js/net/ranking.js`) and the leaderboard rules of `firestore.rules` do not mention the link.
+
+### 20.2 Supply deliveries: Survivor runs pay the park
+
+When a run ends and it counts like a ranking run (at least **120 seconds**, a signed-in account, no test shortcut such as `debugTime`; the account must have a park, otherwise nothing is written and the section stays `null`), a delivery `{ id, at, runSec, bosses, rifts }` is queued. The run summary says `Supplies sent to your sanctuary: ...` for an account with a park (a short hint for a run under 2 minutes), or a one-line invite for an account without one (only when the page names the park page, see 20.7). The park claims the queue when it opens (and on every redraw, rate limited to once a second): coins, berries and research are added to the park's own balances (`park.coins`, `park.berries`, `park.rp`), the id moves to `link.claimed`, a toast and the bar badge say so, and the **Supplies from your runs** card (Park popup, and its own popup from the badge) lists the last payments.
+
+**The formula** (per delivery): minutes counted `m = floor(min(runSec, 45 min) / 60)`; effective minutes `eff = min(m, 20) + 0.5 x max(0, m - 20)`; bosses (at most 5 count) and rifts won (at most 5 count); then per resource `floor(eff x perMin + bosses x boss + rifts x rift)`:
+
+| Resource | per effective minute | per boss | per rift | one delivery at most | the park takes per local day at most |
+| --- | --- | --- | --- | --- | --- |
+| Coins | 1 | 3 | 4 | 60 | 150 |
+| Berries | 0.4 | 1 | 1 | 20 | 50 |
+| Research | 1/15 | 0.25 | 0.5 | 5 | 8 |
+
+**Expected values** (a run has at most 5 bosses, at minutes 3, 6, 9, 12 and 15; about one rift every 5 minutes is assumed, at most 5 count):
+
+| Run | no boss, no rift | typical (bosses, rifts) | what it is worth |
+| --- | --- | --- | --- |
+| 5 min | 5 coins, 2 berries, 0 research | (1, 1): **12 coins, 4 berries, 1 research** | a minute and a half of a healthy park |
+| 15 min | 15 coins, 6 berries, 1 research | (4, 3): **39 coins, 13 berries, 3 research** | about 5 minutes of a healthy park |
+| 40 min | 30 coins, 12 berries, 2 research | (5, 5): **60 coins, 20 berries, 5 research** (the caps) | about 8 minutes of a healthy park |
+
+*Why these numbers.* A healthy park (health 60) earns 4 coins per 30 second tick, 8 coins a minute while it is open, a perfect one 6 per tick (economy.js `incomePerTick`); the first park expansion costs 120-160 coins, a second park 200. A 15 minute run is therefore a few minutes of park time, never a shortcut past the park's own progression; a whole day of runs is held to 150 coins, 50 berries and 8 research. Research is the scarce resource (the Pokédex and releases pay it in single digits, releases at most 20 a day), so it pays the least. The tests assert all of this (`tests/link-rules.test.cjs`: monotonic in time, bosses and rifts, per-delivery caps, the six values above, the scale checks).
+
+*Never double-claimed.* A claim is closed by moving the id to `claimed` (a union across devices, newest 240 ids) and the `floor` (every id at or below it counts as claimed: an id that fell off the list can never be replayed). Deliveries older than 7 days are dropped and at most **12** wait (offline accumulation is capped; the oldest go first). A delivery the day cap would leave with nothing to pay waits for the next day (the badge stays); one that is only cut pays what is left and is closed. A clock set back keeps the tighter ledger of the later day.
+
+### 20.3 Companions: species you own in Survivor, invited into the park
+
+The **Invite companion** flow (a popup stacked on Residents, or on a Pokédex entry through its "From PokéSurvivor" card) lists every species owned in Survivor (`save.owned`) that has not been invited, with the reason when it cannot be: not owned, already invited, legendary or mythical (`species rules`), the park does not know it, or no room anywhere. A companion is a **copy**: `save.owned` is never touched or consumed. It is housed like a newcomer: a park that has room (the one on screen first), else the waiting list, else Storage; when all three are full the button is disabled with the reason and nothing is recorded (it is never lost). It arrives with `from: 'survivor'`, friendship **30**, a level by rarity (1-5 stars: **5, 8, 12, 16, 20**) and a history line ("Invited from your PokéSurvivor collection"). A shiny owned in Survivor makes the companion shiny (the `shiny` flag, 20.6).
+
+*No exploit.* The record `link.companions[dex]` is **permanent**: each species can be invited **once, ever**, so invite -> release -> invite cannot happen. A companion brings no reputation (not even when it moves in later from the waiting list: `noRep`), no coins, and no research: the Pokédex steps `seen` and `caught` of its species are marked done without a payout and its `caught` counter is not raised (it counts for neither the titles nor the partner rule). Releasing it (only from Storage, as always) pays nothing and does not move the species' release counter, so a later real release still pays in full; the confirmation says so. The one cost is deliberate: a released companion cannot be invited again (the owner's alternative, re-invite when it no longer exists anywhere, was rejected because an evolved companion makes "exists" ambiguous; see the decisions below).
+
+### 20.4 Park gifts to Survivor (cosmetic or convenience only)
+
+- **Weekly gift**: gacha tickets (x1) by park rank, claimed when the Survivor menu opens, idempotent per ISO week (local date; Monday starts the week): rank 1: **0**, rank 2: **1**, rank 3: **1**, rank 4: **2**, rank 5: **3** a week. The menu shows "Sanctuary gift: N gacha tickets from your park". The tickets are credited through `G.DB.creditOnce(tag, 't1', n)`: a ledger entry named by the week (`gift2026W48`); merging takes the max per entry, so **two devices that both claim it offline merge into ONE gift**. A clock set back never pays a week twice.
+- **Titles** (the existing profile title list, `G.Progress.titles()`, the `profile.title` string limit of 40 characters in `firestore.rules`; each title is at most 40 characters in every language): **Sanctuary Keeper** (a park started), **Community Host** (rank 2), **Reserve Warden** (rank 3), **Research Chief** (rank 4), **World Guardian** (rank 5), **Wild Friend** (25 species caught or hatched in a park), **Species Scout** (100), **Egg Whisperer** (10 eggs hatched), **Landowner** (3 parks), **Biome Master** (all 10 biomes). They are read from the park data when the list is drawn; nothing is stored and nothing changes combat.
+
+### 20.5 Park partners in Survivor
+
+A species **caught or hatched in the park** (resident `from` `expedition` or `hatched`: never the starting roster, never a companion), **normal form** (never shiny), whose resident (a park or Storage) reaches **friendship 100**, becomes a playable Survivor partner: `G.DB.grant(dex, 'park')` (a new `from` value: the collection shows a heart badge and "Joined from your Pokémon Park"; nothing else in the game switches on `from`, a test scans for it; the gacha and the profile only read the species). The park announces "X can now join you in PokéSurvivor!" and the Survivor menu says it once. Unlocking never consumes the resident. **Guards** for the Survivor economy: Pokédex rarity **3 or less**, never `leg`, at most **2 a week**, once per species (`link.partners`), a species the save already owns is never touched.
+
+Eligibility by Pokédex rarity (967 species; the 4 and 5 star species stay gacha only):
+
+| Rarity | 1 | 2 | 3 | 4 | 5 | legendary or mythical |
+| --- | --- | --- | --- | --- | --- | --- |
+| Species | 234 | 171 | 248 | 211 | 16 | 87 |
+| May become a partner | 234 | 171 | 248 | 0 | 0 | 0 |
+
+So 653 species are eligible; of those, 593 appear in the park's wild pools, 388 can hatch from an egg (596 either way), and evolved forms of caught or hatched residents add the rest. Rarity 1-3 is 92% of gacha pulls (odds 45 / 30 / 17), duplicates convert to coins, and at most two a week need a friendship-100 resident: the park route is a slow, free alternative to the cheap end of the gacha, not to the 4-5 star species the gacha sells.
+
+### 20.6 Shared shinies
+
+(The shinies that the park itself finds, on expeditions and in eggs, are section 21: they stay in the park and only give two cosmetic titles in Survivor.)
+
+A shiny owned in Survivor (`save.shiny[dex]`) shows as shiny in the park: the Pokédex grid cell and entry get the shiny star and the shiny sprite for that species (`assets/pokemon/{dex}/s/`, `js/core/sprites.js`), and a **companion** of that species uses the shiny sheets everywhere (the scene actor, the profile, Storage, the Pokédex "your Pokémon" list, the Invite rows). No gameplay effect. The hook for the shiny encounters of a later job: residents (and waiting newcomers, and the Storage records) have an optional `shiny` flag, **sanitized (only `true` survives, otherwise the key is removed) and saved**, that any code can set (`P.makeResident(p, dex, { shiny: true })`, `park.js`); the sprite code reads only that flag.
+
+### 20.7 Entry points between the games
+
+A **Sanctuary** button in the Survivor main menu opens the park page, and a **PokéSurvivor** link in the park's Account popup opens the game. Each appears only when the other page exists: `<meta name="ps-park" content="dev-park.html">` in `dev.html` and `<meta name="ps-survivor" content="dev.html">` in `dev-park.html` (only plain page names are accepted). `tools/build.js` removes the `ps-park` hint from `index.html` (the park page is not published: no dead button, no invite line on the published game) and `tools/build_park.js` points the `ps-survivor` hint of `park.html` at `index.html`. The day the park page is published, that one line of `build.js` is the one to change.
+
+### 20.8 Save format, merge rules and the server
+
+`save.link` is `null` until used (an old save has no key: `migrate` fills `null`; the Survivor save `VERSION` stays 3 because nothing needs converting), sanitized by `G.Link.sanitize` (called by `db.js` sanitize) and merged by `G.Link.merge` (called by `db.js` merge):
+
+```
+link = { v: 1,
+  deliveries: [ { id, at, runSec, bosses, rifts } ],   // at most 12, none older than 7 days
+  claimed: [ id ], floor: id,                           // newest 240 claimed ids; the floor covers the rest
+  log: [ { id, at, runSec, coins, berries, rp } ],      // the last 8 payments (the card)
+  day: { d, coins, berries, rp },                       // what the park claimed on that local day
+  companions: { dex: { at } },                          // invited species (permanent)
+  partners: { dex: { at, told? } },                     // unlocked partners; told: the menu announced it
+  gifts: { week, count }, pw: { week, n },              // the weekly gift; partner unlocks this ISO week
+  tot: { runs, coins, berries, rp, gifts, companions, partners } }   // lifetime ledgers (only grow)
+```
+
+*Merge* is a union or a max everywhere, so no device can undo another's claim, invite or unlock: deliveries minus anything claimed, `claimed` union, `floor` max, `companions` / `partners` union (earliest date, `told` if either), week counters (later week wins, same week the max), the day ledger (later day wins, same day the max per resource), `tot` max. It is idempotent and commutative (tested). The park section itself is still merged whole by its `rev`: if two devices claimed the same delivery offline, the id stays claimed and only the surviving park copy keeps what it paid, so **the worst case is a payment lost, never doubled**. A hand-edited section is repaired on load: unknown keys dropped, ids checked against `/^[0-9a-z]{9}-[0-9a-z]{4}$/`, species known, every list capped, numbers clamped.
+
+*Server.* `firestore.rules` `saneSave` now also requires `save.link` and `save.park` to be maps (or absent / `null`) with at most 12 / 80 keys; both live INSIDE the `save` map, so the document keys do not change, and **no new Firestore write exists**: link changes ride the existing save commits and throttles (the Save button, the update reload, sign-out). `tests/link-firestore.test.cjs` checks the rule text against a mirror, and that the largest possible save (every park at size 7, 60 residents and 60 stored, the whole Pokédex owned with shinies and every upgrade, a full link section) is **about 0.6 MB** (the document limit is 1 MiB; the link section alone is at most about 67 KB).
+
+### 20.9 Dev mode: the link lab
+
+The **Tools** tab of the DEV popup has the **Survivor link** sections (`js/park/dev-link.js`, `G.ParkDev.link`): a FAKE Survivor save kept in the sandbox (own or disown species, shinies, the partner, presets), **End run** with minutes / bosses / rifts (or a run that used the test shortcuts, or a 1 minute run) and 5 / 15 / 40 minute presets, the supplies (waiting, the day's room, Claim now, Next day, Next week), the weekly gift, partners (give friendship 100 to a resident, "counts as caught here", check now) and the ledgers as text. Every button calls the real rules. The scenario **Link lab** (rank 3, residents at friendship 100 that tell the partner rules apart, a fake Survivor save with two shinies and two deliveries waiting) loads them in one click.
+
+### 20.10 Tests
+
+`tests/link-rules.test.cjs` (reward table, recording, idempotent claims and merges, companion rules and the no-exploit loop, gift, partners, titles, sanitize / merge, size, `db.js` unchanged for the old fields, `creditOnce`), `tests/link-survivor.test.cjs` (the fairness proofs, the run-end recorder in a real Survivor page on a manual clock, the menu, the collection, the titles), `tests/park-link-ui.test.cjs` (the park cards and flows in jsdom), `tests/link-i18n.test.cjs`, `tests/link-firestore.test.cjs`, `tests/link-build.test.cjs` (both bundles in a temporary copy: no park hint or park code in the published game, `version.json` still written, the guarded load order of `build_park.js`). The browser run is `SMOKE_LINK=http|file node tools/smoke_park.js` (see its header): a REAL Survivor run on a fast virtual clock, then the park, then back, with real clicks, at 1440x900 and 390x844 over http and file://.
+
+### 20.11 Decisions for the owner
+
+- **Re-inviting a released companion** is not possible (one per species, forever). It was the only way to guarantee that no loop exists even with evolutions; if you want a second chance, the safe version is a re-invite after 7 days with the same "pays nothing" rules.
+- **A payment can be lost in the rare multi-device race** (two devices claim offline, the park copy with the older revision loses the merge). The other choice, re-opening the claim, would allow a double payment. The numbers make the loss small (at most a few coins).
+- **Rarity 3 as the partner ceiling** (653 species) and 2 a week; lowering `PARTNER.maxRarity` to 2 leaves 405 species.
+- **Runs count in a group too** (solo, host or guest of a co-op room); only guests, runs under 2 minutes and runs that used the test shortcuts do not.
+- **The weekly gift needs the Survivor menu to be opened**, as asked; it is credited once per week even across devices.
+
+## 21. Shiny encounters
+
+A shiny Pokémon is the same Pokémon in different colours (the shiny sheets of `assets/pokemon/{dex}/s/`; 958 of the 967 species have them). In the park it is a **rare, earned moment** and a **cosmetic keepsake**: it changes nothing about friendship, park skills, odds or evolution. Design rules from the owner: rare encounters should feel earned, not controlled only by low-probability gambling; no paid random acquisition; fan-first; never a dead end. Every number is in `js/park/shiny-config.js` (the park) and `js/explore/config.js` `SHINY` (the walk); the rules are `js/park/shiny.js`; the screens `js/ui/park-shiny-ui.js` (the Shiny Sign card and the report lines) and the places listed below. Tests: `tests/park-shiny.test.cjs`, `park-shiny-audio.test.cjs`, `park-shiny-ui.test.cjs`; the browser run is `SMOKE_SHINY=http|file node tools/smoke_park.js`.
+
+### 21.1 The roll at departure (deterministic, stored)
+
+When the trail of a trip is built (`js/park/wild.js`, the record `exp.wild`, now **version 3**) one seeded roll decides whether the trip carries **one** shiny wild Pokémon. It is stored in the record (`wild.shiny = [dex, temper, tier]`), so a reload, a resume or a later version of the tables can never re-roll it; an older record (version 1 or 2) has no shiny and plays exactly as it was drawn.
+
+- **Who can roll:** a species of the trail whose sprite meta has shiny sheets (`sh`) and that is not legendary or mythical (`leg`); Ultra Beasts and Paradox species are not in any pool. A pool with no such species never carries one. The rare sighting of a trip (the shy Pokémon of the remote clearing) never is the shiny.
+- **The base rate:** 1 in 256 for each wild Pokémon placed; the walk places about ten (`size / 8`, `RATE.placed`). A trip's chance is `1 - (1 - 1/256 x mult)^(10 x share)` where `share` is the part of the pool that can be shiny (99.8%). **Expected trips per shiny with the flat rate: 26.1** (a median of 19; one trip in 26 meets one).
+- **Which species:** weighted by the pool's own spawn weights among the eligible ones; at most one shiny per trip.
+- **Hard pity:** after 149 trips that counted without a shiny the next trip always carries one (`PITY.hard` = 150), so nobody waits for ever. At the flat rate the chance to reach it is 0.3%; with the Shiny Sign it never happens in 100,000 simulated trips.
+
+### 21.2 The Shiny Sign (earned, visible)
+
+A per-account meter in the park save (`p.shiny`) that fills with expedition activity and raises the rate in steps. It is shown in the **Expedition popup** (a "Shiny Sign" card: the meter, its step, the rate in plain words, the next step, the trips since the last shiny, the pity, today's room and the Pokédex boosts) and in the dev panel.
+
+| Step | Sign | Rate multiplier | 1 trip in (about) |
+| ---- | ---- | --------------- | ----------------- |
+| Quiet | 0-24 | x1 | 26 |
+| Stirring | 25-49 | x1.5 | 18 |
+| Glimmering | 50-74 | x2 | 13 |
+| Shimmering | 75-99 | x3 | 9 |
+| Dazzling | 100 | x4 | 7 |
+
+- **What fills it** (`METER.points`), only for a trip that made at least one stop (a trip that never left the gate counts for nothing and does not use up a shiny it carried): trail finished **3**, retreat **2**, worn out **1.5**; **0.5** for each new species sighted (up to 3), **1.5** for the rare sighting, **0.25** for each catch (up to 2). About 4.2 points per trip, so a full meter is about 24 trips. **At most 20 points a day** (local date), so spamming trips cannot fill it in an afternoon.
+- **When it resets:** only when a shiny **appears**, that is the trip that carried one (caught or not). A shiny that was **seen and then lost** (it fled, it was knocked out, it slipped away) leaves a consolation of **10 points** on the freshly reset meter, and the report and the scene say so kindly.
+- **Pokédex boosts** (`BOOSTS`, visible in the card): +25% of the rate at 25% of the Pokédex seen and +25% more at 50% seen; never more than x2 in total, and the whole rate is capped at x8.
+- **Expected trips per shiny** (simulated, 100,000 trips, a typical mix of how trips end, 5 trips a day): flat rate **26.5**; with the sign and 10% of the Pokédex seen **15.7** (median 14, 90% by 29, the longest wait 72); 25% seen **13.6**; 50% seen **12.1**. The meter is the earned part of the odds: about 40% fewer trips per shiny than the flat rate, not a promise.
+
+### 21.3 In the walk
+
+The park passes a plain flag: the shiny is one more `rules.wildPool` entry with `shiny: true` (the module stays independent of the park; `tests/park-shiny.test.cjs` scans it). `mapgen.js` places it as ONE extra wild Pokémon after everything else with a generator of its own, so a trip with no shiny, and all the other spawns of a trip with one, are exactly what they always were. A territorial species keeps its temperament when a resource site is free to guard, otherwise it plays as aggressive.
+
+- **Drawn with its shiny sheets**, with a code-drawn sparkle: a rotating four-point star glint with a soft pulse, additive, and three small stars orbiting it once it is in view. The glint **peeks through the fog** up to the vision radius plus 4 tiles (`SHINY.glint`), but the Pokémon itself stays hidden until it is really in view, and **its place is not on the minimap until it was seen**. Art ids for later: `fx-shiny-glint` (6 frames of 32 x 32), loader hook with the code-drawn fallback.
+- **The first sight** (once): the HUD line **"A shiny X appeared!"** (gold, with a banner at the top of the screen for five seconds), the chime (event `walk.shiny`: the notes of the game's own `shiny` sound, shimmering) and a twinkle. Its name tag has a gold edge and the word "Shiny".
+- **Behaviour:** it keeps its species temperament but is a bit more skittish (view distance x1.25, flee speed x1.15) and **does not hang around**: from the moment it was first seen it stays `stay` seconds by temperament (timid 70, curious 110, calm 140, aggressive 100, territorial 110; the run clock, never counted while an encounter is open), says "getting restless" 15 seconds before, then slips away. It is **never impossible**: contact starts the normal catch scene. The result of the walk tells the park whether it was seen and whether it left. The module's cap of simultaneous wild Pokémon (8 within 28 tiles) and its determinism are unchanged. Frame cost: a drawn frame costs about 0.1 ms more with the shiny in view (0.47 ms against 0.34 ms at 1440x900), and the walk stays at the screen's refresh rate.
+
+### 21.4 The catch scene
+
+The scene is the usual one with more words and a stronger confirmation; **the odds math is exactly the same** (a test compares them ball by ball). The pressure comes only from the walk's timer.
+
+- The head says "Wild shiny X" with a gold **Shiny** badge, a golden scene with the shiny sprite, a sparkle (CSS stars; still for "calm" and reduced motion) and a corner badge (`badge-shiny`, art id for later); the sting `catch.shiny` plays and its cry is the shiny cry (21.7). The "what to do" line starts with **"A shiny! Use your best ball: it will not wait forever."** and then gives the usual advice (same variant, same action). The Help button has a "Shiny" section.
+- **Knock out** of a shiny asks **twice**: the first step says plainly "If you knock it out it will leave for good and you will NOT catch it" with "Keep trying to catch it" as the focused first button; "Knock it out anyway..." leads to a "Last check" step whose button is "Yes, let the shiny go". A stray press of the last button does nothing before the two steps. A normal Pokémon keeps its single confirmation.
+- The **Master Ball** still works on a shiny (it is not legendary).
+- A shiny that **flees** (patience, a failed throw) or is **knocked out** ends the encounter with a kind message ("It was a shiny, and it got away. The Shiny Sign grows a little: the next one will come sooner."), and the trip's end gives the consolation (21.2). Clues, sightings and the evolution counters are recorded once, as for any other encounter. A shiny that was knocked out is gone for good (the walk marks it); a normal one only keeps its distance for a while.
+
+### 21.5 Keeping it
+
+A caught shiny is a resident with `shiny: true`; the park only believes the flag when the trip's own record carries exactly that species as its shiny (a forged flag is a normal Pokémon, and only one shiny joins per trip).
+
+- **Where it shows:** the park scene (shiny sheets and a subtle glint that is a single steady star in "calm"), the profile (title "Eevee · Lv 13 · Shiny", a gold star, a "Shiny" chip, a note), the Residents roster, the jobs list, the team list, Storage grid and stored profile, the waiting list, the Pokédex "your Pokémon" lists, the Bag's pick lists, the Nursery's parent lists, the catch report, the evolution scene and the hatch scene. A jingle (`shiny.join`) plays once when it joins (the report, the hatch).
+- **Cosmetic only:** friendship, park skill, odds and stats are unchanged.
+- **Evolution:** the evolved form keeps `shiny` and the scene uses the shiny sheets of the new species; if the new species has no shiny sheets the flag is **kept** (`shinyKept`), the sprite falls back to the normal sheets and the result says so ("... is still a shiny, but it has no shiny sheets yet"); a later form with sheets shows it again. The Pokédex shows the star of the new form too.
+- **Moving between parks, Storage, the waiting list:** the flag travels everywhere a resident goes. When every place is full a shiny is **never released** as the last resort: it waits in one of three extra places of the waiting list (`SHINY_PENDING`) that only a shiny can take.
+- **Release** (only from Storage, as always): a shiny asks for its **own extra confirmation** that names it as a shiny and says nothing can undo it (a checkbox next to Release); the reward is the normal one.
+- **Sanitize and merge:** the flag survives every repair (the overflow repair, a Nursery that is gone, Storage that overflows); a species with no shiny sheets cannot carry it, except after evolving out of one that had them. The park section is still merged whole by its revision; so that a shiny can never be lost or doubled by that rule, the winner takes from the loser the Pokédex shiny records (the larger count, the earlier date), the counter, and a shiny the loser caught that the winner never counted (its species count is higher there), brought over as a newcomer waiting for a home, once (`G.Park.Shiny.mergeInto`, called by `db.js` merge; the inputs are not changed).
+
+### 21.6 Eggs
+
+Every egg has a small seeded chance to be shiny, **rolled once from its own seed** when it is made and stored on the egg (`shiny: true`, only when true): **1 in 1024** by default (a mystery egg of a trip too), **1 in 256** when one parent is shiny and **1 in 128** when both are, and never for a species with no shiny sheets. The egg card does not hint at it: the hatch scene is the reveal. A shiny hatchling arrives as a shiny resident (or newcomer, or stored Pokémon), the Pokédex records "hatched" as the source, and the scene shows the shiny sheets from the first frame, a sparkle burst (`fx-shiny-reveal`, code-drawn, still for "calm"), the "A SHINY X hatched!" line and the join jingle. The pair-up preview tells the player the chance. If the Nursery is gone, the egg becomes a waiting shiny newborn (never dropped).
+
+### 21.7 Audio
+
+All through the park's audio event API (`js/park/sfx.js`, `audio-config.js`, `cries.js`): `walk.shiny` (a shimmering chime made of the notes of the game's own `shiny` sound), `walk.shinyGone`, `catch.shiny` (the sting of the catch scene, a short jingle that ducks the music), `shiny.join` (the bright jingle `jingle.shinyGet`, played once when a shiny joins, a priority sound) and the **shiny cry**: the species' own synthesized cry with one more layer, `shimmer` (two thin partials a little above the voice and a quick sparkle), deterministic (no `Math.random`), the same length, pitch and volume as the species' cry, at most three more voices. Tests check that every name has a recipe and that the cry is deterministic and bounded. (The offline render of the browser run found that a gain envelope of `sfx.js` was 1 before it began, so a noise that started a few samples late could click at half scale; every envelope now starts silent. No other sound changes.) (The offline render of the browser run found that a gain envelope of `sfx.js` was 1 before it began, so a noise that started a few samples late could click at half scale; every envelope now starts silent. No other sound changes.)
+
+### 21.8 The Pokédex
+
+- **Records:** per species in the park save (`p.dex[dex].shiny` count, `shinyAt` first date, `shinySrc` `'wild'` or `'egg'`; the fields exist only once a shiny was caught, so the save stays small).
+- **The grid** shows the shiny star (and the shiny sprite) of an owned species when the player owns a shiny of it in the park (a record, or a shiny that lives in the park now: an evolved shiny is a shiny of its new form) **or** in PokéSurvivor (the star of the link), never for a species that is not owned. The summary header has a **Shiny** counter and the filters a **Shiny** chip.
+- **The entry** has the star, a small switch "Showing: shiny / normal" to compare the colours, and a Shiny card (the count, the first date, where it came from; what Survivor adds). A species the player has not seen shows nothing of it.
+- **A milestone** "Catch or hatch a shiny one" (3 research, 0.5 reputation, once per species, only for species that can be shiny); the research of a species is now at most 17 and 1.75 reputation.
+
+### 21.9 The Survivor boundary and fairness
+
+**A park shiny does not flow to Survivor as an owned shiny partner**: it never writes `save.shiny` or `save.owned`, a shiny resident never opens a Survivor partner unlock (`link.js residentReady`), and the park only **reads** the Survivor shinies for the star. The reason is the gacha and the collection economy of the survival game. What the park gives in Survivor is two cosmetic titles through the existing title list: **Sparkling Keeper** (the first shiny caught or hatched in a park) and **Shiny Collector** (five), in English and in the five translation rows of `js/data/lang-updates.js`, at most 40 characters, rebuilt with `node tools/build_langs.js`. `link.js` only gained a fact (`shinies`, the park's counter) and `db.js` merge a guarded call (it does nothing on the Survivor page, which does not load the park). Nothing here touches a Survivor run: the fairness tests of the link stay green and their allow-list did not need a new entry.
+
+### 21.10 Save and migration
+
+The park save version is **14** (a save of 13 or older loads unchanged; its revision goes up once): `p.shiny = { v, meter, since, found, day: { d, pts }, last }` (sanitized: every number clamped, the day key checked, `last` a known species), the Pokédex shiny records, an egg's and a waiting newcomer's `shiny`, a resident's `shiny` / `shinyKept`, the expedition trail `wild.v` 3 with `shiny` (a trail without it plays as drawn). Sanitize caps: the meter at 100, the daily points at 20, `since` and `found` at 100,000 / 99,999, a shiny count at 999.
+
+### 21.11 Dev mode
+
+The **Shiny lab** (`js/park/dev-shiny.js`, `G.ParkDev.shiny`; the Tools tab of the DEV popup and the scenario "Shiny lab") works on the sandbox through the very same rules: force the NEXT trip's shiny (any species that can be shiny, even outside the pool), set the Shiny Sign and the trips since the last shiny, set the share of the Pokédex seen (the boost steps), a fixed rate multiplier (never saved), give a shiny resident or a shiny egg, spawn a shiny in a forced encounter of the running walk, and the **simulator**: "run N trips" (up to 100,000, seeded, on a scratch state with the real roll, meter, boost and pity) that reports the empirical rate, trips per shiny, the median and 90% points, the longest wait, a histogram and whether the pity bound held, with or without the sign, and a "check the pity bound" button. The scenario sets rank 3, shiny residents (a Charmander ready to evolve, a Pikachu and a Gyarados), a Nursery with a shiny egg ready to hatch, a Shiny Sign at 60 and 30% of the Pokédex seen. The dev block stays out of the park bundle (a test checks it).
+
+### 21.12 Art and sound ids
+
+No shiny-specific art exists: everything is code-drawn with fallbacks ready for the owner's pictures, prompts in `docs/ART_PROMPTS.md` section 15: `fx/fx-shiny-glint` (6 frames of 32 x 32, the walk, the park and the catch), `fx/fx-shiny-reveal` (8 frames of 32 x 32, the hatch and the join), `icons/icon-shiny` (16 x 16, the star everywhere) and `items/badge-shiny` (24 x 24, the catch scene badge). `node tools/park_art_coverage.js` prints "step 4 art (shiny encounters) not delivered yet: 4 of 4 ids". Sound is synthesized (21.7).
+
+### 21.13 Decisions for the owner
+
+- **The meter resets when a shiny appears, not when it is caught.** That is what was asked, and it means a shiny that is never reached still uses the sign up; the consolation (10 points) softens a shiny that was seen and lost. If you prefer, resetting only on a catch is one line in `Shiny.afterTrip`.
+- **Flat rate 1 in 26 trips, with the sign 1 in 12 to 16.** The numbers are one table (`RATE`, `METER`, `BOOSTS`); the simulator shows the effect of any change in a second.
+- **Hard pity 150 trips** is mostly a promise: with the sign nobody gets near it.
+- **A park shiny never becomes a Survivor shiny** (the gacha economy); it gives two titles only. If you want a gift, the safe version is a one-time cosmetic item in Survivor, never a shiny partner.
+- **A shiny that evolves into a form with no shiny sheets** keeps its flag and is drawn normal (the data has no such edge today).
+- **The shiny never counts as the rare sighting** and is not shown on the minimap before it is seen.
 
 ## Appendix A. Content Definition Checklist
 

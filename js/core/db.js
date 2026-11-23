@@ -293,7 +293,13 @@ G.DB = (() => {
     }
     r.pupgDone = r.pupgDone || older.pupgDone;
     // Pokémon Park: not mergeable field by field, so the copy with the higher revision wins.
-    if (older.park && (!r.park || (older.park.rev || 0) > (r.park.rev || 0))) r.park = older.park;
+    // (The shiny records of the copy that loses are folded into the winner: a shiny is never lost or duplicated by a merge, see js/park/shiny.js.)
+    if (older.park) {
+      const older_wins = !r.park || (older.park.rev || 0) > (r.park.rev || 0);
+      const loser = older_wins ? r.park : older.park;
+      if (older_wins) r.park = JSON.parse(JSON.stringify(older.park));
+      if (r.park && loser && G.Park && G.Park.Shiny && G.Park.Shiny.mergeInto) G.Park.Shiny.mergeInto(r.park, loser);
+    }
     // Survivor link: a union / max merge (G.Link.merge): no device can undo a claim, a companion or a partner unlock of another.
     if (G.Link && G.Link.merge) r.link = G.Link.merge(r.link, older.link);
     else if (!r.link && older.link) r.link = older.link;

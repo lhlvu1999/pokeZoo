@@ -72,7 +72,7 @@ G.LinkConfig = (() => {
   /**
    * Titles earned in the park, shown in the Survivor profile title list (js/systems/progress.js titles()). Each row: id, the title
    * (at most 40 characters: firestore.rules limits the public profile title) and the rule over the park facts (link.js parkFacts):
-   *   { started, rank, species (species caught or hatched), hatched, parks, biomes }
+   *   { started, rank, species (species caught or hatched), hatched, parks, biomes, shinies (shinies caught or hatched in the park) }
    */
   const TITLES = [
     { id: "start", title: "Sanctuary Keeper", need: (f) => f.started },
@@ -85,6 +85,9 @@ G.LinkConfig = (() => {
     { id: "egg10", title: "Egg Whisperer", need: (f) => f.hatched >= 10 },
     { id: "parks3", title: "Landowner", need: (f) => f.parks >= 3 },
     { id: "biomes", title: "Biome Master", need: (f) => f.biomes >= 10 },
+    // The shiny encounters of the park (cosmetic titles only: a park shiny never becomes a Survivor shiny, see the design doc 21.7).
+    { id: "shiny1", title: "Sparkling Keeper", need: (f) => f.shinies >= 1 },
+    { id: "shiny5", title: "Shiny Collector", need: (f) => f.shinies >= 5 },
   ];
   const TITLE_MAX = 40;
 

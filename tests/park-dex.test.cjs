@@ -274,23 +274,23 @@ test('the evolution family lists every stage with each edge\'s requirements, hid
 
 // ---------------- research ----------------
 
-test('the milestone table: seven steps, small rewards, the evolve step only for species that evolve, the hatched step only for species an egg can hatch as', () => {
-  assert.deepEqual(clone(C.MILESTONES.map(m => m.id)), ['seen', 'caught', 'friend', 'evolved', 'ko', 'released', 'hatched']);
-  assert.deepEqual(clone(C.MILESTONES.map(m => m.rp)), [1, 2, 3, 3, 1, 2, 2]);
-  assert.deepEqual(clone(C.MILESTONES.map(m => m.rep)), [0, 0, 0.5, 0.5, 0, 0, 0.25]);
+test('the milestone table: eight steps, small rewards, the evolve step only for species that evolve, the hatched step only for species an egg can hatch as, the shiny step only for species that can be shiny', () => {
+  assert.deepEqual(clone(C.MILESTONES.map(m => m.id)), ['seen', 'caught', 'friend', 'evolved', 'ko', 'released', 'hatched', 'shiny']);
+  assert.deepEqual(clone(C.MILESTONES.map(m => m.rp)), [1, 2, 3, 3, 1, 2, 2, 3]);
+  assert.deepEqual(clone(C.MILESTONES.map(m => m.rep)), [0, 0, 0.5, 0.5, 0, 0, 0.25, 0.5]);
   assert.equal(C.MILESTONES.find(m => m.id === 'friend').at, 70);
   const p = game();
   D.caught(p, 83, NOW); // Farfetch'd: no evolution
   D.caught(p, 4, NOW);
   assert.equal(D.hasEvolution(83), false);
-  assert.equal(D.progress(p, 83).total, 6);
-  assert.equal(D.progress(p, 4).total, 7);
-  assert.deepEqual(clone(D.progress(p, 83).steps.map(s => s.id)), ['seen', 'caught', 'friend', 'ko', 'released', 'hatched']);
+  assert.equal(D.progress(p, 83).total, 7);
+  assert.equal(D.progress(p, 4).total, 8);
+  assert.deepEqual(clone(D.progress(p, 83).steps.map(s => s.id)), ['seen', 'caught', 'friend', 'ko', 'released', 'hatched', 'shiny']);
   // Raichu (26) is not the start of its line: no egg hatches as a Raichu, so it has no 'hatched' step
   D.caught(p, 26, NOW);
   assert.equal(D.progress(p, 26).steps.some(s => s.id === 'hatched'), false);
   const pr = D.progress(p, 4);
-  assert.deepEqual([pr.done, pr.pct], [2, 29]);
+  assert.deepEqual([pr.done, pr.pct], [2, 25]);
 });
 
 test('milestones pay once: research and reputation, only the first time, and survive a release or an evolution', () => {

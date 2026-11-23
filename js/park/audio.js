@@ -607,7 +607,7 @@ G.Park.Audio = (() => {
         note("cry", "unknown", false, { dex, why: "unknown species" }),
         false
       );
-    const r = P().Cries.recipe(dex);
+    const r = P().Cries.recipe(dex, !!o.shiny); // a shiny's cry has a shimmering partial (cries.js)
     if (!r) return false;
     const t = now();
     if (t - ((cryAt[dex] == null ? -Infinity : cryAt[dex])) < CFG().CRY.REPEAT_MS && why !== "test")
@@ -686,7 +686,7 @@ G.Park.Audio = (() => {
     try {
       if (id === "profile" || id === "storedprofile") {
         const r = p && P().find(p, d.arg);
-        if (r) cry(r.dex, "profile");
+        if (r) cry(r.dex, "profile", { shiny: !!r.shiny });
       } else if (id === "dexentry") cry(+d.arg, "dex");
     } catch (err) {
       /* a cry never breaks a popup */
@@ -734,7 +734,7 @@ G.Park.Audio = (() => {
       played = playSfx(name, data);
     if (ec && data.dex) {
       if (!CFG().CRY_INSTEAD.includes(name) || isKnown(data.dex))
-        cry(data.dex, ec[0], { delay: ec[1] });
+        cry(data.dex, ec[0], { delay: ec[1], shiny: !!data.shiny });
     }
     return played;
   }

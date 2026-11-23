@@ -1,6 +1,7 @@
 /* ============ explore/mapgen.js — the seeded, bounded expedition map ============
  * generate({ seed, biome, size, rules }) is a PURE function of (seed, biome, size, rules.wildPool /
  * rules.rarePool / rules.wildSpread / rules.objectives): same input, same map, always. Nothing here uses Math.random or the clock.
+ * A wildPool entry flagged `shiny: true` is ONE extra wild Pokémon placed last by a generator of its own (plain data, see config.js SHINY).
  *
  * Terrain codes (own, painted through G.Tiles.paintChunk by render.js):
  *   FLOOR 0 · WALL 1 (cliffs, hedges, rock: never walkable) · LIQUID 2 (shallow water: walkable but slow)
@@ -611,10 +612,10 @@ G.Explore.MapGen = (() => {
     const spaced = (x, y, gap) =>
       used.every((u) => Math.hypot(u[0] - x, u[1] - y) >= gap);
     /** A random free tile in a clearing: reachable floor (not water), not near another feature. */
-    function tileIn(n, f, gap = 3.5, minStart = 0) {
+    function tileIn(n, f, gap = 3.5, minStart = 0, rr = rng) {
       for (let t = 0; t < 50; t++) {
-        const a = rng.range(0, 6.2832),
-          d = Math.sqrt(rng.next()) * n.r * f;
+        const a = rr.range(0, 6.2832),
+          d = Math.sqrt(rr.next()) * n.r * f;
         const x = Math.round(n.cx + Math.cos(a) * d),
           y = Math.round(n.cy + Math.sin(a) * d);
         if (
@@ -797,7 +798,7 @@ G.Explore.MapGen = (() => {
     }
 
     // ---------- 11. wild spawns (placed by the map, never rolled during play) ----------
-    const pool =
+    const given =
       Array.isArray(rules.wildPool) && rules.wildPool.length
         ? rules.wildPool.map((e) =>
             typeof e === "number"
@@ -805,6 +806,10 @@ G.Explore.MapGen = (() => {
               : { w: 1, temper: pickTemper(e.dex), ...e },
           )
         : B.wild;
+    // An entry flagged `shiny` is NOT part of the weighted pool: it is ONE extra wild Pokémon, placed after the rest (below) with a
+    // generator of its own, so the other spawns (and a trip with no shiny) are exactly what they always were.
+    const shinyE = given.find((e) => e.shiny);
+    const pool = shinyE ? given.filter((e) => !e.shiny) : given;
     function pickTemper(dex) {
       const hit = B.wild.find((e) => e.dex === dex);
       if (hit) return hit.temper;
@@ -902,6 +907,34 @@ G.Explore.MapGen = (() => {
     };
     const rt = tileIn(rareNode, 0.5, 3, 10) || tileIn(rareNode, 0.9, 2, 4) || anywhere(rareNode, 2, 4);
     if (rt) spawn(rare, rt, { rare: true, roam: 3 });
+    // The shiny of the trip (rules.wildPool entry with `shiny: true`, at most one): a wild Pokémon in some clearing away from the start.
+    if (shinyE && pool.length) {
+      const srng = R.make(R.mix("shiny", seed, biome, size));
+      let temper = shinyE.temper,
+        guard = -1,
+        t = null;
+      if (temper === "territorial") {
+        // It keeps its temperament when a resource site is free to guard; otherwise it plays as aggressive.
+        const free = guardable.filter((g) => !m.spawns.some((w) => w.guard === g.id));
+        const g = free.length ? srng.pick(free) : null;
+        const a = srng.range(0, 6.2832);
+        const x = g ? Math.round(g.tx + Math.cos(a) * 2.5) : 0,
+          y = g ? Math.round(g.ty + Math.sin(a) * 2.5) : 0;
+        if (g && inb(x, y) && m.terr[at(x, y)] === FLOOR && R0(at(x, y))) (t = [x, y]), (guard = g.id);
+        else temper = "aggressive";
+      }
+      if (!t)
+        for (const n of srng.shuffle(m.nodes.filter((q) => q !== startNode))) {
+          t = tileIn(n, 0.85, 3, 12, srng);
+          if (t) break;
+        }
+      if (t)
+        spawn({ ...shinyE, temper }, t, {
+          shiny: true,
+          guard,
+          ...(guard >= 0 ? { roam: 2 } : {}),
+        });
+    }
 
     // ---------- 12. landmark and injured Pokemon ----------
     const lmNode =

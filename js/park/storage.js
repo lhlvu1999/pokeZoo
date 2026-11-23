@@ -217,8 +217,9 @@ G.Park.Storage = (() => {
 
   /**
    * May this stored Pokémon be released, and what would it pay? The very last Pokémon the player owns (residents, Storage
-   * and newcomers waiting together) is allowed but needs the extra confirmation: `last` is true then.
-   * → { ok, why?, last, reward }
+   * and newcomers waiting together) is allowed but needs the extra confirmation: `last` is true then. A SHINY is allowed too (it pays the
+   * normal reward, nothing changes) but needs its own extra confirmation: `shiny` is true then.
+   * → { ok, why?, last, shiny, reward }
    */
   function canRelease(p, boxId, now) {
     const rec = find(p, boxId);
@@ -227,12 +228,14 @@ G.Park.Storage = (() => {
     return {
       ok: true,
       last: total(p) <= 1,
+      shiny: !!rec.shiny,
       reward: P().releaseReward(p, rec, now),
     };
   }
   /**
    * Releases a stored Pokémon into the wild for good. Refused for the last Pokémon of all unless `o.confirmLast` says the
-   * player confirmed that too. `o.now` is for tests. → { ok, why?, needsLast?, reward, name, dex, parkId }
+   * player confirmed that too, and for a shiny unless `o.confirmShiny` says they did. `o.now` is for tests.
+   * → { ok, why?, needsLast?, needsShiny?, reward, name, dex, parkId }
    */
   function release(p, boxId, o = {}) {
     const c = canRelease(p, boxId, o.now);
@@ -243,6 +246,13 @@ G.Park.Storage = (() => {
         ok: false,
         needsLast: true,
         why: `${nameOf(rec)} is the last Pokémon you own. Confirm once more to leave your parks and Storage empty.`,
+        reward: c.reward,
+      };
+    if (c.shiny && !o.confirmShiny)
+      return {
+        ok: false,
+        needsShiny: true,
+        why: `${nameOf(rec)} is a SHINY. Confirm once more: it will return to the wild for good.`,
         reward: c.reward,
       };
     const name = nameOf(rec);
@@ -310,7 +320,7 @@ G.Park.Storage = (() => {
     );
     const keep = src.slice(0, T().max);
     for (const r of src.slice(T().max)) {
-      if (p.pending.length >= P().MAX_PENDING) break;
+      if (p.pending.length >= P().MAX_PENDING + (r.shiny ? P().SHINY_PENDING : 0)) break;
       let id = Math.floor(num(r.id, 0, 1e6));
       while (!id || seen.has(id)) id = Math.floor(Math.random() * 1e6) + 1;
       seen.add(id);

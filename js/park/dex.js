@@ -8,10 +8,12 @@
  *
  * What the save holds (version 7), next to the flags `seen`, `caught` (never cleared: a species stays discovered after
  * it is released or evolves) and the counters that already existed (`ko`, `conserve.species`):
- *   p.dex[dex] = { seen, own, where, caught, evolved, bond, ms }
+ *   p.dex[dex] = { seen, own, where, caught, evolved, hatched, bond, ms, shiny, shinyAt, shinySrc }
  *     seen / own  first time seen / first time owned (ms, 0 = unknown date)   where  region id or 'park' of the first sighting
  *     caught      Pokémon of it welcomed (a start, a catch)                   evolved  times one of them evolved
  *     bond        the best friendship any of them reached                     ms       milestone ids already paid (dex-config.js)
+ *     shiny       shinies of it caught or hatched in a park (version 14)      shinyAt  the first time, shinySrc 'wild' | 'egg' (its source)
+ *                 (the three shiny fields exist only once a shiny was caught: the save stays small)
  * Everything else (hints, the family, filters, progress, the generation figures) is derived, never saved.
  *
  * The milestones pay research / reputation once per species and step (collect); they are checked on every commit.
@@ -76,6 +78,18 @@ G.Park.Dex = (() => {
     const r = rec(p, dex);
     r.hatched = Math.min(999, r.hatched + 1);
   }
+  /** A SHINY of the species joined a park (caught in the wild or hatched from an egg): counted, with the first date and its source. */
+  function shiny(p, dex, src = "wild", now = Date.now()) {
+    dex = +dex;
+    if (!S().has(dex)) return;
+    own(p, dex, now);
+    const r = rec(p, dex);
+    r.shiny = Math.min(999, (r.shiny || 0) + 1);
+    if (!r.shinyAt) {
+      r.shinyAt = now;
+      r.shinySrc = src === "egg" ? "egg" : "wild";
+    }
+  }
   /** `from` evolved into `to`: the new form is owned, the old one stays discovered, the evolution is counted. */
   function evolved(p, from, to, now = Date.now()) {
     seen(p, from, "", now);
@@ -97,6 +111,22 @@ G.Park.Dex = (() => {
   function stateOf(p, dex, live = liveSet(p)) {
     if (p.caught[dex] || live.has(dex)) return "owned";
     return p.seen[dex] ? "seen" : "unknown";
+  }
+  /** Does the account own a shiny of the species in PokéSurvivor? (the star the link added; the park only reads it) */
+  const survivorShiny = (dex) => !!(G.Link && G.DB && G.DB.save && G.Link.shinyOwned(G.DB.save, dex));
+  /** Is there a shiny of the species in the park right now (a resident, a stored one or a newcomer)? An evolved shiny counts for its new form. */
+  const shinyNow = (p, dex) =>
+    [...p.residents, ...(p.box || []), ...p.pending].some((r) => r.dex === dex && r.shiny);
+  /** Shinies of this species the park has CAUGHT or HATCHED (the record; it stays after a release or an evolution). */
+  const shinyRecords = (p, dex) => (p.dex[dex] || {}).shiny || 0;
+  /**
+   * Does the player own a shiny of this species: caught or hatched in a park (the record stays after a release), one that lives in the
+   * park now (an evolved shiny is a shiny of its new form), or owned in Survivor? Only an OWNED species can say so, so an unknown or merely
+   * seen species never gives anything away.
+   */
+  function hasShiny(p, dex, live) {
+    if (stateOf(p, dex, live) !== "owned") return false;
+    return shinyRecords(p, dex) > 0 || shinyNow(p, dex) || survivorShiny(dex);
   }
   const hasEvolution = (dex) =>
     !!(G.EVOLUTIONS && G.EVOLUTIONS[dex] && G.EVOLUTIONS[dex].length);
@@ -232,6 +262,7 @@ G.Park.Dex = (() => {
     states: [],
     evolvable: false,
     hint: false,
+    shiny: false,
     sort: "num",
     desc: false,
   });
@@ -243,7 +274,8 @@ G.Park.Dex = (() => {
     !f.habitat &&
     !f.states.length &&
     !f.evolvable &&
-    !f.hint;
+    !f.hint &&
+    !f.shiny;
 
   /**
    * The grid's rows for the filters `f` (see blankFilter), already sorted: [{ dex, state, d }] with d = the G.DEX entry.
@@ -273,6 +305,7 @@ G.Park.Dex = (() => {
       if (f.habitat && !(known && S().get(d.dex).habitats.includes(f.habitat)))
         continue;
       if (ready && !ready.has(d.dex)) continue;
+      if (f.shiny && !hasShiny(p, d.dex, live)) continue;
       if (
         f.hint &&
         !(st === "unknown" && !["none", "later"].includes(hintOf(p, d.dex, live).kind))
@@ -324,13 +357,17 @@ G.Park.Dex = (() => {
     }));
     const byGen = Object.fromEntries(gens.map((g) => [g.gen, g]));
     let seenN = 0,
-      ownedN = 0;
+      ownedN = 0,
+      shinyN = 0,
+      shinyParkN = 0;
     for (const d of G.DEX) {
       const g = byGen[d.gen];
       const st = stateOf(p, d.dex, live);
       if (g) g.total++;
       if (st !== "unknown") (seenN++, g && g.seen++);
       if (st === "owned") (ownedN++, g && g.owned++);
+      if (hasShiny(p, d.dex, live)) shinyN++; // park or Survivor
+      if (st === "owned" && (shinyRecords(p, d.dex) > 0 || shinyNow(p, d.dex))) shinyParkN++; // the park's own
     }
     const pc = (n, t) => (t ? Math.round((n / t) * 100) : 0);
     for (const g of gens) {
@@ -344,6 +381,8 @@ G.Park.Dex = (() => {
       unknown: total() - seenN,
       pctSeen: pc(seenN, total()),
       pctOwned: pc(ownedN, total()),
+      shinies: shinyN,
+      shiniesPark: shinyParkN,
       gens,
     };
   }
@@ -392,7 +431,13 @@ G.Park.Dex = (() => {
 
   // `needs`: 'evolution' = species that evolve; 'egg' = species an egg can hatch as (Breeding.hatchable).
   const applies = (m, dex) =>
-    m.needs === "evolution" ? hasEvolution(dex) : m.needs === "egg" ? G.Park.Breeding.hatchable(dex) : true;
+    m.needs === "evolution"
+      ? hasEvolution(dex)
+      : m.needs === "egg"
+        ? G.Park.Breeding.hatchable(dex)
+        : m.needs === "shiny"
+          ? G.Park.Shiny.eligible(dex)
+          : true;
   /** Has the player met this step for this species? (The milestone table says what it asks for; `live` as in stateOf.) */
   function met(p, dex, m, live) {
     const r = p.dex[dex] || blank();
@@ -411,6 +456,8 @@ G.Park.Dex = (() => {
         return (p.conserve.species[dex] || 0) >= 1;
       case "hatched":
         return r.hatched >= 1;
+      case "shiny":
+        return (r.shiny || 0) >= 1;
       default:
         return false;
     }
@@ -535,6 +582,10 @@ G.Park.Dex = (() => {
           (id, i, a) => ids.includes(id) && a.indexOf(id) === i,
         ),
       };
+      // Shiny records: only a species that can be shiny keeps them (its sheets, not legendary); the source is 'wild' or 'egg'.
+      const n = Math.floor(num(s.shiny, 0, 999));
+      if (n >= 1 && G.Park.Shiny.eligible(dex))
+        Object.assign(p.dex[key], { shiny: n, shinyAt: num(s.shinyAt, 0, 4e12), shinySrc: s.shinySrc === "egg" ? "egg" : "wild" });
     }
     if (creditOld) credit(p);
   }
@@ -545,8 +596,12 @@ G.Park.Dex = (() => {
     own,
     caught,
     hatched,
+    shiny,
     evolved,
     liveSet,
+    survivorShiny,
+    hasShiny,
+    shinyNow,
     stateOf,
     hasEvolution,
     counts,

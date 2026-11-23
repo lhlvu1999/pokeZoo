@@ -36,7 +36,8 @@ G.Park.DexConfig = (() => {
    *   ko        one was knocked out in the wild (the park remembers it in `ko`)
    *   released  one was released into the wild
  *   hatched   one hatched from an egg (only species an egg can hatch as have this step: the first stage of a breedable line)
-   * At most 12 research and 1 reputation per species: a long-term goal, small enough that no step is a shortcut.
+ *   shiny     a shiny one was caught or hatched in a park (only species that can be shiny have this step: shiny sheets, not legendary)
+   * At most 17 research and 1.75 reputation per species: a long-term goal, small enough that no step is a shortcut.
    */
   const MILESTONES = [
     { id: "seen", text: "Spot it in the wild", rp: 1, rep: 0 },
@@ -52,6 +53,7 @@ G.Park.DexConfig = (() => {
     { id: "ko", text: "Knock one out on an expedition", rp: 1, rep: 0 },
     { id: "released", text: "Release one into the wild", rp: 2, rep: 0 },
     { id: "hatched", text: "Hatch one from an egg", needs: "egg", rp: 2, rep: 0.25 },
+    { id: "shiny", text: "Catch or hatch a shiny one", needs: "shiny", rp: 3, rep: 0.5 },
   ];
 
   const SORTS = [

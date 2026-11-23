@@ -650,7 +650,7 @@ G.Park.Evolution = (() => {
    * role and skill follow the new species, the history gets an entry, the species is discovered and the first
    * evolution into it pays a small reward. `o.edge` picks one of several alternatives to the same species
    * (otherwise the one that costs the fewest items); `o.now` is for tests.
-   * → { ok, why?, from, to, edge, consumed: [item id], first, reward: { rp, rep } }
+   * → { ok, why?, from, to, edge, consumed: [item id], first, reward: { rp, rep }, shinyNote? }
    */
   function evolve(p, resId, to, o = {}) {
     const r = find(p, resId);
@@ -688,6 +688,18 @@ G.Park.Evolution = (() => {
     }
     const from = r.dex;
     r.dex = to;
+    // A shiny stays a shiny: the flag carries over and the scene uses the shiny sheets of the new form. When that form has none, it is
+    // drawn normal (the sprite code falls back) and `shinyKept` remembers why the flag may stay on a species with no sheets.
+    let shinyNote = "";
+    if (r.shiny) {
+      if (P().Shiny.hasSheets(to)) {
+        delete r.shinyKept;
+        shinyNote = `${nameOf(to)} keeps its shiny colours.`;
+      } else {
+        r.shinyKept = true;
+        shinyNote = `${nameOf(to)} is still a shiny, but it has no shiny sheets yet: it shows in its normal colours for now.`;
+      }
+    }
     const sp = S().get(to);
     r.role = sp.roles.includes(r.role) ? r.role : sp.roles[0];
     if (S().skill(to)) r.skill = sp.skill;
@@ -703,7 +715,7 @@ G.Park.Evolution = (() => {
       E().add(p, "rp", reward.rp);
       E().add(p, "rep", reward.rep);
     }
-    return { ok: true, from, to, edge, consumed, first, reward };
+    return { ok: true, from, to, edge, consumed, first, reward, ...(shinyNote ? { shinyNote } : {}) };
   }
 
   return {

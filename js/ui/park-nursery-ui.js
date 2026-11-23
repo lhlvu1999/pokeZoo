@@ -283,7 +283,7 @@ G.ParkNurseryUI = (() => {
   /** One resident of the pick list. */
   function pairRow(r, why, selected) {
     const groups = B.groupsOf(r.dex).join(" / ") || "no egg group";
-    return `<button type="button" class="btn pk-opt ${selected ? "sel" : ""}" data-act="pair-pick" data-id="${r.id}" ${why && !selected ? "disabled" : ""} aria-pressed="${!!selected}">${u.spr(r.dex, 36, { scale: 1, h: 32 })} ${u.name(r)} <span class="pk-muted">${gender(r.dex, r.gender)} · Lv ${r.lvl} · friendship ${Math.floor(r.friend)} · ${esc(groups)}</span> ${r.trait ? traitChip(r.trait, 12) : ""}
+    return `<button type="button" class="btn pk-opt ${selected ? "sel" : ""}" data-act="pair-pick" data-id="${r.id}" ${why && !selected ? "disabled" : ""} aria-pressed="${!!selected}">${u.spr(r.dex, 36, { scale: 1, h: 32, shiny: !!r.shiny })} ${u.name(r)}${r.shiny ? ` <span class="pk-shiny" title="Shiny" role="img" aria-label="Shiny">${u.ico("shiny", 12)}</span>` : ""} <span class="pk-muted">${gender(r.dex, r.gender)} · Lv ${r.lvl} · friendship ${Math.floor(r.friend)} · ${esc(groups)}</span> ${r.trait ? traitChip(r.trait, 12) : ""}
       <small>${esc(why || "Can be a parent.")}</small></button>`;
   }
 
@@ -304,10 +304,11 @@ G.ParkNurseryUI = (() => {
     const unmet = c.reasons.filter((x) => x !== (c.compat && c.compat.why));
     const R = CF.ROLL.trait;
     return `<div class="pk-card" data-pair-preview><h3>The egg</h3>
-      <p>${u.spr(a.dex, 36, { scale: 1, h: 32 })} ${u.name(a)} ${gender(a.dex, a.gender)} + ${u.spr(b.dex, 36, { scale: 1, h: 32 })} ${u.name(b)} ${gender(b.dex, b.gender)}</p>
+      <p>${u.spr(a.dex, 36, { scale: 1, h: 32, shiny: !!a.shiny })} ${u.name(a)} ${gender(a.dex, a.gender)} + ${u.spr(b.dex, 36, { scale: 1, h: 32, shiny: !!b.shiny })} ${u.name(b)} ${gender(b.dex, b.gender)}</p>
       <ul class="pk-limits">
         <li class="${c.compat && c.compat.ok ? "pos" : "neg"}">${compat}</li>
         ${c.eggBase ? `<li><b>It will be</b> ${esc(eggHint(c.eggBase))}, ready in ${esc(N.etaText(sec))}. Costs ${c.berries} berries as food.</li>` : ""}
+        <li class="pk-muted" data-pair-shiny>${P.Shiny.eggChance(a, b) > P.ShinyConfig.EGG.base ? `A shiny parent: the egg has a 1 in ${Math.round(1 / P.Shiny.eggChance(a, b))} chance to be shiny (1 in ${Math.round(1 / P.ShinyConfig.EGG.base)} otherwise). It stays a surprise until it hatches.` : `Any egg has a 1 in ${Math.round(1 / P.ShinyConfig.EGG.base)} chance to be shiny (more with a shiny parent). It stays a surprise until it hatches.`}</li>
         <li><b>Parents' traits</b> ${a.trait ? traitChip(a.trait) : '<span class="pk-muted">none</span>'} ${b.trait ? traitChip(b.trait) : '<span class="pk-muted">none</span>'}</li>
         <li class="pk-muted">The egg gets one personality tendency from a parent (or a random one) and, with a parent's trait, a ${Math.round(R.inherit * 100)}% chance to inherit it. Both parents gain ${CF.PAIR.bond} friendship and rest ${CF.PAIR.cooldown} park days.</li></ul>
       ${unmet.length ? `<ul class="pk-limits" data-pair-unmet>${unmet.map((x) => `<li class="neg">${esc(x)}</li>`).join("")}</ul>` : '<p class="pk-chip ok" data-pair-ok>All conditions are met.</p>'}
@@ -331,7 +332,7 @@ G.ParkNurseryUI = (() => {
     const status = `<p class="pk-muted" data-pair-status>Nursery ${sl.used}/${sl.total} eggs · comfort ${hl.comfort} (needs ${CF.PAIR.comfort}) · ${Math.floor(p.berries)} berries</p>`;
     const slot = (r, which, label) =>
       r
-        ? `<div class="pk-slot full">${u.spr(r.dex, 44, { scale: 1 })}<div class="grow"><b>${u.name(r)}</b> <span class="pk-muted">${gender(r.dex, r.gender)} · ${esc(B.groupsOf(r.dex).join(" / "))}</span></div><button type="button" class="btn small ghost" data-act="pair-clear" data-arg="${which}">Change</button></div>`
+        ? `<div class="pk-slot full">${u.spr(r.dex, 44, { scale: 1, shiny: !!r.shiny })}<div class="grow"><b>${u.name(r)}</b> <span class="pk-muted">${gender(r.dex, r.gender)} · ${esc(B.groupsOf(r.dex).join(" / "))}</span></div><button type="button" class="btn small ghost" data-act="pair-clear" data-arg="${which}">Change</button></div>`
         : `<div class="pk-slot"><span class="grow pk-muted">${label}</span></div>`;
     const here = P.residentsIn(p, pk.id);
     let list = "";
@@ -414,7 +415,7 @@ G.ParkNurseryUI = (() => {
     const ctx = cv.getContext("2d");
     const mystery = !!res.hideEgg; // an egg whose species was not discovered yet keeps the cream mystery egg until the flash
     const dex = res.dex;
-    const sprite = new G.Sprites.Animator(dex);
+    const sprite = new G.Sprites.Animator(dex, 1, !!res.shiny); // a shiny newborn has its shiny sheets from the first frame
     sprite.dir = 0;
     const calm = reducedMotion();
     const T = calm
@@ -431,7 +432,7 @@ G.ParkNurseryUI = (() => {
     const finish = () => {
       res.revealed = true;
       u.render(); // the title names the newborn now
-      msg.textContent = `${res.name} hatched!`;
+      msg.textContent = res.shiny ? `A SHINY ${res.name} hatched!` : `${res.name} hatched!`;
       const where =
         res.where === "park"
           ? `It lives in ${P.parkOf(park(), res.parkId).name}.`
@@ -439,7 +440,7 @@ G.ParkNurseryUI = (() => {
             ? "It is waiting for a home (Park, Waiting for a home)."
             : "It is safe in Storage: a park had no room.";
       const tr = CF.TRAITS[res.trait];
-      info.innerHTML = `<div class="pk-card" data-hatch-card><p><b>${esc(res.name)}</b> ${esc(S.types(res.dex).join(" / "))} · ${esc(res.pers)}${res.resident ? ` · ${res.resident.gender === "male" ? "male" : "female"}` : ""}</p>
+      info.innerHTML = `<div class="pk-card" data-hatch-card><p><b>${esc(res.name)}</b>${res.shiny ? ` <span class="pk-chip shiny" data-hatch-shiny>${u.ico("shiny", 12)} Shiny</span>` : ""} ${esc(S.types(res.dex).join(" / "))} · ${esc(res.pers)}${res.resident ? ` · ${res.resident.gender === "male" ? "male" : "female"}` : ""}</p>
         <p>Trait: ${tr ? `${traitChip(res.trait)} <span class="pk-muted">${esc(tr.text)}</span>` : '<span class="pk-muted">none: that is fine, it is just as good</span>'}</p>
         <p class="pk-muted">Level 1 · friendship ${CF.HATCH.friend}, a strong start. ${esc(where)}</p>${res.warn ? `<p class="pk-muted">${esc(res.warn)}</p>` : ""}</div>`;
       actions.innerHTML = `${res.resident ? `<button type="button" class="btn gold" data-act="hatch-done" data-arg="profile" data-id="${res.resident.id}">Meet ${esc(res.name)}</button>` : ""}<button id="hatch-btn" type="button" class="btn ${res.resident ? "" : "gold"}" data-act="hatch-done">Continue</button>`;
@@ -489,7 +490,8 @@ G.ParkNurseryUI = (() => {
         if (!hatched) {
           hatched = true;
           if (stage < 3) stage = 3;
-          snd("egg.hatch", { dex }); // the hatch hit, the jingle, then the newborn's cry (audio-config EVENT_CRY)
+          snd("egg.hatch", { dex, shiny: !!res.shiny }); // the hatch hit, the jingle, then the newborn's cry (audio-config EVENT_CRY; a shiny's cry shimmers)
+          if (res.shiny) snd("shiny.join", { dex }); // and the shiny jingle, once
         }
         const u1 = Math.min(1, (t - T.flash) / (T.reveal - T.flash));
         if (!calm && u1 < 1) {
@@ -500,6 +502,12 @@ G.ParkNurseryUI = (() => {
         sprite.scale = (kb() * (1.1 - 0.1 * u1)) / G.Sprites.PX;
         sprite.draw(ctx, cx, base);
         ctx.globalAlpha = 1;
+        // The shiny reveal: a sparkle burst over the newborn (code-drawn; still with "calm"), then a steady glint beside it.
+        if (res.shiny && G.Park.ShinyFx) {
+          const sv = (t - T.flash) / 1.5;
+          if (sv < 1 && !calm) G.Park.ShinyFx.reveal(ctx, cv.width, cv.height, Math.max(0, sv));
+          G.Park.ShinyFx.mark(ctx, cx, base - cv.height * 0.3, t, 3, cv.height * 0.55);
+        }
       }
       if (t >= T.reveal && !info.firstChild) finish();
       const ms = performance.now() - t0;
@@ -651,7 +659,7 @@ G.ParkNurseryUI = (() => {
     if (!res.ok) return u.toast(res.why, 4500);
     res.hideEgg = !shown;
     if (res.resident) u.arrive(res.resident.id);
-    G.Sprites.preload([res.dex], 3000);
+    G.Sprites.preload([res.dex], 3000, !!res.shiny);
     u.sync();
     u.commit();
     u.render();

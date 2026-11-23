@@ -970,6 +970,47 @@
             ui.perf,
           ).replace("<input", `<input data-dv="perf" `),
         ),
+      ) +
+      sec("Survivor link", '<p class="dv-note">The sandbox plays the PokéSurvivor side with a fake Survivor save. The scenario "Link lab" sets it up.</p>') +
+      tabLnk() + // the link lab (js/park/dev-link.js), sections of Tools
+      tabShiny() // the Shiny lab (js/park/dev-shiny.js)
+    );
+  }
+
+  // ================= the Shiny lab (Tools) =================
+
+  /** The Shiny lab: the Shiny Sign, the forced shiny, shiny residents and eggs, a forced shiny encounter and the N-trip simulator. */
+  function tabShiny() {
+    const k = D.shiny,
+      st = k.state(),
+      SC = P.ShinyConfig;
+    const sim = ui.shSim;
+    const hist = sim
+      ? sim.histogram.map(([a, b, n]) => `<tr><td>${a}-${b}</td><td>${n}</td><td><i class="dv-bar" style="width:${Math.min(100, Math.round((n / Math.max(1, sim.shinyTrips)) * 300))}px"></i></td></tr>`).join("")
+      : "";
+    return (
+      sec(
+        "Shiny lab: the Shiny Sign",
+        `<p class="dv-note" data-shiny-lab>Sign ${Math.round(st.meter)}/${st.max} (${esc(st.step)}, x${st.stepMult}) · Pokédex boost x${st.boost.mult} · rate x${Math.round(st.mult * 100) / 100} · about 1 trip in ${st.oneIn} · trips since the last shiny ${st.since} (hard pity at ${st.hard}) · found ${st.found} · today's room ${Math.floor(st.dailyLeft)}${st.forced ? ` · NEXT TRIP FORCED: ${esc(nameOf(st.forced))}` : ""}</p>` +
+          row("Sign", num("shMeter", Math.round(st.meter), 0, SC.METER.max), btn("shMeter", "Set"), "Trips since", num("shSince", st.since, 0, 1000), btn("shSince", "Set"), btn("shSince", "Pity next (149)", "149", "ghost")) +
+          row("Pokédex seen", sel("shSeen", [[0, "0%"], [0.1, "10%"], [0.25, "25% (boost 1)"], [0.5, "50% (boost 2)"], [1, "100%"]], 0.25, "Share of the Pokédex seen"), btn("shSeen", "Set"), "Rate multiplier", inp("shMult", { ph: "x (empty = off)", size: 8, label: "Fixed rate multiplier" }), btn("shMult", "Apply")),
+        "The sign, the trip counter, the share of the Pokédex seen and a fixed multiplier (never saved) change the real rules' inputs: the next departure uses them.",
+      ) +
+      sec(
+        "Force and give",
+        row(inp("shSp", { ph: "name or #", size: 14, label: "Species" }), btn("shForce", "Force the NEXT trip's shiny", "1", "gold"), btn("shForce", "Clear", "0", "ghost")) +
+          row(btn("shRes", "Give a shiny resident"), btn("shEgg", "Give a shiny egg (ready)"), btn("shSpawn", "Spawn a shiny in the walk (forced encounter)")),
+        "Force: the departure of the next expedition carries that species as its shiny (it does not need to be in the park's pool). Spawn needs a running walk (Expedition tab).",
+      ) +
+      sec(
+        "Simulator: run N trips",
+        row("Trips", num("shN", 10000, 1, 100000), "Seed", num("shSeed", 1, 1, 2147483646), "Start sign", num("shM0", 0, 0, SC.METER.max), "Seen %", num("shS0", 10, 0, 100)) +
+          row(btn("shSim", "Run with the sign", "1", "gold"), btn("shSim", "Run without the sign (flat rate)", "0"), btn("shCheck", "Check the pity bound")) +
+          (sim
+            ? `<p class="dv-note" data-shiny-sim>${sim.n} trips: <b>${sim.shinyTrips}</b> shinies · rate ${(sim.rate * 100).toFixed(2)}% per trip · <b>1 shiny per ${sim.tripsPerShiny.toFixed(1)} trips</b> (median ${sim.p50}, 90% by ${sim.p90}, longest wait ${sim.max} of the ${sim.pityBound} allowed: ${sim.boundOk ? "bound holds" : "BOUND BROKEN"}) · pity trips ${sim.pityTrips} · flat rate would be 1 per ${sim.flat.tripsPerShiny.toFixed(1)}</p><table class="dv-table"><tr><th>Trips between shinies</th><th>Count</th><th></th></tr>${hist}</table>`
+            : "") +
+          (ui.shCheck ? `<p class="dv-msg ${ui.shCheck.ok ? "ok" : "bad"}">${esc(ui.shCheck.text)}</p>` : ""),
+        "Plays seeded trips on a scratch state with the real roll, meter, boost and pity (the sandbox is not touched). The trip model (how trips end, sightings, catches, 5 trips a day) is D.shiny.MODEL.",
       )
     );
   }
@@ -1124,6 +1165,75 @@
           (mine.length
             ? `<ul class="dv-list">${mine.map((n) => `<li>${esc(n)} ${btn("scLoadMine", "Load", n)} ${btn("scDel", "Delete", n, "ghost")}</li>`).join("")}</ul>`
             : '<p class="dv-note">None yet.</p>'),
+      )
+    );
+  }
+
+  // ================= section of the Tools tab: the Survivor link lab (js/park/dev-link.js) =================
+
+  /** The Survivor side of the link, simulated: a fake Survivor save, run ends, the weekly gift, partners and the ledgers. */
+  function tabLnk() {
+    const k = D.link,
+      st = k.state(),
+      p = park();
+    const pend = st.pending
+      .map((d) => `<li>#${esc(d.id)}: ${Math.floor(d.runSec / 60)} min, ${d.bosses} bosses, ${d.rifts} rifts</li>`)
+      .join("");
+    const L = G.Link,
+      cand = st.candidates.map((d) => nameOf(d)).join(", ") || "nobody";
+    const eligible = residentsAll()
+      .map(([r, w]) => [r.id, `#${r.id} ${P.nameOf(r)} (${nameOf(r.dex)}, ${r.from}, friendship ${Math.floor(r.friend)}${r.shiny ? ", shiny" : ""}) ${w}`]);
+    return (
+      sec(
+        "Fake Survivor save",
+        `<p class="dv-note">Owned: ${st.owned.length} species · shinies: ${st.shiny.length} · partner: ${st.partner ? esc(nameOf(st.partner)) : "none"} · tickets x1: ${st.tickets} · runs: ${st.runs}</p>` +
+          row(
+            inp("lnkSp", { ph: "name or #", size: 14, label: "Species" }),
+            btn("lnkOwn", "Own", "1"),
+            btn("lnkOwn", "Disown", "0", "ghost"),
+            btn("lnkShiny", "Shiny", "1"),
+            btn("lnkShiny", "No shiny", "0", "ghost"),
+            btn("lnkPartner", "Set as partner"),
+          ) +
+          row(btn("lnkSet", "Own the starters", "starters"), btn("lnkSet", "Own every common one", "common"), btn("lnkSet", "Own everything", "all"), btn("lnkSet", "Own nothing", "none", "ghost")),
+        "The fields the Survivor game would hold: owned species, shinies, the partner. Nothing here touches a real save.",
+      ) +
+      sec(
+        "Runs end",
+        row(
+          "Minutes",
+          num("lnkMin", 15, 0, 120),
+          "Bosses",
+          num("lnkB", 2, 0, 20),
+          "Rifts",
+          num("lnkR", 1, 0, 40),
+          btn("lnkRun", "End run", "1", "gold"),
+          btn("lnkRun", "Run with test shortcuts", "0", "ghost", "The run does not count, like a run that used the testing shortcuts"),
+        ) +
+          row(btn("lnkPreset", "5 min", "5"), btn("lnkPreset", "15 min", "15"), btn("lnkPreset", "40 min", "40"), btn("lnkPreset", "1 min (too short)", "1", "ghost")),
+        "Calls the real recorder (G.Link.recordRun): only runs of 2 minutes or more that count leave a delivery.",
+      ) +
+      sec(
+        "Supplies",
+        `<p class="dv-note">Waiting: ${st.pending.length}${pend ? `</p><ul class="dv-list">${pend}</ul><p class="dv-note">` : ""} Day ${esc(st.day)}: the park claimed ${esc(G.ParkLinkUI ? G.ParkLinkUI.payTxt(st.supply.day) : "?")}; room left today: ${esc(G.ParkLinkUI ? G.ParkLinkUI.payTxt(st.supply.left) : "?")}.</p>` +
+          row(btn("lnkClaim", "Claim now (the park does it when it opens)", "", "gold"), btn("lnkDay", "Next day", "1"), btn("lnkWeek", "Next week", "1")),
+      ) +
+      sec(
+        "Weekly gift",
+        `<p class="dv-note">Week ${esc(st.week)} · park rank ${st.gift.rank} · gift ${st.gift.n} ticket(s) · ${st.gift.claimed ? "claimed this week" : "not claimed yet"}</p>` +
+          row(btn("lnkGift", "Open the Survivor menu (claim the gift)", "", "gold")),
+        "Rank 2: 1, rank 3: 1, rank 4: 2, rank 5: 3 tickets a week. Use Next week to see it again.",
+      ) +
+      sec(
+        "Partners",
+        `<p class="dv-note">Ready to unlock now: ${esc(cand)} · unlocks left this week: ${st.partnerRoom}</p>` +
+          row(sel("lnkRes", eligible, eligible[0] ? eligible[0][0] : "", "Resident"), chk("lnkCaught", "counts as caught here", true), btn("lnkFriend", "Friendship 100")) +
+          row(btn("lnkUnlock", "Check partners now", "", "gold")),
+        "Eligible: caught or hatched in the park (never the starting roster or a companion), normal form, friendship 100, rarity 3 or less, never legendary; 2 a week, once per species.",
+      ) +
+      sec(
+        "Ledgers",
+        `<pre class="dv-pre">${esc(k.ledgers())}</pre>` + row(btn("lnkClear", "Clear the link section", "", "ghost")),
       )
     );
   }
@@ -1773,6 +1883,101 @@
     egCheck() {
       ui.egCheck = D.nursery.selfCheck();
       say(ui.egCheck.ok, ui.egCheck.ok ? `Self-check passed for ${ui.egCheck.checked} species` : ui.egCheck.failures.length + " species failed");
+    },
+    // Survivor link
+    lnkOwn(arg) {
+      const dex = speciesFrom(val("lnkSp", "25")),
+        r = D.link.own(dex, arg === "1");
+      say(r, r.ok ? `${arg === "1" ? "Owns" : "No longer owns"} ${nameOf(dex)}` : r.why);
+    },
+    lnkShiny(arg) {
+      const dex = speciesFrom(val("lnkSp", "25")),
+        r = D.link.shiny(dex, arg === "1");
+      say(r, r.ok ? `${nameOf(dex)} shiny ${arg === "1" ? "owned" : "removed"}` : r.why);
+    },
+    lnkPartner() {
+      const r = D.link.partner(speciesFrom(val("lnkSp", "25")));
+      say(r, r.ok ? "Partner set" : r.why);
+    },
+    lnkSet: (arg) => say(D.link.ownSet(arg), "Collection set: " + arg),
+    lnkRun(arg) {
+      const r = D.link.endRun({ sec: Math.round(+val("lnkMin", 15) * 60), bosses: +val("lnkB", 0), rifts: +val("lnkR", 0), counts: arg === "1" });
+      say(r, r.ok ? `A delivery was left: ${G.ParkLinkUI.payTxt(r.pay)}` : { short: "Too short: runs under 2 minutes send nothing", nocount: "The run used test shortcuts: it does not count", nopark: "No park" }[r.why] || r.why);
+    },
+    lnkPreset(arg) {
+      const m = +arg;
+      ui.form.lnkMin = m;
+      ui.form.lnkB = Math.min(5, Math.floor((m * 60) / 180));
+      ui.form.lnkR = Math.min(5, Math.floor(m / 5));
+      const r = D.link.endRun({ sec: m * 60, bosses: ui.form.lnkB, rifts: ui.form.lnkR });
+      say(r, r.ok ? `${m} minutes: ${G.ParkLinkUI.payTxt(r.pay)}` : "Too short: runs under 2 minutes send nothing");
+    },
+    lnkClaim() {
+      const r = D.link.claim();
+      say(true, r.n ? `Claimed ${r.n}: ${G.ParkLinkUI.payTxt(r.paid)}${r.cut ? " (cut by the day limit)" : ""}` : r.waiting ? "The day limit is reached: they wait for tomorrow" : "Nothing waiting");
+    },
+    lnkDay: () => say(D.link.jumpDay(1), "Moved one day ahead"),
+    lnkWeek: () => say(D.link.jumpWeek(1), "Moved one week ahead"),
+    lnkGift() {
+      const r = D.link.gift();
+      say(r, r.ok ? `Sanctuary gift: ${r.n} gacha ticket(s)` : r.why);
+    },
+    lnkFriend() {
+      const r = D.link.friend100(val("lnkRes", 0), { caught: !!field("lnkCaught", true) });
+      say(r, r.ok ? "Friendship 100" : r.why);
+    },
+    lnkUnlock() {
+      const r = D.link.unlock();
+      say(true, r.unlocked.length ? "Unlocked: " + r.unlocked.map(nameOf).join(", ") : "Nobody is ready (or the weekly limit is reached)");
+    },
+    lnkClear: () => say(D.link.clearLink(), "The link section is cleared"),
+    // Shiny lab
+    shMeter() {
+      const r = D.shiny.setMeter(val("shMeter", 0));
+      say(r, "Shiny Sign " + r.meter);
+    },
+    shSince(arg) {
+      const r = D.shiny.setSince(arg !== undefined && arg !== "" ? +arg : val("shSince", 0));
+      say(r, "Trips since the last shiny: " + r.since);
+    },
+    shSeen() {
+      const r = D.shiny.setSeen(+val("shSeen", 0));
+      say(r, `${r.seen} species marked as seen`);
+    },
+    shMult() {
+      const r = D.shiny.setMult(val("shMult", ""));
+      say(r, r.mult ? "Rate fixed at x" + r.mult : "The fixed multiplier is off");
+    },
+    shForce(arg) {
+      const dex = arg === "0" ? 0 : speciesFrom(val("shSp", "25"));
+      const r = D.shiny.forceNext(dex);
+      say(r, r.ok ? (dex ? `The next trip carries a shiny ${nameOf(dex)}` : "Nothing is forced") : r.why);
+    },
+    shRes() {
+      const dex = speciesFrom(val("shSp", "25")),
+        r = D.shiny.giveResident(dex);
+      say(r, r.ok ? `A shiny ${nameOf(dex)} joined` : r.why);
+    },
+    shEgg() {
+      const dex = speciesFrom(val("shSp", "25")),
+        r = D.shiny.giveEgg(dex);
+      say(r, r.ok ? `A shiny ${nameOf(dex)} egg is ready in the Nursery` : r.why);
+    },
+    shSpawn() {
+      const dex = speciesFrom(val("shSp", "25")),
+        r = D.shiny.spawn(dex);
+      say(r, r.ok ? `A shiny ${nameOf(dex)} appeared` : r.why);
+    },
+    shSim(arg) {
+      ui.shSim = D.shiny.simulate(+val("shN", 10000), { seed: +val("shSeed", 1), meter: +val("shM0", 0), seenFrac: +val("shS0", 10) / 100, noMeter: arg === "0" });
+      say(true, `Simulated ${ui.shSim.n} trips: 1 shiny per ${ui.shSim.tripsPerShiny.toFixed(1)}`);
+    },
+    shCheck() {
+      // 5 runs of 20,000 trips from the worst starts (an empty sign, no Pokédex): nobody waits longer than the hard pity
+      const worst = [1, 2, 3, 4, 5].map((s) => D.shiny.simulate(20000, { seed: s, noMeter: true }));
+      const max = Math.max(...worst.map((w) => w.max));
+      ui.shCheck = { ok: max <= P.ShinyConfig.PITY.hard, text: `Longest wait over 5 x 20,000 trips at the flat rate: ${max} (bound ${P.ShinyConfig.PITY.hard}).` };
+      say(ui.shCheck.ok, ui.shCheck.text);
     },
     // scenarios
     scLoad(arg) {

@@ -51,7 +51,19 @@ G.Explore.Wild = (() => {
       lure: -1,
       gone: false,
       moving: false,
+      // A shiny (config.js SHINY): when it was first seen (run time, -1 = not yet) and whether its restless line was said.
+      ...(s.shiny ? { shiny: true, seenAt: -1, warned: 0 } : {}),
     }));
+  }
+
+  /** The temperament table of a wild Pokémon: a shiny is a bit more skittish than its species (view and flee speed). */
+  function tempOf(w) {
+    const T = C.TEMPERS[w.temper];
+    if (!w.shiny) return T;
+    return Object.assign({}, T, {
+      view: T.view * C.SHINY.viewMul,
+      ...(T.flee ? { flee: T.flee * C.SHINY.fleeMul } : {}),
+    });
   }
 
   const swims = (w) =>
@@ -170,7 +182,7 @@ G.Explore.Wild = (() => {
 
   /** One Pokemon, one step. */
   function step(sess, w, dt) {
-    const T = C.TEMPERS[w.temper],
+    const T = tempOf(w),
       t = sess.t;
     const { m: nm, d } = nearest(sess, w),
       tiles = d / TS;
@@ -352,8 +364,39 @@ G.Explore.Wild = (() => {
     }
   }
 
+  /**
+   * The life of the shiny of the trip: the moment it comes into view (a line, a sound, a twinkle: once), a restless line before it
+   * goes and, after SHINY.stay seconds from the first sight, it slips away (config.js SHINY). Only the run clock is used.
+   */
+  function shinyLife(sess) {
+    const vis = sess.vision() * TS * 0.95;
+    for (const w of sess.wild) {
+      if (!w.shiny || w.gone) continue;
+      if (w.seenAt < 0) {
+        if (!sess.members.some((m) => Math.hypot(m.x - w.x, m.y - w.y) <= vis)) continue;
+        w.seenAt = sess.t;
+        sess.say(`A shiny ${nameOf(w)} appeared!`, "shiny");
+        C.sound("shiny", { dex: w.dex });
+        sess.fx({ t: "twinkle", x: w.x, y: w.y - 10 });
+        sess.fx({ t: "burst", x: w.x, y: w.y - 14, color: "#fff3a8", n: 14 });
+        continue;
+      }
+      const left = C.SHINY.stay[w.temper] - (sess.t - w.seenAt);
+      if (left <= 0) {
+        w.gone = true;
+        sess.say(`The shiny ${nameOf(w)} slipped away into the grass.`, "bad");
+        C.sound("shinyGone", { dex: w.dex });
+        sess.fx({ t: "burst", x: w.x, y: w.y - 14, color: "#ffffff", n: 10 });
+      } else if (left <= C.SHINY.warn && !w.warned) {
+        w.warned = 1;
+        sess.say(`The shiny ${nameOf(w)} is getting restless. Hurry!`, "warn");
+      }
+    }
+  }
+
   /** All wild updates for a step. Starts an encounter on contact (sess.requestEncounter). */
   function update(sess, dt) {
+    shinyLife(sess);
     const act = active(sess);
     // Pokemon the team has left far behind stop whatever they were doing and wait at home.
     const l = sess.leader(),
@@ -440,6 +483,7 @@ G.Explore.Wild = (() => {
       temperament: w.temper,
       temperLabel: T.label,
       rare: w.rare,
+      ...(w.shiny ? { shiny: true } : {}),
       ambushed,
       approachOptions: approachOptions(sess, w, ambushed),
       position: {
@@ -485,12 +529,18 @@ G.Explore.Wild = (() => {
         dex: w.dex,
         lvl: c.lvl || 3,
         method: c.method === "battle" ? "battle" : "peaceful",
+        ...(w.shiny ? { shiny: true } : {}),
       });
-      sess.say(`${nm} decided to follow you home!`, "good");
+      sess.say(w.shiny ? `The shiny ${nm} decided to follow you home!` : `${nm} decided to follow you home!`, w.shiny ? "shiny" : "good");
     } else if (out === "fled") {
       w.gone = true;
       sess.addClue(w.dex);
-      sess.say(`${nm} got away, but you learned something about it.`, "info");
+      sess.say(
+        w.shiny
+          ? `The shiny ${nm} got away. You learned something about it, and the sign grows a little.`
+          : `${nm} got away, but you learned something about it.`,
+        "info",
+      );
     } else if (out === "calmed" || out === "observed") {
       w.cool = sess.t + W.coolLong;
       w.calm = sess.t + W.coolLong;
@@ -498,11 +548,13 @@ G.Explore.Wild = (() => {
       if (out === "observed") sess.addClue(w.dex);
       sess.say(`${nm} stays calm. You noted some details.`, "good");
     } else {
-      // 'left': you backed away.
+      // 'left': you backed away. (A shiny that was knocked out in the scene is told 'left' too: it faints and runs off for good.)
+      const koShiny = w.shiny && res && res.knocked;
+      if (koShiny) w.gone = true;
       w.cool = sess.t + W.coolMet;
       w.state = "return";
       sess.addClue(w.dex);
-      sess.say(`You back away from ${nm} and note some clues.`, "info");
+      sess.say(koShiny ? `The shiny ${nm} ran off for good. You noted some clues.` : `You back away from ${nm} and note some clues.`, "info");
     }
   }
 
@@ -517,5 +569,7 @@ G.Explore.Wild = (() => {
     nameOf,
     dexOf,
     nearest,
+    tempOf,
+    shinyLife,
   };
 })();

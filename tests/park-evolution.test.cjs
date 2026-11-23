@@ -395,15 +395,22 @@ test('POWER GARDEN: a Magneton evolves into Magnezone in a level-2 Power Garden 
 });
 
 test('the four new biomes have no evolution habitat of their own: their zones still count (a Swamp park with a Forest grove)', () => {
-  const q = game(7);
-  for (const b of ['swamp', 'highland', 'coast', 'desert']) assert.equal(EC.HABITAT_ID[b], undefined, b);
-  const swamp = openPark(q, 'swamp');
-  q.coins = 999;
-  assert.ok(H.addZone(q, swamp, 'forest').ok);
-  assert.deepEqual(clone(Ev.world(q, NOON).parks[swamp.id].habitats.map(h => h.id)), ['swamp', 'forest']);
-  repair(swamp);
-  const e = add(q, 133, { park: swamp.id });
-  assert.equal(canNow(q, e, 470, NOON), true, 'Leafeon through the Forest grove of a Swamp park');
+  // (the park's health follows the weather of its 10-minute slot of the REAL clock, and in a harsh slot the swamp is not a level-2 habitat: the clock is pinned so the test never depends on the hour it runs)
+  const realNow = Date.now;
+  Date.now = () => NOON + 2 * 600000; // a slot whose weather suits the swamp (some slots are too harsh for a level-2 habitat)
+  try {
+    const q = game(7);
+    for (const b of ['swamp', 'highland', 'coast', 'desert']) assert.equal(EC.HABITAT_ID[b], undefined, b);
+    const swamp = openPark(q, 'swamp');
+    q.coins = 999;
+    assert.ok(H.addZone(q, swamp, 'forest').ok);
+    assert.deepEqual(clone(Ev.world(q, NOON).parks[swamp.id].habitats.map(h => h.id)), ['swamp', 'forest']);
+    repair(swamp);
+    const e = add(q, 133, { park: swamp.id });
+    assert.equal(canNow(q, e, 470, NOON), true, 'Leafeon through the Forest grove of a Swamp park');
+  } finally {
+    Date.now = realNow;
+  }
 });
 
 test('branching evolutions list every branch and which are possible now: Eevee, Tyrogue, Wurmple', () => {

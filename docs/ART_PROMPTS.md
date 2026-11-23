@@ -925,3 +925,46 @@ Template of 6.1 ("A tiny 16x16 pixel icon of {SUBJECT}, bright fill on a transpa
 `node tools/park_art_coverage.js` prints "step 3 art (eggs) not delivered yet: 30 of 30 ids" for these. A delivered `egg-<type>` replaces the code-drawn egg in the Nursery, the pair-up preview and the hatch scene; a typed crack stage is never replaced (only the neutral `egg-crack-*` of the mystery egg).
 
 **Ship note (all 30 ids are optional).** The game ships complete with the code-drawn eggs, crack stages, hatch flash and 12 x 12 trait icons of `js/park/egg-art.js`; nothing waits for these files. Shipping with none, some or all of them is safe. Order of value if you generate only a few: the 18 typed eggs first (they are seen most), then `icon-egg` and the six `trait-*` icons, then `egg-mystery` with `egg-crack-1..3`, then `fx-hatch` (the least needed: the code-drawn burst reads well). `node tools/park_art_coverage.js` prints the live count ("step 3 art (eggs) not delivered yet ... N of 30 ids"). To deliver: put the PNGs in `assets/park/props`, `fx` and `icons`, run `node tools/prepare_park_art.js` then `node tools/make_park_manifest.js`, and re-run the coverage tool; a typed crack stage is never replaced (only the neutral `egg-crack-*` of the mystery egg is). The release uploads the whole `assets/park/` folder (`ready/`, `manifest.js` and `manifest.json` included). Tuning, the mystery-egg flag and the plot constraint are in section 7.3 of the design doc.
+
+## 15. Shiny encounters (step 4: shiny Pokémon on expeditions)
+
+Shiny Pokémon (a rare, lucky version with different colours) can appear on expeditions and hatch from eggs; the game ships complete with **no shiny-specific art**: the shiny Pokémon use the shiny sprite sheets that already exist for 958 of the 967 species (`assets/pokemon/{dex}/s/`), and everything around them is drawn **in code** (`js/park/shiny-fx.js` for the park, `js/explore/render.js` for the walk, the gold star of `js/ui/icons.js`, CSS stars in the catch scene). Everything in this section is OPTIONAL art that replaces those pictures id by id as soon as a file is delivered (no code change): `js/park/art.js` already knows the cells (`fx/fx-shiny-glint` 192 x 32, `fx/fx-shiny-reveal` 256 x 32, `icons/icon-shiny` 16 x 16, `items/badge-shiny` 24 x 24) and `js/park/art-ui.js` maps the icon names `shiny` and `badge-shiny`. Same master style block (section 2) and technical specs (section 3). Run `node tools/prepare_park_art.js` after adding files.
+
+### 15.1 Order of work (priority)
+
+1. **First:** `icon-shiny` (15.3): it is the star on every shiny's name tag, profile, Storage card, Pokédex cell and filter.
+2. **Then:** `fx-shiny-glint` (15.2): the sparkle that peeks through the fog of the walk and glints on a shiny resident.
+3. **Last:** `badge-shiny` (15.3, the catch scene badge) and `fx-shiny-reveal` (15.2, the catch and hatch reveal).
+
+### 15.2 Effects (32 x 32 per frame, frames side by side in one row, `fx/`)
+
+Template of section 8: "{MASTER STYLE BLOCK} A 32x32 pixel animation frame strip of {N} frames side by side, left to right: {SUBJECT}, transparent background, centred in every frame, additive-friendly: bright warm-white and pale-gold colours only, no dark pixels except a thin darker-gold outline."
+
+| id                | Sheet size | Subject                                                                                                                                                                                              | Frames |
+| ----------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `fx-shiny-glint`  | 192 x 32   | a four-pointed star glint with long thin points and a soft glow: it grows from a dot, shines at full size with a small cross flare, shrinks and rotates a quarter turn over the six frames, then loops | 6      |
+| `fx-shiny-reveal` | 256 x 32   | a burst of sparkle for the moment a shiny joins: a bright core, eight small four-pointed stars flying outwards on rays, a thin ring, then drifting sparkles fading out (it plays once)                 | 8      |
+
+The game draws the glint ADDITIVELY (the dark outline is not needed; a plain white-gold star on transparent is best) over the Pokémon in the walk (small, near its feet and head), on a shiny resident of the park and in the catch scene; with the "less shaking and flashing" setting or a reduced-motion system it shows a single still frame (the third).
+
+### 15.3 Icons (`icons/` 16 x 16 and `items/` 24 x 24)
+
+Template of 6.1 ("A tiny 16x16 pixel icon of {SUBJECT}, bright fill on a transparent background, readable on a dark blue interface, bold simple shapes.").
+
+| id            | Size    | Subject                                                                                                                                  |
+| ------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `icon-shiny`  | 16 x 16 | a gold four-pointed sparkle star with a smaller second sparkle at its upper right and a white centre (replaces the red star of the games) |
+| `badge-shiny` | 24 x 24 | a round gold medal with a bright four-pointed star in the middle and three tiny sparkles around it, a short ribbon below                 |
+
+The icon is shown at 12 to 18 pixels beside a name (it must read at 12); the badge sits in the corner of the catch scene of a shiny.
+
+### 15.4 Integration status (what is delivered and what is missing)
+
+| Group                                        | Asked | Delivered | Missing                                                            |
+| -------------------------------------------- | ----- | --------- | ------------------------------------------------------------------ |
+| `fx/` `fx-shiny-glint`, `fx-shiny-reveal`     | 2     | 0         | both (the code-drawn star glint and burst meanwhile)               |
+| `icons/` `icon-shiny`, `items/` `badge-shiny` | 2     | 0         | both (the code-drawn red star of `js/ui/icons.js` meanwhile)       |
+
+`node tools/park_art_coverage.js` prints "step 4 art (shiny encounters) not delivered yet: 4 of 4 ids". Shipping with none, some or all of them is safe: nothing waits for these files. A delivered `icon-shiny` also replaces the star of the Survivor link (the Pokédex star of a species owned shiny in PokéSurvivor), which uses the same icon name.
+
+**Sound is not art:** the shiny chime, jingles and cry shimmer are synthesized in `js/park/sfx.js` and `js/park/cries.js` (events `walk.shiny`, `walk.shinyGone`, `catch.shiny`, `shiny.join`); the owner's own recordings of the species cries (`assets/park/cries/`) stay possible and are not shiny-specific.

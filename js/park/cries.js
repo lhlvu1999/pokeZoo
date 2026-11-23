@@ -50,8 +50,17 @@ G.Park.Cries = (() => {
     list[Math.floor(rand() * list.length) % list.length];
 
   const cache = {};
-  /** The recipe of a species (cached: it never changes). */
-  function recipe(dex) {
+  /**
+   * The recipe of a species (cached: it never changes). `shiny` gives the shiny variant: the same cry with a slightly higher shimmering
+   * partial added as one more layer (deterministic: it only adds fixed partials and a seeded-free wobble, and the volume stays the same).
+   */
+  function recipe(dex, shiny = false) {
+    if (shiny) {
+      const k = dex + "s";
+      if (cache[k]) return cache[k];
+      const base = recipe(dex);
+      return base ? (cache[k] = Object.freeze({ ...base, shiny: true, layers: [...base.layers, ["shimmer", 1]] })) : null;
+    }
     if (cache[dex]) return cache[dex];
     const d = G.DEX_BY && G.DEX_BY[dex];
     if (!d) return null;
@@ -165,6 +174,7 @@ G.Park.Cries = (() => {
     ring: 4,
     crystal: 3,
     wobble: 1,
+    shimmer: 3,
   };
   /** Oscillators and noise sources of a cry: the two waves, the vibrato and its layers. */
   const sources = (r) =>
@@ -319,6 +329,13 @@ G.Park.Cries = (() => {
             i * 0.03,
           ),
         );
+      } else if (name === "shimmer") {
+        // the shiny's cry: two thin partials a little above the voice (a fifth and an octave and a bit) that sparkle with a quick wobble
+        [2.01, 3.02].forEach((m, i) => {
+          const fm = Math.min(6000, f * m);
+          k.tone("sine", fm, fm * 1.012, T * 0.85, vol * 0.3 * a * [1, 0.55][i], 0.03 + i * 0.04);
+        });
+        k.tone("triangle", Math.min(6000, f * 4.04), Math.min(6000, f * 4.04), 0.16, vol * 0.18 * a, T * 0.35);
       } else if (name === "wobble") {
         const w = ctx.createOscillator(),
           wg = ctx.createGain();

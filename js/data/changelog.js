@@ -6,6 +6,15 @@
  * Every line in Spanish and English.
  */
 G.CHANGELOG = [
+  { d: '2026-11-23', title: 'The Sanctuary link', new: [
+    'Pokémon Park link: finish a run of 2 minutes or more and your sanctuary receives a delivery of berries, coins and research (more for longer runs, bosses and rifts, with daily limits). The run summary tells you what was sent.',
+    'Sanctuary gift: if you have a park, a gift of gacha tickets arrives every week (rank 2: 1, rank 4: 2, rank 5: 3), claimed when you open the main menu.',
+    'New profile titles from the park: Sanctuary Keeper, Community Host, Reserve Warden, Research Chief, World Guardian, Wild Friend, Species Scout, Egg Whisperer, Landowner and Biome Master.',
+    'Pokémon caught or hatched in the park can become your partners here: normal form, friendship 100, up to 3 stars, at most 2 a week, once per species. They show a heart in your collection.',
+    'A new Sanctuary button in the main menu opens your Pokémon Park (only when that page is available). The park never helps you inside a run: no stats, items, coins or luck.',
+    'Shinies you own now also show as shiny in the Pokémon Park (its Pokédex and companions).',
+    'Two more profile titles come from the shiny Pokémon of the park: Sparkling Keeper (your first shiny there) and Shiny Collector (five). They are only titles: a shiny of the park never becomes a shiny here.'
+  ] },
   { d: '2026-10-27', title: 'Rolycoly joins the roster', new: [
     'Rolycoly (#837) is now in the game: there are 967 Pokémon in total.'
   ], fix: [

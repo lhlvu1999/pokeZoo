@@ -24,6 +24,8 @@ G.ParkStoreUI = (() => {
   const esc = (s) => u.esc(s);
   const cur = () => u.park();
   const nm = (r) => esc(P.nameOf(r));
+  /** The shiny star of a stored Pokémon ('' when it is not one). */
+  const shinyStar = (r) => (r.shiny ? ` <span class="pk-shiny" title="Shiny" role="img" aria-label="Shiny">${u.ico("shiny", 14)}</span>` : "");
   const fmtDate = (ms) => (ms ? new Date(ms).toLocaleDateString() : "");
 
   function init(helpers) {
@@ -65,7 +67,7 @@ G.ParkStoreUI = (() => {
       .map((r) => {
         const home = P.parkOf(p, r.park);
         return `<div class="pk-store-item ${state.focus === r.id ? "on" : ""}" data-box="${r.id}">
-          <div class="pk-store-top">${u.spr(r.dex, 56, { scale: 2, h: 52 })}<div class="grow"><b>${nm(r)}</b>${r.nick ? ` <span class="pk-muted">${esc(S.name(r.dex))}</span>` : ""}
+          <div class="pk-store-top">${u.spr(r.dex, 56, { scale: 2, h: 52, shiny: !!r.shiny })}<div class="grow"><b>${nm(r)}</b>${shinyStar(r)}${r.nick ? ` <span class="pk-muted">${esc(S.name(r.dex))}</span>` : ""}
             <div class="pk-muted">Lv ${r.lvl} · friendship ${Math.floor(r.friend)}</div>${G.UI.typeChips(S.types(r.dex))}
             <div class="pk-muted">Stored ${esc(fmtDate(r.storedAt))}${home ? " · from " + esc(home.name) : ""}</div></div></div>
           <div class="pk-actions"><button type="button" class="btn small gold" data-act="push" data-arg="storepark" data-id="${r.id}">Send to a park…</button>
@@ -204,7 +206,9 @@ G.ParkStoreUI = (() => {
             ? `Evolved from ${S.name(h.from)} into ${S.name(h.to)} at level ${h.lvl}`
             : h.k === "bond"
               ? `Bond exchange with ${S.name(h.to)}`
-              : h.k === "rescue"
+              : h.k === "invite"
+                ? "Invited from your PokéSurvivor collection"
+                : h.k === "rescue"
                 ? `Helped a hurt ${S.name(h.to)} on an expedition`
                 : `Learned ${h.m && EC.LESSONS[h.m] ? EC.LESSONS[h.m].name : "a move"}`;
         return `<li>${esc(txt)} <span class="pk-muted">${new Date(h.at).toLocaleDateString()}</span></li>`;
@@ -214,8 +218,8 @@ G.ParkStoreUI = (() => {
       .map((l) => `<span class="pk-chip">${esc(EC.LESSONS[l].name)}</span>`)
       .join(" ");
     return `<div class="pk-card">
-        <div class="pk-profile">${u.spr(r.dex, 96, { scale: 3 })}
-          <div class="grow">${G.UI.typeChips(S.types(r.dex))}<p class="pk-muted">${u.persIco(r.pers)}${esc(r.pers)} · ${u.roleIco(r.role)}${esc(r.role)} · <span class="pk-chip">${u.ico("storage", 12)} In Storage</span></p>
+        <div class="pk-profile">${u.spr(r.dex, 96, { scale: 3, shiny: !!r.shiny })}
+          <div class="grow">${G.UI.typeChips(S.types(r.dex))}${r.shiny ? ` <span class="pk-chip shiny">${u.ico("shiny", 12)} Shiny</span>` : ""}<p class="pk-muted">${u.persIco(r.pers)}${esc(r.pers)} · ${u.roleIco(r.role)}${esc(r.role)} · <span class="pk-chip">${u.ico("storage", 12)} In Storage</span></p>
             ${u.bar("Stamina", r.stamina * 10, `${Math.floor(r.stamina)}/${P.MAX_STAMINA}`)}${u.bar("Happiness", r.happy, r.happy)}${u.bar("Friendship", r.friend, Math.floor(r.friend))}${xp}</div></div>
         ${sk ? `<p><b>${esc(sk.name)}</b>: ${esc(sk.text)}</p>` : ""}
         <p class="pk-muted">Stored ${esc(fmtDate(r.storedAt))}${home ? `. Last lived in ${esc(home.name)}` : ""}. It is frozen: no upkeep, no training and no change until it goes to a park.</p>
@@ -260,24 +264,30 @@ G.ParkStoreUI = (() => {
    * given up and the research, says it is permanent, and Keep is the first button (it takes the focus). The last Pokémon
    * the player owns (parks, Storage and newcomers together) needs one more tick.
    */
-  function releaseHtml(p, id, ack) {
+  function releaseHtml(p, id, ack, shinyAck) {
     const r = St.find(p, id);
     if (!r) return null;
     const c = St.canRelease(p, id);
     const sname = S.name(r.dex),
       rw = c.reward;
     const last = c.ok && c.last;
-    const can = c.ok && (!last || ack);
+    const shiny = c.ok && c.shiny;
+    const can = c.ok && (!last || ack) && (!shiny || shinyAck);
     const ask = last
       ? `<div class="pk-confirm" role="group" aria-labelledby="pk-rel-last"><h4 id="pk-rel-last">This is the last Pokémon you own</h4>
           <p>${nm(r)} is the only Pokémon you have: none lives in your parks, none waits for a home and none is in Storage. If it leaves, you are left with nobody.</p>
           <label class="pk-check"><input type="checkbox" data-act="release-ack" ${ack ? "checked" : ""}> I understand: leave my parks and Storage empty.</label></div>`
       : "";
-    return `<div class="pk-profile">${u.spr(r.dex, 96, { scale: 3 })}<div class="grow"><h3>${nm(r)}</h3>${G.UI.typeChips(S.types(r.dex))}
-        <p class="pk-muted">${esc(sname)} · in Storage</p></div></div>
+    const askShiny = shiny
+      ? `<div class="pk-confirm shiny" role="group" aria-labelledby="pk-rel-shiny"><h4 id="pk-rel-shiny">${u.ico("shiny", 16)} ${nm(r)} is a SHINY</h4>
+          <p>A shiny is rare: it comes from a lucky trip or a lucky egg. If it goes back to the wild you will not get this one back, and nothing can undo it. It pays the normal research, no more.</p>
+          <label class="pk-check"><input type="checkbox" data-act="release-ack-shiny" ${shinyAck ? "checked" : ""}> I understand: release this shiny.</label></div>`
+      : "";
+    return `<div class="pk-profile">${u.spr(r.dex, 96, { scale: 3, shiny: !!r.shiny })}<div class="grow"><h3>${nm(r)}${shinyStar(r)}</h3>${G.UI.typeChips(S.types(r.dex))}
+        <p class="pk-muted">${esc(sname)} · in Storage${r.shiny ? " · Shiny" : ""}</p></div></div>
       ${u.strip(u.stat("Friendship", Math.floor(r.friend)), u.stat("Level", r.lvl), u.stat("History", `${r.hist.length} ${r.hist.length === 1 ? "entry" : "entries"}`), u.stat("Research", rw ? "+" + rw.rp : "-"))}
       <p><b>This is permanent.</b> ${nm(r)} returns to the wild for good and cannot be brought back. Its place in Storage is freed. ${esc(sname)} stays in your Pokédex.</p>
-      ${rw ? u.rewardNote(rw, sname) : ""}${ask}
+      ${rw ? u.rewardNote(rw, sname) : ""}${askShiny}${ask}
       ${c.ok ? "" : `<p class="err">${esc(c.why)}</p>`}
       <div class="pk-actions"><button type="button" class="btn gold" data-act="popup-close">Keep ${nm(r)}</button>
         <button type="button" class="btn ghost" data-act="release-do" data-id="${r.id}" ${can ? "" : "disabled"}>Release ${nm(r)} for good</button></div>`;

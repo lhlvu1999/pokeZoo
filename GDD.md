@@ -545,3 +545,10 @@ plucked guitar, bass, pad, lead, and drums, with reverb). Zero files.
 - Later (10-10): leveling half as fast again (experience
   per level ×4 versus the original) and rarer ×1 tickets (1/400 instead of 1/260).
   Level missions at 8/12/15 and level achievements at 15 and 30 (previously 12/16/20, 20, and 40).
+
+**2026-11-23 · the Sanctuary link (Pokémon Park)**
+
+- Pokémon Park and the survival game share one save and are now linked (design: section 20 of docs/Pokemon_Park_Game_Design_Document.md, code in js/link/).
+- Hard rule, tested: no park advantage ever applies inside a run (no stats, damage, health, speed, starting items, luck, starting coins or revive). The link is reached from a run in one place only, after it ends: a supply delivery is written for the park (runs of 2+ minutes that count like a ranking run, not a guest, no test shortcut; berries, coins and research by time, bosses and rifts, with per-run and per-day caps).
+- Park gifts, applied outside runs: a weekly gacha ticket by park rank (rank 2: 1, rank 4: 2, rank 5: 3), claimed when the menu opens and credited once even across devices; ten profile titles from park achievements; park partners (caught or hatched in the park, normal form, friendship 100, rarity 3 or less, never legendary, 2 a week, once per species) with the new `from: 'park'` and a heart in the collection.
+- A Sanctuary button in the main menu opens the park page, only when the page carries the hint (the published game has none until the park page is published). New strings in the five languages; news entry of 2026-11-23.

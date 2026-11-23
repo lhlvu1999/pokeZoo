@@ -3,8 +3,9 @@
  * trip once and stores it in the expedition record (`exp.wild`), so a reload, a resume or a later version of the tables can never
  * change it:
  *
- *   forDeparture(p, pk, weather, seed)  ->  { v, hour, rank, weather, pool: [[dex, temper, w, tier]], rare: [dex, tier] | null }
- *   (`v` 2 = the walk spreads the species over the map, see rules(); `v` 1 is a trip of the first wild pools: it plays as it was drawn)
+ *   forDeparture(p, pk, weather, seed)  ->  { v, hour, rank, weather, pool: [[dex, temper, w, tier]], rare: [dex, tier] | null, shiny?: [dex, temper, tier] }
+ *   (`v` 3 = may carry ONE shiny wild Pokémon, rolled at departure by shiny.js and stored here so a reload can never re-roll it; `v` 2 = the walk
+ *   spreads the species over the map, see rules(); `v` 1 is a trip of the first wild pools: it plays as it was drawn; an older trip has no shiny)
  *
  *   inputs   the park's biome, the player's reputation RANK, the expedition's WEATHER (walk id), the park clock HOUR captured at
  *            departure (night = 20:00-05:59) and the trip's seed; the clues of the park (p.clues) raise the chance of a species.
@@ -25,8 +26,8 @@ G.Park.Wild = (() => {
   const C = () => G.Park.WildConfig;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const WALK_WEATHERS = ["clear", "rain", "fog", "storm", "heat", "chill"];
-  /** Version of the `wild` record: 1 = the first wild pools, 2 = the walk spreads the species over the map (rules.wildSpread). */
-  const RECORD_V = 2;
+  /** Version of the `wild` record: 1 = the first wild pools, 2 = the walk spreads the species over the map (rules.wildSpread), 3 = may carry a shiny. */
+  const RECORD_V = 3;
 
   // ---------------- clock and weather ----------------
 
@@ -154,11 +155,22 @@ G.Park.Wild = (() => {
       seed,
       clues: p.clues,
     };
-    return record(pk.biome, ctx);
+    const SH = G.Park.Shiny;
+    return record(pk.biome, ctx, SH ? { p, force: SH.takeForce() } : null);
   }
-  function record(biome, ctx) {
+  /**
+   * The record of a trip. `sh` = { p, force } rolls the shiny of the trip (shiny.js, seeded by the trip's seed: the park's meter only
+   * decides the chance); without it the record has none. `ctx.shiny` (a [dex, temper, tier] or null) keeps the one a record already had.
+   */
+  function record(biome, ctx, sh) {
     const s = select(biome, ctx);
     if (s.pool.length < 3) return null;
+    let shiny = null;
+    if (ctx.shiny !== undefined) shiny = ctx.shiny;
+    else if (sh && sh.p) {
+      const r = G.Park.Shiny.rollTrip(sh.p, s.pool, ctx.seed, { force: sh.force });
+      if (r) shiny = [r.dex, r.temper, r.tier];
+    }
     return {
       v: RECORD_V,
       hour: ctx.hour,
@@ -166,6 +178,7 @@ G.Park.Wild = (() => {
       weather: ctx.weather,
       pool: s.pool.map((e) => [e.dex, e.temper, e.w, e.tier]),
       rare: s.rare ? [s.rare.dex, s.rare.tier] : null,
+      ...(shiny ? { shiny } : {}),
     };
   }
   /** Rebuilds the trail of a record after a developer changed its weather or region (dev mode); hour and rank stay. */
@@ -178,13 +191,14 @@ G.Park.Wild = (() => {
       hour: o.hour != null ? o.hour : w0.hour != null ? w0.hour : hourAt(),
       seed: exp.seed,
       clues: p.clues,
+      shiny: w0.shiny || null, // a developer's change of weather or region does not re-roll the shiny
     };
     exp.wild = record(o.biome || pk.biome, ctx);
     return exp.wild;
   }
 
   /**
-   * What the walk is given: { wildPool, rarePool, wildSpread } (rarePool is empty for an old record). `wildSpread` is only for a
+   * What the walk is given: { wildPool, rarePool, wildSpread } (rarePool is empty for an old record; wildPool may end with the shiny entry). `wildSpread` is only for a
    * record of version 2: the map then places a different species each time while it can, so a trip meets ~10 kinds instead of ~8;
    * a version-1 trip (a walk saved before) is rebuilt exactly as it was.
    */
@@ -192,12 +206,16 @@ G.Park.Wild = (() => {
     if (!w) return null;
     return {
       wildSpread: w.v >= 2,
-      wildPool: w.pool.map(([dex, temper, wt, tier]) => ({
-        dex,
-        temper,
-        w: wt,
-        tier,
-      })),
+      wildPool: [
+        ...w.pool.map(([dex, temper, wt, tier]) => ({
+          dex,
+          temper,
+          w: wt,
+          tier,
+        })),
+        // The trip's shiny is one more entry, flagged as plain data (the walk places it as ONE extra wild Pokémon, mapgen.js).
+        ...(w.shiny ? [{ dex: w.shiny[0], temper: w.shiny[1], w: 1, tier: w.shiny[2], shiny: true }] : []),
+      ],
       rarePool: w.rare
         ? [{ dex: w.rare[0], temper: "timid", w: 1, tier: w.rare[1] }]
         : [],
@@ -206,7 +224,7 @@ G.Park.Wild = (() => {
 
   /** The `wild` field read from a save: every part checked, or null (the trip then plays with the region's list). */
   function clean(w) {
-    if (!w || typeof w !== "object" || (w.v !== 1 && w.v !== 2) || !Array.isArray(w.pool))
+    if (!w || typeof w !== "object" || ![1, 2, 3].includes(w.v) || !Array.isArray(w.pool))
       return null;
     const ok = (dex) =>
       Number.isInteger(dex) && G.DEX_BY[dex] && !C().excludedWhy(G.DEX_BY[dex]);
@@ -232,6 +250,17 @@ G.Park.Wild = (() => {
       Array.isArray(w.rare) && ok(w.rare[0]) && C().TIER[w.rare[1]]
         ? [w.rare[0], w.rare[1]]
         : null;
+    // A shiny only exists in a version 3 record, for a species that can be shiny (sheets, not legendary), with a known temperament and tier.
+    const sh =
+      w.v >= 3 &&
+      Array.isArray(w.shiny) &&
+      ok(w.shiny[0]) &&
+      G.Park.Shiny &&
+      G.Park.Shiny.eligible(w.shiny[0]) &&
+      T[w.shiny[1]] &&
+      C().TIER[w.shiny[2]]
+        ? [w.shiny[0], w.shiny[1], w.shiny[2]]
+        : null;
     return {
       v: w.v,
       hour: clamp(Math.floor(+w.hour) || 0, 0, 23),
@@ -239,6 +268,7 @@ G.Park.Wild = (() => {
       weather: WALK_WEATHERS.includes(w.weather) ? w.weather : "clear",
       pool,
       rare,
+      ...(sh ? { shiny: sh } : {}),
     };
   }
 
@@ -250,6 +280,7 @@ G.Park.Wild = (() => {
     if (!w) return "common";
     if (isRare && w.rare && w.rare[0] === dex) return w.rare[1];
     const hit = w.pool.find((e) => e[0] === dex);
+    if (!hit && w.shiny && w.shiny[0] === dex) return w.shiny[2];
     return hit ? hit[3] : w.rare && w.rare[0] === dex ? w.rare[1] : "common";
   }
   /**

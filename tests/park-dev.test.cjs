@@ -490,7 +490,7 @@ test('every scenario builds a save that loads through sanitize and is valid; the
   const { G, D, P } = dev();
   const E = P.Economy;
   const ids = D.scenarios.list().map(s => s.id);
-  same(ids, ['fresh', 'mid', 'late', 'evo-lab', 'nursery-lab', 'expedition', 'edit-stress', 'box-empty-wait-full', 'balls-low', 'tampered']);
+  same(ids, ['fresh', 'mid', 'late', 'evo-lab', 'nursery-lab', 'expedition', 'edit-stress', 'box-empty-wait-full', 'balls-low', 'link-lab', 'shiny-lab', 'tampered']);
   const at = id => {
     const r = D.scenarios.apply(id);
     assert.ok(r.ok, id);

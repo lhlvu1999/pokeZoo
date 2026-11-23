@@ -1,7 +1,7 @@
 /* ============ park.js — Pokemon Park: parks, residents, tick, save ============
  * The park game lives in ONE namespaced section of the PokéSurvivor save: G.DB.save.park.
  * It is plain JSON, so the existing local/cloud save layer carries it unchanged
- * (G.DB.commit(), merge across devices, sanitize on load). Shape (version 13):
+ * (G.DB.commit(), merge across devices, sanitize on load). Shape (version 14):
  *
  *   { v, rev, started, tickAt, coins, rp, rep, berries, balls, nextId, nextParkId, sel,
  *     balls: { poke, great, ultra, master },   // Poké Ball tiers (balls.js); before version 5 it was one number
@@ -30,7 +30,8 @@
  *     seen: { dex: 1 }, caught: { dex: 1 }, clues: { dex: n }, flags, stats: { ... },
  *     released: [ { dex, name, at, parkId } ],   // the farewell log of conservation releases (newest last, at most 50)
  *     conserve: { day, rp, species: { dex: n } }, // release research paid today (local date) and releases per species
- *     dex: { dex: { seen, own, where, caught, evolved, bond, ms } } }  // the Pokédex records of every seen species (dex.js)
+ *     shiny: { v, meter, since, found, day: { d, pts }, last },   // the Shiny Sign (shiny.js): earned progress that raises the shiny rate
+ *     dex: { dex: { seen, own, where, caught, evolved, hatched, bond, ms, shiny, shinyAt, shinySrc } } }  // the Pokédex records of every seen species (dex.js)
  *
  * Shared by every park: coins, rp, rep, berries, balls, team, expedition and statistics. Each
  * park owns its biome, habitats, buildings, upkeep state and map seed; each resident belongs to
@@ -40,7 +41,7 @@
  * old one in progress into a safe return); version 4 -> 5 turns the single `balls` number into the per-tier
  * inventory (the old count becomes Poké Balls) and adds the knock out counters; version 5 -> 6 adds the released log, the
  * conservation counters and stats.released (releasing a resident, section 4.3); version 6 -> 7 adds the Pokédex records `dex`
- * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was); version 12 -> 13 adds the eggs: `eggs: []`, `day`, each park's `nursery` level, each resident's `trait` / `parent`, the hatched counters (stats.hatched, dex.hatched) and the newborn's `from: 'hatched'` (an older save has no eggs and no trait: nothing changes for it). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
+ * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was); version 12 -> 13 adds the eggs: `eggs: []`, `day`, each park's `nursery` level, each resident's `trait` / `parent`, the hatched counters (stats.hatched, dex.hatched) and the newborn's `from: 'hatched'` (an older save has no eggs and no trait: nothing changes for it). version 13 -> 14 adds the shiny encounters: the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny` flag and the expedition trail's version 3 (an older save has none: nothing changes for it). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
  *
  * Rules are pure functions of this object. Randomness is seeded (rand below) and the
  * seed is stored with whatever it decides, so reloading the page can never re-roll an outcome.
@@ -57,11 +58,12 @@ Object.assign(
     const Bi = () => G.Park.Biomes;
     const SZ = () => G.Park.SizeConfig;
     const D = () => G.Park.Dex;
-    const VERSION = 13; // 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
+    const VERSION = 14; // 14: shiny encounters (the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny`, the expedition trail's version 3); 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
     const EC = () => G.Park.EvoConfig;
     const MAX_STAMINA = 10,
       MAX_RESIDENTS = 60,
       MAX_PENDING = 10,
+      SHINY_PENDING = 3, // extra places of the waiting list that only a shiny can take (a shiny is never turned away or released)
       TICK_MS = 30000,
       MAX_CATCHUP = 6; // park days applied after being away: offline time only pauses the rest
     const MOVE_STAMINA = 2, // moving a resident costs stamina...
@@ -208,6 +210,7 @@ Object.assign(
           released: [],
           conserve: { day: "", rp: 0, species: {} },
           dex: {},
+          shiny: G.Park.Shiny.blank(),
           stats: {
             expeditions: 0,
             catches: 0,
@@ -289,8 +292,12 @@ Object.assign(
       r.from = ["starter", "start", "expedition", "hatched", "survivor"].includes(r.from)
         ? r.from
         : "start";
-      if (r.shiny) r.shiny = true;
+      // The shiny flag survives a repair. A species with no shiny sheets can only carry it after evolving out of one that had them
+      // (`shinyKept`: the flag stays and the new form is drawn normal until a later form has sheets); anywhere else it is dropped.
+      if (r.shiny && (G.Park.Shiny.hasSheets(r.dex) || r.shinyKept)) r.shiny = true;
       else delete r.shiny;
+      if (r.shiny && !G.Park.Shiny.hasSheets(r.dex)) r.shinyKept = true;
+      else delete r.shinyKept;
       r.at = num(r.at, Date.now(), 4e12);
       r.trait = G.Park.Traits.valid(r.trait) ? r.trait : "";
       const par = G.Park.Nursery.cleanParent(r.parent);
@@ -475,7 +482,7 @@ Object.assign(
 
     /** Moves a resident into the waiting list (a Pokémon is never deleted by a repair). → true if it fit. */
     function shelve(p, r) {
-      if (p.pending.length >= MAX_PENDING) return false;
+      if (p.pending.length >= MAX_PENDING + (r.shiny ? SHINY_PENDING : 0)) return false;
       p.pending.push({
         id: r.id,
         dex: r.dex,
@@ -483,6 +490,7 @@ Object.assign(
         seed: r.id,
         from: r.from,
         park: r.park,
+        ...(r.shiny ? { shiny: true } : {}), // a repair never drops a shiny
       });
       p.residents.splice(p.residents.indexOf(r), 1);
       return true;
@@ -565,9 +573,12 @@ Object.assign(
           if (r.job && ++duty > H().defOf(pk).dutySlots) r.job = null;
       }
       // Pokémon waiting for a home.
+      let plain = 0,
+        extra = 0;
       const waiting = (Array.isArray(p.pending) ? p.pending : [])
         .filter((w) => w && S().has(+w.dex))
-        .slice(0, MAX_PENDING);
+        // A shiny may use the extra places of the list (SHINY_PENDING), so no repair ever drops it.
+        .filter((w) => (w.shiny && plain >= MAX_PENDING ? ++extra <= SHINY_PENDING : ++plain <= MAX_PENDING));
       p.pending = waiting.map((w) => {
         let id = Math.floor(num(w.id, 0, 1e6));
         while (!id || seen.has(id)) id = Math.floor(Math.random() * 1e6) + 1;
@@ -580,7 +591,7 @@ Object.assign(
           from: ["starter", "start", "expedition", "hatched", "survivor"].includes(w.from)
             ? w.from
             : "expedition",
-          ...(w.shiny ? { shiny: true } : {}), // the shiny flag of a companion waiting for a home
+          ...(w.shiny ? { shiny: true } : {}), // the shiny flag of a newcomer waiting for a home (a companion, a catch or a hatchling)
           park: parkIds.has(w.park) ? w.park : p.parks[0].id,
           ...(w.b ? { b: G.Park.Nursery.cleanBorn(w.b) } : {}), // a hatched newcomer keeps its personality, trait and parents
         };
@@ -627,6 +638,7 @@ Object.assign(
       };
       cleanRelease(p);
       D().clean(p, fromV < 7);
+      G.Park.Shiny.clean(p); // the Shiny Sign (version 14; an older save starts with an empty meter)
       p.expedition = G.Park.Expedition
         ? G.Park.Expedition.sanitize(p.expedition, p)
         : null;
@@ -1125,6 +1137,7 @@ Object.assign(
       MAX_STAMINA,
       MAX_RESIDENTS,
       MAX_PENDING,
+      SHINY_PENDING,
       MAX_CATCHUP,
       MOVE_STAMINA,
       MOVE_COINS,

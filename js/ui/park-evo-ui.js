@@ -225,7 +225,7 @@ G.ParkEvoUI = (() => {
             ? `Evolved from ${S.name(h.from)} into ${S.name(h.to)} at level ${h.lvl}`
             : h.k === "bond"
               ? `Bond exchange with ${S.name(h.to)}`
-              : h.k === "hatch" ? P.Nursery.historyLine(h, (P.parkOf(p, h.park) || {}).name) : h.k === "rescue"
+              : h.k === "invite" ? "Invited from your PokéSurvivor collection" : h.k === "hatch" ? P.Nursery.historyLine(h, (P.parkOf(p, h.park) || {}).name) : h.k === "rescue"
                 ? `Helped a hurt ${S.name(h.to)} on an expedition`
                 : `Learned ${h.m ? EC.LESSONS[h.m].name : "a move"}`;
         return `<li>${u.esc(txt)} <span class="pk-muted">${when}</span></li>`;
@@ -255,7 +255,7 @@ G.ParkEvoUI = (() => {
       : v.hint
         ? `<span class="pk-muted">${u.esc(v.hint.name)}: ${u.esc(v.hint.text)}</span>`
         : '<span class="pk-muted">Fully evolved.</span>';
-    return `<button class="pk-row" data-act="evo-open" data-id="${r.id}">${u.spr(r.dex, 44, { scale: 1, h: 40 })}
+    return `<button class="pk-row" data-act="evo-open" data-id="${r.id}">${u.spr(r.dex, 44, { scale: 1, h: 40, shiny: !!r.shiny })}
       <div class="grow"><b>${u.name(r)}</b> <span class="pk-muted">Lv ${r.lvl} · ${u.esc(pk.name)}</span><br>${what}</div></button>`;
   }
 
@@ -307,7 +307,7 @@ G.ParkEvoUI = (() => {
     const storedHtml = stored.length
       ? `<details class="pk-why"><summary>In Storage (${stored.length})</summary>${stored
           .map(
-            (r) => `<div class="pk-slot full">${u.spr(r.dex, 40, { scale: 1, h: 36 })}<div class="grow"><b>${u.name(r)}</b> <span class="pk-muted">Lv ${r.lvl}</span><br>
+            (r) => `<div class="pk-slot full">${u.spr(r.dex, 40, { scale: 1, h: 36, shiny: !!r.shiny })}<div class="grow"><b>${u.name(r)}</b> <span class="pk-muted">Lv ${r.lvl}</span><br>
               <span class="pk-chip">In storage: withdraw to evolve</span></div>
               <button type="button" class="btn small" data-act="store-open" data-id="${r.id}">${u.ico("storage", 14)} Open in Storage</button></div>`,
           )
@@ -402,13 +402,13 @@ G.ParkEvoUI = (() => {
    * form appears with a ring of light. A click on Skip (or anywhere on the picture) jumps to the end.
    * The change itself has already been made by the rule: this is only the show.
    */
-  function playScene(box, from, to, done) {
+  function playScene(box, from, to, done, shiny = false) {
     const cv = box.querySelector("#evo-cv"),
       msg = box.querySelector("#evo-msg"),
       btn = box.querySelector("#evo-skip");
     const ctx = cv.getContext("2d");
-    const A = new G.Sprites.Animator(from),
-      Bn = new G.Sprites.Animator(to);
+    const A = new G.Sprites.Animator(from, 1, shiny), // a shiny stays a shiny through the evolution (a form with no shiny sheets falls back to normal)
+      Bn = new G.Sprites.Animator(to, 1, shiny);
     A.dir = Bn.dir = 0; // facing the viewer
     const off = document.createElement("canvas");
     off.width = cv.width;

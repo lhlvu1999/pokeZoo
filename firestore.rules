@@ -56,10 +56,18 @@ service cloud.firestore {
     }
     function tk(s, k) { return s.get('tickets', {}).get(k, 0); }
     // Just that the numbers make sense (the game already sanitizes them on load).
+    // The Survivor link (js/link/*, 23-11-2026): `save.link` and `save.park` are maps (or null until used); the link section has
+    // at most 12 keys (it has 11). Both live INSIDE the save map, so the document keys of validSaveDoc do not change, and the
+    // size is the plain document limit (1 MiB): tests/link-rules.test.cjs measures a maxed park plus a full link section.
+    function saneSection(s, k, maxKeys) {
+      return s.get(k, null) == null || (s.get(k, null) is map && s.get(k, {}).size() <= maxKeys);
+    }
     function saneSave(s) {
       return s.get('coins', 0) is number && s.get('coins', 0) >= 0
         && tk(s, 't1') is number && tk(s, 't1') >= 0
-        && tk(s, 't10') is number && tk(s, 't10') >= 0;
+        && tk(s, 't10') is number && tk(s, 't10') >= 0
+        && saneSection(s, 'link', 12)
+        && saneSection(s, 'park', 80);
     }
 
     // ---------- nicknames ----------

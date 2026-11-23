@@ -60,7 +60,7 @@ G.Park.Residents = (() => {
       this.id = rec.id;
       this.dex = rec.dex;
       this.rec = rec;
-      this.a = new G.Sprites.Animator(rec.dex);
+      this.a = new G.Sprites.Animator(rec.dex, 1, !!rec.shiny); // the shiny sheets for a companion of a species Survivor owns shiny
       this.x = at.x;
       this.y = at.y;
       this.state = 'idle';
@@ -244,6 +244,8 @@ G.Park.Residents = (() => {
         ctx.textAlign = 'start';
       }
       this.a.draw(ctx, this.x, this.y);
+      // A shiny resident glints a little (code-drawn, subtle; still when the player asked for calm): cosmetic only.
+      if (this.rec.shiny && G.Park.ShinyFx) G.Park.ShinyFx.mark(ctx, this.x, this.y - this.h * 0.5, t, this.id, this.h);
       if (ready.has(this.id)) {
         // "Evolution ready": a bobbing green arrow over the head (a shape as well as a colour).
         const bob = Math.sin(t * 4 + this.id) * 2,
@@ -304,7 +306,7 @@ G.Park.Residents = (() => {
       if (away.has(rec.id))
         a.state = 'away'; // already out on an expedition: not in the scene
       else if (fresh) {
-        burst(at.x, at.y, '#ffd23f', 14, 4);
+        burst(at.x, at.y, rec.shiny ? '#fff6c0' : '#ffd23f', rec.shiny ? 22 : 14, 4);
         a.decide();
       }
     });

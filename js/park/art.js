@@ -84,6 +84,8 @@ G.Park.Art = (() => {
   const FX_CELL = [
     [/^hidden-glint$/, [64, 16]],
     [/^fx-hatch$/, [256, 32]], // the hatch flash: 8 frames of 32 x 32
+    [/^fx-shiny-glint$/, [192, 32]], // the sparkle of a shiny: 6 frames of 32 x 32 (docs/ART_PROMPTS.md 15)
+    [/^fx-shiny-reveal$/, [256, 32]], // the shiny reveal of a catch or a hatch: 8 frames of 32 x 32
   ];
   // How the visible pixels sit on the anchor, per group ('x' centred, 'y' bottom edge on the base). Icons, items, emblems and
   // scenes are laid out by the DOM / the caller, so they are not shifted.

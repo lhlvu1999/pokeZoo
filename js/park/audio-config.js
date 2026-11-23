@@ -63,6 +63,8 @@ G.Park.AudioConfig = (() => {
       "jingle.rescue",
       "jingle.evolve",
       "jingle.hatch",
+      "jingle.shinyGet",
+      "shiny.join",
       "egg.hatch",
       "walk.lightning",
     ],
@@ -239,6 +241,7 @@ G.Park.AudioConfig = (() => {
     ball: "catch.throw",
     "ball-pick": "ui.tab",
     "ko-ask": "ui.click",
+    "ko-more": "ui.click",
     "ko-cancel": "ui.close",
     "ko-do": "",
     help: "ui.tab",
@@ -279,7 +282,9 @@ G.Park.AudioConfig = (() => {
     "bag-pack": "",
     "dex-open": "",
     "dex-resident": "ui.click",
+    "dex-shiny": "ui.tab",
     "release-ack": "ui.tab",
+    "release-ack-shiny": "ui.tab",
     "release-do": "store.release",
     evolve: "",
     "evo-later": "ui.close",
@@ -425,6 +430,8 @@ G.Park.AudioConfig = (() => {
     "walk.finish.returned",
     "park.welcome",
     "jingle.hatch",
+    "jingle.shiny",
+    "jingle.shinyGet",
   ];
 
   /** Footsteps: tiles walked per step (walking, sprinting) and the surface of each biome ("water" while wading, from the walk). */

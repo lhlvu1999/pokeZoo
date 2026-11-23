@@ -122,13 +122,14 @@ js/
   world/    tiles (pixel art in code), world (terrain, objects, collisions)
   entities/ player, enemy, projectile, pickup, fx
   systems/  combat, spawner, levelup, gacha
+  link/     the Sanctuary link with Pokémon Park: numbers, pure rules, the park's side
   ui/       icons (pixel art), ui, hud, login, test, menu, gacha-ui, run-ui,
             social-ui, ranking-ui
   game.js   flow and main loop
 tools/      scripts that regenerate the files marked with *
 ```
 
-Pokémon Park test pages: `dev-park.html` (the park; add `?dev` for **Dev mode**, a sandbox save with a DEV popup, never shipped in `park.html`: see section 18 of `docs/Pokemon_Park_Game_Design_Document.md`) and `dev-explore.html` (the expedition walk).
+Pokémon Park test pages: `dev-park.html` (the park; add `?dev` for **Dev mode**, a sandbox save with a DEV popup, never shipped in `park.html`: see section 18 of `docs/Pokemon_Park_Game_Design_Document.md`) and `dev-explore.html` (the expedition walk). The two games share one save and are linked (supply deliveries from runs, companions from your collection, a weekly gift and titles, park partners, shared shinies) with the hard rule that **no park advantage ever applies inside a run**: see section 20 of `docs/Pokemon_Park_Game_Design_Document.md`, `js/link/` and `tests/link-*.test.cjs` (the browser run is `SMOKE_LINK=http node tools/smoke_park.js`, see its header). Wild **shiny Pokémon** on expeditions and in eggs (the Shiny Sign meter, the pity, the catch rules, what a shiny keeps, the Pokédex records, the Shiny lab of Dev mode) are section 21 of the same document, `js/park/shiny*.js`, `tests/park-shiny*.test.cjs` and `SMOKE_SHINY=http node tools/smoke_park.js`; the art to generate for them is section 15 of `docs/ART_PROMPTS.md`.
 
 `*` = generated. To rebuild them (needs Python 3 + Pillow and the internet, only that once):
 

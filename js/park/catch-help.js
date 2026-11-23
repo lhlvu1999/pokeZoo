@@ -331,6 +331,7 @@ G.Park.CatchHelp = (() => {
         worst: "When you want it as a resident: a knock out never catches.",
         odds: "No catch: the odds do not matter. You trade the Pokémon for a small reward.",
         preview: [
+          ...(enc.shiny ? [`It is a SHINY: it will leave and you will not catch it. Only the Shiny Sign grows a little.`] : []),
           `Reward: +${r.rp} research, +${r.berries} berries and +${r.xp} experience for each team member. The sighting is recorded once.`,
           r.prior
             ? `Reduced: ${c.name} was knocked out ${plural(r.prior, "time", "times")} before.`
@@ -454,6 +455,11 @@ G.Park.CatchHelp = (() => {
    *   keys     every valid action key: there is always at least one
    */
   function guidance(p, exp, actorId) {
+    const g = guide(p, exp, actorId);
+    // A shiny adds one gentle line in front of the usual advice (the variant and the primary action stay the same).
+    return exp.enc.shiny && !exp.enc.over ? { ...g, text: `${G.Park.ShinyConfig.CATCH.guide} ${g.text}`, shiny: true } : g;
+  }
+  function guide(p, exp, actorId) {
     const c = ctx(p, exp, actorId);
     const { enc } = c,
       GU = CC().GUIDE;
@@ -581,6 +587,10 @@ G.Park.CatchHelp = (() => {
       [
         "Backing away",
         "You can always back away. Nothing is lost, and you note clues for next time.",
+      ],
+      [
+        "Shiny",
+        "A shiny Pokémon has the same odds as any other: no trick makes it easier or harder. It just does not wait forever on the trail, so use your best ball. If it gets away, or you knock it out, the Shiny Sign (Expedition popup) grows a little, so the next one comes sooner. A Master Ball works on it too.",
       ],
     ];
   }

@@ -34,6 +34,9 @@ const FILES = [
   'js/park/bag.js',
   'js/park/catch-config.js',
   'js/park/wild-config.js',
+  'js/park/shiny-config.js',
+  'js/park/shiny.js',
+  'js/park/shiny-fx.js',
   'js/park/wild.js',
   'js/park/decor-config.js',
   'js/park/art-reduce.js',
@@ -60,7 +63,7 @@ const FILES = [
 ];
 
 /** The dev-mode scripts (js/park/dev*.js): loaded only by boot({ dev: true }), with `?dev` in the address. */
-const DEV_FILES = ['js/park/dev-data.js', 'js/park/dev.js', 'js/park/dev-lab.js', 'js/park/dev-nursery.js'];
+const DEV_FILES = ['js/park/dev-data.js', 'js/park/dev.js', 'js/park/dev-lab.js', 'js/park/dev-nursery.js', 'js/park/dev-link.js', 'js/park/dev-shiny.js'];
 
 /**
  * Loads everything in a fresh context and returns its G. `o.dev` also loads the dev scripts with `?dev` (or `o.search`) in the

@@ -240,14 +240,20 @@ G.Park.Nursery = (() => {
 
   // ---------------- making an egg ----------------
 
-  /** Pushes a fresh egg record (the one place an egg is made). `o` = { park, dex, seed, pers, trait, pa, pb, from, prog, need }. */
+  /**
+   * Pushes a fresh egg record (the one place an egg is made). `o` = { park, dex, seed, pers, trait, pa, pb, from, prog, need, shiny, parents }.
+   * Whether it is SHINY is rolled here from its own seed (shiny.js: a small base chance, more with a shiny parent in `o.parents`); `o.shiny`
+   * true / false decides it instead (the dev tools). The flag is stored only when true, and only for a species that can be shiny.
+   */
   function makeEgg(p, o) {
     const dex = o.dex;
     const need = o.need || B().hatchDays(dex);
+    const seed = o.seed || P().newSeed();
+    const shiny = o.shiny != null ? !!o.shiny && G.Park.Shiny.eligible(dex) : G.Park.Shiny.rollEgg(seed, dex, (o.parents || [])[0], (o.parents || [])[1]);
     const e = {
       id: p.nextId++,
       park: o.park,
-      seed: o.seed || P().newSeed(),
+      seed,
       dex,
       pa: o.pa || 0,
       pb: o.pb || 0,
@@ -260,6 +266,7 @@ G.Park.Nursery = (() => {
       at: Date.now(),
       day: day(p),
       from: o.from === "mystery" ? "mystery" : "bred",
+      ...(shiny ? { shiny: true } : {}),
     };
     eggs(p).push(e);
     return e;
@@ -285,6 +292,7 @@ G.Park.Nursery = (() => {
       pa: a.dex,
       pb: b.dex,
       need: B().hatchDays(rolled.dex),
+      parents: [a, b], // a shiny parent raises the egg's shiny chance a little
     });
     for (const r of [a, b]) {
       r.parent = {
@@ -522,6 +530,7 @@ G.Park.Nursery = (() => {
         friend: CFG().HATCH.friend,
         pers: e.pers,
         park: c.housing.parkId,
+        shiny: !!e.shiny,
       });
       applyBorn(r, born);
       out.resident = r;
@@ -537,6 +546,7 @@ G.Park.Nursery = (() => {
         from: "hatched",
         park: e.park,
         b: born,
+        ...(e.shiny ? { shiny: true } : {}),
       };
       p.pending.push(w);
       D.own(p, e.dex, now);
@@ -551,6 +561,7 @@ G.Park.Nursery = (() => {
         from: "hatched",
         park: e.park,
         b: born,
+        ...(e.shiny ? { shiny: true } : {}),
       };
       const s = G.Park.Storage.putNewcomer(p, w, now);
       out.stored = s;
@@ -558,6 +569,10 @@ G.Park.Nursery = (() => {
       out.name = s.name;
     }
     D.hatched(p, e.dex, now);
+    if (e.shiny) {
+      G.Park.Shiny.caught(p, e.dex, "egg", now); // the Pokédex shiny record, the counter, the titles
+      out.shiny = true;
+    }
     p.stats.hatched = Math.min(1e6, num(p.stats.hatched) + 1);
     p.flags.first_hatch = 1;
     return out;
@@ -634,7 +649,7 @@ G.Park.Nursery = (() => {
 
   // ---------------- dev helpers (the dev tools call these; the game never does) ----------------
 
-  /** Adds an egg of any species to a park (a Nursery is added when it has none): `o` = { dex, trait, pers, prog, ready, seed, pa, pb, from }. */
+  /** Adds an egg of any species to a park (a Nursery is added when it has none): `o` = { dex, trait, pers, prog, ready, seed, pa, pb, from, shiny }. */
   function giveEgg(p, parkId, o = {}) {
     const pk = P().parkOf(p, parkId);
     if (!pk) return { ok: false, why: "That park does not exist." };
@@ -651,6 +666,7 @@ G.Park.Nursery = (() => {
       pb: o.pb,
       from: o.from,
       prog: o.ready ? 1e9 : o.prog,
+      shiny: !!o.shiny, // a dev egg is shiny only when asked
     });
     return { ok: true, egg: e };
   }
@@ -690,8 +706,8 @@ G.Park.Nursery = (() => {
         continue;
       }
       if (!P().parkOf(p, e.park)) e.park = p.parks[0].id;
-      const w = { id: e.id, dex: e.dex, lvl: 1, seed: e.seed, from: "hatched", park: e.park, b: bornOf(e) };
-      if (p.pending.length < P().MAX_PENDING) p.pending.push(w);
+      const w = { id: e.id, dex: e.dex, lvl: 1, seed: e.seed, from: "hatched", park: e.park, b: bornOf(e), ...(e.shiny ? { shiny: true } : {}) };
+      if (p.pending.length < P().MAX_PENDING + (e.shiny ? P().SHINY_PENDING : 0)) p.pending.push(w);
       else if (G.Park.Storage.capacity(p).free > 0) {
         // the id is the egg's own: the newborn record keeps it (putNewcomer makes a new one, so the egg's id is freed and nothing repeats)
         const top = Math.max(0, ...p.residents.map((r) => r.id), ...p.pending.map((x) => x.id), ...p.box.map((r) => r.id), ...p.eggs.map((x) => x.id), ...todo.map((x) => x.id));
@@ -749,6 +765,7 @@ G.Park.Nursery = (() => {
         at: num(e.at, Date.now(), 4e12),
         day: Math.floor(num(e.day, 0, 1e9)),
         from: e.from === "mystery" ? "mystery" : "bred",
+        ...(e.shiny && G.Park.Shiny.eligible(dex) ? { shiny: true } : {}), // only a species that can be shiny keeps the flag
       });
     }
     p.eggs = [];

@@ -347,7 +347,7 @@ test('an owned entry: park skill, evolution family with every requirement, resea
   assert.match(text, /Becomes \?\?\? #134/, 'a stage the player has not met is a number and "???"');
   assert.ok(!/Vaporeon|Jolteon|Flareon|Espeon|Umbreon/.test(pop.outerHTML), 'the names of unknown evolutions are not in the page');
   assert.match(text, /Research/);
-  assert.match(text, /2\/7/);
+  assert.match(text, /2\/8/);
   assert.match(text, /Welcome one to a park \(\+2 research, paid\)/);
   assert.match(text, /Done Spot it in the wild \(\+1 research, paid\)/);
   assert.match(text, /Welcomed 1 · evolved 0 · knocked out 0 · released 0/);

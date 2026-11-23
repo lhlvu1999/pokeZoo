@@ -271,6 +271,18 @@
         },
       },
       {
+        id: "link-lab",
+        name: "Link lab",
+        text: "The Survivor link: rank 3, residents at friendship 100 (some eligible as Survivor partners, some never), a fake Survivor save (owned species, two shinies, a partner) and two supply deliveries waiting. Use the Survivor link tab.",
+        spec: { fresh: true, custom: "linkLab", res: { coins: 100 }, parks: [{ biome: "meadow", size: 3, fence: true }] },
+      },
+      {
+        id: "shiny-lab",
+        name: "Shiny lab",
+        text: "Shiny encounters: rank 3, a Meadow park with a Nursery, shiny residents (a Charmander to evolve, a Pikachu, a Gyarados), a shiny egg ready to hatch, a Shiny Sign at 60 and plenty of species seen. Use the Shiny lab section of the Tools tab (force the next trip's shiny, run N trips).",
+        spec: { fresh: true, rank: 3, custom: "shinyLab", res: { coins: 2000, berries: 200, rp: 100 }, parks: [{ biome: "meadow", size: 3, fence: true }] },
+      },
+      {
         id: "tampered",
         name: "Tampered save",
         text: "Deliberately broken values (negative coins, unknown species, a park of an unknown biome, size 99, duplicate ids...). Loading it shows what sanitize repaired.",

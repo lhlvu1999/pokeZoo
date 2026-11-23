@@ -645,7 +645,7 @@ test('rarity in the walk: the empirical share of each tier; rare tiers stay rare
 
 test('the walk spreads the species only for a version-2 trail: a version-1 trip is rebuilt exactly as it was drawn', () => {
   const rec = W.record('meadow', ctx({ rank: 3, seed: 7 }));
-  assert.equal(rec.v, 2);
+  assert.equal(rec.v, 3, 'a new trail is a version-3 record (it may carry a shiny); it still spreads the species');
   assert.equal(W.rules(rec).wildSpread, true);
   const old = Object.assign(clone(rec), { v: 1 });
   assert.equal(W.rules(old).wildSpread, false, 'a version-1 record plays as before');
@@ -693,7 +693,7 @@ test('the expedition record: the trail, the hour, the rank and the weather are s
   const g = parkGame();
   assert.ok(X.start(g.p, g.team, g.park.id, 31337).ok);
   const e = g.p.expedition;
-  assert.equal(e.wild.v, 2, 'a new trail is a version-2 record');
+  assert.equal(e.wild.v, 3, 'a new trail is a version-3 record (it may carry a shiny)');
   assert.equal(e.wild.hour, new Date(Date.now()).getHours(), 'the park clock hour at departure');
   assert.equal(e.wild.rank, 1);
   assert.equal(e.wild.weather, W.walkWeather(e.weather));
@@ -745,7 +745,7 @@ test('the expedition record: a hand-edited trail is cleaned or dropped; an older
   }).wild;
   assert.deepEqual(clone(w1.pool), clone(good.wild.pool), 'invalid entries are removed, the good ones stay');
   assert.deepEqual([w1.hour, w1.rank, w1.weather, w1.rare], [23, 1, 'clear', null], 'numbers are clamped, the sighting dropped');
-  assert.equal(tamper(w => (w.v = 3)).wild, null, 'an unknown record version is dropped');
+  assert.equal(tamper(w => (w.v = 4)).wild, null, 'an unknown record version is dropped');
   assert.equal(tamper(w => (w.v = 1)).wild.v, 1, 'a version-1 trail stays a version-1 trail (a walk saved before keeps its draw)');
   // Old record (no `wild`): the region's own list, the old level range.
   const old = clone(g.p);
