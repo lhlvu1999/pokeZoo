@@ -2111,6 +2111,29 @@ What the tree does against what this document promises. Updated whenever a gap i
 
 README, the design doc and the changelog agree with the tree (visitor requests and nicknames are documented in 8.2, 4.2, 10.4, 17.7 and 18, and the park is not published, so neither has a changelog entry): README lists the park pages, dev mode and the data scripts; the changelog entry of 2026-11-23 describes the Survivor link, which is the only park-related change that ships in the Survivor game (the park itself is not published yet).
 
+### 22.5 Decisions in force until the owner picks
+
+Nothing waits on these; each is the default in force since 2026-11-23 and each is one line to change.
+
+**Research prices (`RP_MUL = 9`).** Every research price of the tree and of the Lab's upgrades is the authored base (6 / 12 / 24 a node, 15 and 35 for the Lab) times `RP_MUL` in `js/park/research-config.js`: the first tier-1 node after under an hour of modest play, all of tier 1 in about 5 hours, the whole tree plus both Lab upgrades in about 42 hours (about 96 hours for a slow player, 27 for a fast one; the table is in 8.4). `RP_MUL = 5` would be about 22 hours and `1` is the unscaled tree; coins are never scaled. The tests follow the constant (they also pass at 1 and 4).
+
+**Buildings per biome: four of five (the land tradeoff).** A park holds `total land - 1 (the habitat) - extra zones` buildings, and there are five buildable buildings now (Welcome Center, Berry Garden, Care Center, Nursery, Research Lab) with three more promised in 3.3 (Training Yard, Workshop as a building, Conservation Office). The land of each biome by size step, and where a park can first hold four and all five buildings (with no extra zone):
+
+| **Biome** | **Total land by size step 0..7** | **Four buildings from** | **All five buildings from** |
+| --- | --- | --- | --- |
+| Power Garden | 5, 5, 5, 6, 6, 6, 7, 7 | step 0 | step 3 |
+| Highland | 4, 4, 5, 5, 5, 6, 6, 6 | step 2 | step 5 |
+| Meadow | 4, 4, 4, 5, 5, 5, 6, 6 | step 3 | step 6 |
+| Coast | 4, 4, 4, 5, 5, 5, 6, 6 | step 3 | step 6 |
+| Lake | 4, 4, 4, 4, 5, 5, 5, 6 | step 4 | step 7 |
+| **Forest** | 5, 5, 5, 5, 5, 5, 5, 5 | step 0 | **never: at most four buildings** |
+| **Cave** | 4, 4, 4, 4, 4, 5, 5, 5 | step 5 | **never: at most four buildings** |
+| **Cold Reserve** | 4, 4, 4, 4, 5, 5, 5, 5 | step 4 | **never: at most four buildings** |
+| **Swamp** | 4, 4, 4, 4, 5, 5, 5, 5 | step 4 | **never: at most four buildings** |
+| **Desert** | 3, 3, 3, 3, 3, 4, 4, 5 | step 7 | **never: at most four buildings** |
+
+In the five biomes in bold a park builds **four of the five** (and no extra zone beside them): the player chooses which building to skip, which makes the Nursery or the Lab a real choice per park (the research tree is account-wide, so one Lab in any park is enough; eggs belong to the Nursery's own park). The three options when the owner decides: **(A)** accept it (the current default); **(B)** give the five biomes one more land slot at their last size step, exactly as the Desert got its fifth (`ROWS.<biome>` land column in `js/park/size-config.js`; the test "every biome can hold the habitat and all four buildings" would become "...all five"); **(C)** a larger change: separate building slots from the habitat's zones (so land no longer pays for the habitat itself), which matters once the three further buildings arrive. Until the choice is made no land is added for the Lab. Related defaults that are already documented elsewhere: the Welcome Center is not built at the start of a game (10.2 says the player inherits one: add it in `create()` in `js/park/park.js` to match), the park limit of ten (17.2), the companion and partner rules (20.11) and the Shiny Sign rules (21.13).
+
 ## Appendix A. Content Definition Checklist
 
 Use this checklist before a species is marked ready for a playable build.
