@@ -196,6 +196,14 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/park/partner.js', 'js/park/residents.js'],
     ['js/park/talk.js', 'js/ui/park-bond-ui.js'],
     ['js/ui/park-bond-ui.js', 'js/ui/park-ui.js'],
+    // The land policy and the four last buildings: the switch before the size table that reads it, the numbers before the buildings that read them,
+    // the rules before the systems that call them (crafting, releases, the visitor board) and the park save that repairs them, the screens last.
+    ['js/park/land-policy.js', 'js/park/size-config.js'],
+    ['js/park/facilities-config.js', 'js/park/habitats.js'],
+    ['js/park/habitats.js', 'js/park/facilities.js'],
+    ['js/park/facilities.js', 'js/park/park.js'],
+    ['js/park/facilities.js', 'js/ui/park-facilities-ui.js'],
+    ['js/ui/park-facilities-ui.js', 'js/ui/park-ui.js'],
     // The trainer card: the numbers, then the rules (the park save repairs and merges through them), then the screens before the page.
     ['js/park/trainer-config.js', 'js/park/trainer.js'],
     ['js/park/trainer.js', 'js/park/park.js'],

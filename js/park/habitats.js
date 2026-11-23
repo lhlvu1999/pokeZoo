@@ -36,6 +36,7 @@ G.Park.Habitats = (() => {
    * permanent park skill: `fx` uses the same keys as the park skills (species-park.js). `art` is the id of its
    * pictures in assets/park/buildings (<art>.png built, <art>-construction.png for its plot while it is not built).
    */
+  const FC = G.Park.FacilitiesConfig; // numbers of the last four buildings (facilities-config.js, loaded before this file)
   const BUILDINGS = {
     welcome: {
       art: 'welcome-center',
@@ -82,6 +83,44 @@ G.Park.Habitats = (() => {
       upkeep: 1,
       fx: {},
       text: 'Study the park for permanent upgrades: the research tree (costs 1 coin a day to run; upgrades open its deeper tiers).'
+    },
+    // The four buildings of design doc 3.3 that were promised after the first five (facilities.js; their numbers: FacilitiesConfig). They sit last,
+    // so the map plots of the first five (map.js PLOT_ANCHORS) never move.
+    training_yard: {
+      art: 'training-yard',
+      name: FC.YARD.name,
+      cost: FC.YARD.cost,
+      rank: FC.YARD.rank,
+      upkeep: FC.YARD.upkeep,
+      fx: {},
+      text: `Practice sessions for the residents of this park: ${FC.YARD.stamina} stamina for ${FC.YARD.xp} experience and ${FC.YARD.friend} friendship, ${FC.YARD.perDay} sessions a day, once a day each (costs ${FC.YARD.upkeep} coin a day to run).`
+    },
+    workshop: {
+      art: 'workshop',
+      name: FC.WORKSHOP.name,
+      cost: FC.WORKSHOP.cost,
+      rank: FC.WORKSHOP.rank,
+      upkeep: FC.WORKSHOP.upkeep,
+      fx: {},
+      text: `Everything the Workshop crafts costs ${Math.round(FC.WORKSHOP.discount * 100)}% less in coins and berries, for the whole account (costs ${FC.WORKSHOP.upkeep} coin a day to run).`
+    },
+    conservation_office: {
+      art: 'conservation-office',
+      name: FC.OFFICE.name,
+      cost: FC.OFFICE.cost,
+      rank: FC.OFFICE.rank,
+      upkeep: FC.OFFICE.upkeep,
+      fx: {},
+      text: `A release pays ${Math.round((FC.OFFICE.rpMul - 1) * 100)}% more research and the daily limit of release research is ${Math.round((FC.OFFICE.capMul - 1) * 100)}% higher, for the whole account (costs ${FC.OFFICE.upkeep} coin a day to run).`
+    },
+    trade_station: {
+      art: 'trade-station',
+      name: FC.STATION.name,
+      cost: FC.STATION.cost,
+      rank: FC.STATION.rank,
+      upkeep: FC.STATION.upkeep,
+      fx: {},
+      text: `This park's visitor board holds ${FC.STATION.slots} more request and has ${FC.STATION.rerolls} more free reroll a day (it needs a Welcome Center here; costs ${FC.STATION.upkeep} coin a day to run).`
     }
   };
   const RES = () => G.Park.Research; // the research tree (research.js): small permanent bonuses, absent in old test rigs
@@ -97,9 +136,14 @@ G.Park.Habitats = (() => {
 
   /** Extra habitat zones built on the land (the main habitat is not one of them). */
   const zonesOf = pk => Object.keys(pk.habitats).filter(k => k !== pk.biome);
-  /** Land slots: the main habitat takes 1, then every extra zone and every building 1. A bigger park has more of them. */
+  /** Zones and buildings built on a park's land (what takes land besides the main habitat). */
+  const things = pk => zonesOf(pk).length + pk.buildings.length;
+  /**
+   * Land slots: the main habitat takes 1 (0 under land policy C: land-policy.js), then every extra zone and every building 1. A bigger park
+   * has more of them (the table of size-config.js plus what the policy adds at the last size step).
+   */
   const land = pk => ({
-    used: 1 + zonesOf(pk).length + pk.buildings.length,
+    used: G.Park.LandPolicy.habitatCost() + things(pk),
     total: biomeOf(pk).land + grown(pk).land
   });
   /** Habitat types that count as "home" in this park: the biome itself and its extra zones. */
@@ -460,6 +504,7 @@ G.Park.Habitats = (() => {
     residentsOf,
     zonesOf,
     grown,
+    things,
     land,
     homeTypes,
     fitOf,

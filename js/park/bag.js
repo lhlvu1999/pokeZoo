@@ -101,6 +101,8 @@ G.Park.Bag = (() => {
   function canCraftSupply(p, k) {
     const rc = recipeOf(k);
     if (!rc) return { ok: false, why: "This is not made at the Workshop." };
+    // The Workshop building makes the coins and the berries of a craft cheaper (facilities.js); without one the cost is the plain recipe.
+    rc.cost = G.Park.Facilities ? G.Park.Facilities.craftCost(p, rc.cost) : rc.cost;
     const base = { cost: rc.cost, gives: rc.gives };
     const r = room(p, k);
     if (r < rc.gives)

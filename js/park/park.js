@@ -38,6 +38,7 @@
  *     research: { bought: { nodeId: parkDay }, spent },   // the research tree, shared by every park (research.js): permanent small bonuses
  *     reqs: { day, rep },           // the reputation the visitor requests paid on a local day (their daily cap, requests-config.js)
  *     legends: { trails: { <trail id>: { stage, started, day, base, clues, obj, tryDay, wait, done } }, done },   // the legend trails (legends.js): a guardian is a resident with `legend: true`
+ *                yard: { day, ids: [residentId] },   // the Training Yard's sessions of the local day (facilities.js): only while the building stands
  *     trainer: { v, name, motto, title, showcase: [residentId], book: [ { code, day } ] },   // the trainer card (trainer.js): cosmetic and account-wide; the book keeps share codes of other trainers
  *     staff: { hired: { <id>: parkDay } },   // specialist staff (staff.js): account-wide, permanent
  *     seasons: { v, catchup: { dex: n }, spotlight: { id, base, prog, claimed } },   // calendar migrations and conservation spotlights (seasons.js)
@@ -52,7 +53,7 @@
  * old one in progress into a safe return); version 4 -> 5 turns the single `balls` number into the per-tier
  * inventory (the old count becomes Poké Balls) and adds the knock out counters; version 5 -> 6 adds the released log, the
  * conservation counters and stats.released (releasing a resident, section 4.3); version 6 -> 7 adds the Pokédex records `dex`
- * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was); version 12 -> 13 adds the eggs: `eggs: []`, `day`, each park's `nursery` level, each resident's `trait` / `parent`, the hatched counters (stats.hatched, dex.hatched) and the newborn's `from: 'hatched'` (an older save has no eggs and no trait: nothing changes for it). version 14 -> 15 adds the visitor requests: each park's `board` (made on the next look once its Welcome Center stands; an older park has none), `reqs` and `stats.requests`. version 13 -> 14 adds the shiny encounters: the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny` flag and the expedition trail's version 3 (an older save has none: nothing changes for it). version 15 -> 16 adds the research tree: `research` and each park's `lab` level (an older save has none: nothing changes for it, and its revision goes up once). version 16 -> 17 adds the legend trails: `legends` (an older save has none: nothing changes for it, and its revision goes up once). version 17 -> 18 adds the favourite partner and the dialogue moments: `partner`, `settings.moments` and each resident's `bond` / `mem` / `memories` (an older save has none: the tiers its residents already reached are marked as seen, silently, so no moment replays; nothing else changes for it). version 18 -> 19 adds specialist staff and seasons: `staff` and `seasons` (an older save has none: nothing changes for it, and its revision goes up once). version 19 -> 20 adds the trainer card: `trainer` (the profile, the showcase and the Trainer book; an older save has a blank one: nothing changes for it). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
+ * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was); version 12 -> 13 adds the eggs: `eggs: []`, `day`, each park's `nursery` level, each resident's `trait` / `parent`, the hatched counters (stats.hatched, dex.hatched) and the newborn's `from: 'hatched'` (an older save has no eggs and no trait: nothing changes for it). version 14 -> 15 adds the visitor requests: each park's `board` (made on the next look once its Welcome Center stands; an older park has none), `reqs` and `stats.requests`. version 13 -> 14 adds the shiny encounters: the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny` flag and the expedition trail's version 3 (an older save has none: nothing changes for it). version 15 -> 16 adds the research tree: `research` and each park's `lab` level (an older save has none: nothing changes for it, and its revision goes up once). version 16 -> 17 adds the legend trails: `legends` (an older save has none: nothing changes for it, and its revision goes up once). version 17 -> 18 adds the favourite partner and the dialogue moments: `partner`, `settings.moments` and each resident's `bond` / `mem` / `memories` (an older save has none: the tiers its residents already reached are marked as seen, silently, so no moment replays; nothing else changes for it). version 18 -> 19 adds specialist staff and seasons: `staff` and `seasons` (an older save has none: nothing changes for it, and its revision goes up once). version 20 -> 21 adds the four last buildings (Training Yard, Workshop, Conservation Office, Trade Station): a park's `yard` (the day's practice sessions), their four map plots (a decoration that stood where a new plot is reserved is taken away and refunded at the price of a removal, once) and a board of five requests where a Trade Station stands (an older save has none of them: nothing else changes for it). version 19 -> 20 adds the trainer card: `trainer` (the profile, the showcase and the Trainer book; an older save has a blank one: nothing changes for it). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
  *
  * Rules are pure functions of this object. Randomness is seeded (rand below) and the
  * seed is stored with whatever it decides, so reloading the page can never re-roll an outcome.
@@ -70,7 +71,8 @@ Object.assign(
     const Rs_ = () => G.Park.Research;
     const SZ = () => G.Park.SizeConfig;
     const D = () => G.Park.Dex;
-    const VERSION = 20; // 20: the trainer card, the park snapshot and the Trainer book (p.trainer: trainer.js);  19: specialist staff, seasons and conservation spotlights (p.staff, p.seasons: staff.js, seasons.js);  18: the favourite partner, the bond tiers and the dialogue moments (p.partner, p.settings, a resident's bond / mem / memories: partner.js, talk.js);  17: the legend trails and the guardians (p.legends, a resident's `legend` flag: legends.js);  16: the Research Lab and the research tree (p.research, each park's `lab`: research.js);  15: visitor requests (each park's `board`, p.reqs, stats.requests: requests.js);  14: shiny encounters (the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny`, the expedition trail's version 3); 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
+    let sanitizeFrom = 99; // the version of the save being repaired (set by sanitize): only a repair of an older save pays back what the new plots covered
+    const VERSION = 21; // 21: the Training Yard's sessions (a park's `yard`: facilities.js) and the four last buildings' plots on the map; 20: the trainer card, the park snapshot and the Trainer book (p.trainer: trainer.js);  19: specialist staff, seasons and conservation spotlights (p.staff, p.seasons: staff.js, seasons.js);  18: the favourite partner, the bond tiers and the dialogue moments (p.partner, p.settings, a resident's bond / mem / memories: partner.js, talk.js);  17: the legend trails and the guardians (p.legends, a resident's `legend` flag: legends.js);  16: the Research Lab and the research tree (p.research, each park's `lab`: research.js);  15: visitor requests (each park's `board`, p.reqs, stats.requests: requests.js);  14: shiny encounters (the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny`, the expedition trail's version 3); 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
     const EC = () => G.Park.EvoConfig;
     const MAX_STAMINA = 10,
       MAX_RESIDENTS = 60,
@@ -523,6 +525,33 @@ Object.assign(
       p.nextParkId = Math.max(Math.floor(num(p.nextParkId, 2, 1e4)), maxN + 1);
     }
 
+    /**
+     * Version 21 reserved a map plot for each of the last four buildings. An object the player had placed on tiles of those plots can no
+     * longer stand there, so the repair took it away (decor.js clean): it is paid back once, at the price of a removal (REFUND.placed), and only
+     * when the save is older than version 21. Pure money back: the object is not restored.
+     */
+    function refundCoveredByPlots(p, raw, pk) {
+      if (sanitizeFrom >= 21 || !G.Park.Map || !Array.isArray(raw.decor)) return;
+      const D = G.Park.Decor;
+      const scene = G.Park.Map.build(pk.biome, pk.seed, pk.size);
+      const lastPlots = scene.plots.slice(5).filter(Boolean);
+      if (!lastPlots.length) return;
+      const covered = new Set(lastPlots.flatMap((pl) => pl.tiles.map(([x, y]) => x + "," + y)));
+      const kept = new Set(pk.decor.map((d) => d.id));
+      const paid = { coins: 0, rp: 0 };
+      for (const d of raw.decor.slice(0, G.Park.DecorConfig.MAX_OBJECTS * 2)) {
+        if (!d || typeof d !== "object" || typeof d.id !== "string" || !/^d\d{1,6}$/.test(d.id) || kept.has(d.id)) continue;
+        const it = D.item(d.kind);
+        if (!it || !it.biomes.includes(pk.biome)) continue;
+        const rot = Math.max(0, Math.min(3, Math.floor(+d.rot) || 0));
+        const tiles = D.tilesOf(it, Math.floor(+d.x), Math.floor(+d.y), rot);
+        if (!tiles.some(([x, y]) => covered.has(x + "," + y))) continue;
+        for (const k of ["coins", "rp"]) paid[k] += Math.floor((it.price[k] || 0) * G.Park.DecorConfig.REFUND.placed + 1e-9);
+      }
+      if (paid.coins) E().add(p, "coins", paid.coins);
+      if (paid.rp) E().add(p, "rp", paid.rp);
+    }
+
     /** One park, repaired: land is never over-used, habitats and buildings must exist in the data. */
     function cleanPark(raw, id, biome, p) {
       const bio = Bi().get(biome);
@@ -554,11 +583,14 @@ Object.assign(
         dseq: 1,
       };
       if (raw.board && typeof raw.board === "object") pk.board = raw.board; // repaired at the end of sanitize (requests.js clean)
+      if (raw.yard && typeof raw.yard === "object") pk.yard = raw.yard; // repaired at the end of sanitize (facilities.js clean), and only while the Training Yard stands
       // The edit mode's objects: validated against the map and the rank's decoration capacity (decor.js).
-      if (G.Park.Decor)
+      if (G.Park.Decor) {
         Object.assign(pk, G.Park.Decor.clean(raw, pk, E().rank(p.rep)));
-      // Land slots: the main habitat takes one; zones and buildings share the rest (a bigger park has more).
-      let free = bio.land + SZ().at(biome, pk.size).land - 1;
+        refundCoveredByPlots(p, raw, pk);
+      }
+      // Land slots: the main habitat takes one (none under land policy C); zones and buildings share the rest (a bigger park has more).
+      let free = G.Park.LandPolicy.things(bio.land + SZ().at(biome, pk.size).land);
       const srcH =
         raw.habitats && typeof raw.habitats === "object" ? raw.habitats : {};
       for (const z of bio.zones)
@@ -627,6 +659,7 @@ Object.assign(
     function sanitize(p) {
       if (!p || typeof p !== "object") return null;
       const fromV = num(p.v, 1); // before migrate(): a save from before the Pokédex is credited, not paid (dex.js)
+      sanitizeFrom = fromV;
       migrate(p);
       p.v = VERSION;
       p.rev = num(p.rev);
@@ -754,6 +787,7 @@ Object.assign(
       D().clean(p, fromV < 7);
       G.Park.Shiny.clean(p); // the Shiny Sign (version 14; an older save starts with an empty meter)
       if (G.Park.Requests) G.Park.Requests.clean(p); // the visitor boards (version 15; an older park has none: it makes one on the next look)
+      if (G.Park.Facilities) G.Park.Facilities.clean(p); // the Training Yard's sessions (version 21): only while the Yard stands
       G.Park.Trainer.clean(p); // the trainer card and the Trainer book (version 20): after everything its titles and showcase read
       p.expedition = G.Park.Expedition
         ? G.Park.Expedition.sanitize(p.expedition, p)
@@ -1109,10 +1143,13 @@ Object.assign(
       const first = prior === 0 ? R.first : 0;
       const raw = base + levelBonus + friendBonus + first;
       const row = R.repeat[Math.min(prior, R.repeat.length - 1)];
-      const scaled =
+      let scaled =
         row.mul === 0 ? 0 : Math.max(row.min, Math.round(raw * row.mul));
+      // The Conservation Office (facilities.js): more research a release after the repeat row, and a higher daily limit (1 and 1 without one).
+      const office = G.Park.Facilities ? G.Park.Facilities.releaseMods(p) : { rpMul: 1, capMul: 1 };
+      if (scaled > 0 && office.rpMul !== 1) scaled = Math.max(scaled, Math.round(scaled * office.rpMul));
       const spent = p.conserve.day === dayKey(now) ? p.conserve.rp : 0;
-      const left = Math.max(0, R.dailyCap - spent);
+      const left = Math.max(0, Math.round(R.dailyCap * office.capMul) - spent);
       const rp = Math.min(scaled, left);
       return {
         rp,
@@ -1212,7 +1249,7 @@ Object.assign(
           tiles: after.w * after.h,
           addTiles: after.w * after.h - now.w * now.h,
           space: row.space,
-          land: row.land,
+          land: SZ().at(pk.biome, now.step + 1).land - now.land, // the rows' land plus what the land policy adds at the last step
           duty: row.duty,
           guests: row.guests,
           decor: row.decor,

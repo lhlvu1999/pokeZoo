@@ -102,6 +102,11 @@
  * (the card and a park: their views and codes, Copy, Save picture), a code typed into Look at a code (its card is shown and nothing of the game changes), a stranger's
  * markup shown as plain text, Keep and Remove in the Trainer book; on a phone every button is 44 px and nothing scrolls sideways. SMOKE_SHOTS gets the screenshots.
  *   SMOKE_SOCIAL=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-social node tools/smoke_park.js   (and 390x844; and =file for both)
+ * SMOKE_FACILITIES=http (or =file) runs the LAST FOUR BUILDINGS steps (design doc 3.3, 6.1 and 22.5; dev-park.html?dev): a Meadow of size 7 holds its habitat and five
+ * buildings (land policy B), the Land card offers all nine buildings and the four last are built with REAL clicks, the map shows their plots (construction sites, then the
+ * buildings), a profile's Training Yard block is used with a REAL click (the session, the stamina, the day's limit and its reason), the Workshop popup's building card,
+ * and the release dialog's Conservation Office note; on a phone every button is 44 px and nothing scrolls sideways. SMOKE_SHOTS gets the screenshots.
+ *   SMOKE_FACILITIES=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-facilities node tools/smoke_park.js   (and 390x844; and =file for both)
  * It serves the repository root itself (Node's http module only) on a free port of 127.0.0.1 and stops that server at
  * the end. Requests to any other host (Firebase, fonts...) are blocked, so the run never touches the network.
  */
@@ -257,6 +262,9 @@ async function main() {
   const SOCIAL = process.env.SMOKE_SOCIAL || ""; // "file" or "http": the trainer card run (profile, Pokémon on show, Share, Look at a code, the Trainer book)
   if (SOCIAL && SOCIAL !== "file" && SOCIAL !== "http")
     throw new Error('SMOKE_SOCIAL must be "file" or "http"');
+  const FACILITIES = process.env.SMOKE_FACILITIES || ""; // "file" or "http": the Training Yard, Workshop, Conservation Office and Trade Station run (land, plots, practice)
+  if (FACILITIES && FACILITIES !== "file" && FACILITIES !== "http")
+    throw new Error('SMOKE_FACILITIES must be "file" or "http"');
   if (BOND && BOND !== "file" && BOND !== "http")
     throw new Error('SMOKE_BOND must be "file" or "http"');
   if (LEGENDS && LEGENDS !== "file" && LEGENDS !== "http")
@@ -273,7 +281,7 @@ async function main() {
     throw new Error('SMOKE_NURSERY must be "file" or "http"');
   if (AUDIO && AUDIO !== "file" && AUDIO !== "http")
     throw new Error('SMOKE_AUDIO must be "file" or "http"');
-  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || RESEARCH === "file" || LEGENDS === "file" || BOND === "file" || SOCIAL === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
+  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || RESEARCH === "file" || LEGENDS === "file" || BOND === "file" || SOCIAL === "file" || FACILITIES === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
   if (PLOTS && PLOTS !== "file" && PLOTS !== "http")
     throw new Error('SMOKE_PLOTS must be "file" or "http"');
   const FILE_ROOT = require("url").pathToFileURL(ROOT).href + "/";
@@ -1187,7 +1195,12 @@ async function main() {
         const rects = await plotRects(),
           arts = await page.evaluate(() =>
             Object.values(G.Park.Habitats.BUILDINGS).map((b) => b.art),
-          );
+          ),
+          // which of the nine buildings stand in the park on screen: a plot of one that does not shows its construction site
+          standing = await page.evaluate(() => {
+            const pk = G.Park.currentPark(G.ParkUI.park);
+            return Object.keys(G.Park.Habitats.BUILDINGS).map((id) => pk.buildings.includes(id));
+          });
         const draws = await frame();
         const out = [];
         rects.forEach((r, i) => {
@@ -1198,9 +1211,10 @@ async function main() {
             throw new Error(
               `${tag}: plot ${i} (${arts[i]}) is not drawn at all`,
             );
+          const isBuilt = built && standing[i];
           const want = artless
             ? "canvas"
-            : `/assets/park/ready/buildings/${arts[i]}${built ? "" : "-construction"}.png`;
+            : `/assets/park/ready/buildings/${arts[i]}${isBuilt ? "" : "-construction"}.png`;
           if (
             !hit.some((d) => (artless ? d.src === want : d.src.endsWith(want)))
           )
@@ -1561,7 +1575,7 @@ async function main() {
                 p.coins = 9999;
                 p.rep = 100; // the Nursery asks for rank 2...
                 pk.size = 7; // ...and the Meadow has land for three buildings until it grows (six slots in all hold the habitat and five buildings)
-                for (const id of Object.keys(P.Habitats.BUILDINGS)) {
+                for (const id of Object.keys(P.Habitats.BUILDINGS).slice(0, 5)) {
                   const r = P.Habitats.build(p, pk, id);
                   if (!r.ok) throw new Error(id + ": " + r.why);
                 }
@@ -4064,8 +4078,156 @@ async function main() {
       return alive;
     };
 
+
+    // ---------------- FACILITIES run (SMOKE_FACILITIES=file|http): the four last buildings, their plots on the map, the Yard's practice, the Workshop card, the Office note ----------------
+    const facilitiesRun = async () => {
+      const base = FACILITIES === "file" ? FILE_ROOT : server.url + "/";
+      const tag = (n) => `facilities-${FACILITIES}-${vw}x${vh}-${n}`;
+      const ev = (fn, ...a) => page.evaluate(fn, ...a);
+      const pshot = async (n) => (await sleep(420), shot(n));
+      const noOverflow = (what, sel = ".pk-pop:not(.under) .pk-dlg-body") =>
+        ev((sel) => {
+          const d = document.querySelector(sel);
+          return d ? d.scrollWidth - d.clientWidth : 0;
+        }, sel).then((over) => {
+          if (over > 1) throw new Error(what + " sticks out sideways by " + over + " px");
+        });
+      const tooSmall = (sel) => ev((sel) => [...document.querySelectorAll(sel)].filter((b) => b.getBoundingClientRect().height < 43.5 && b.getBoundingClientRect().width > 0).map((b) => (b.dataset.act || b.className) + ":" + Math.round(b.getBoundingClientRect().height)), sel);
+      const closeAll = () => ev(() => G.ParkUI.closeAll());
+      let who = 0;
+      let alive = await step(
+        `open dev-park.html?dev over ${FACILITIES}://: a rich Meadow of size 7 (six land slots: the habitat and five buildings), nine plots on its map, the bar has seven launchers`,
+        async () => {
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev, "the sandbox park");
+          const st = await ev(() => {
+            G.ParkUI.closeAll();
+            const p = G.ParkUI.park;
+            p.rep = 999;
+            p.coins = 99999;
+            p.rp = 9999;
+            p.berries = 500;
+            p.parks[0].size = 7;
+            G.ParkUI.rescene();
+            const pk = p.parks[0];
+            return { who: p.residents[0].id, land: G.Park.Habitats.land(pk), plots: G.Park.Map.active.plots.length, found: G.Park.Map.active.plots.filter(Boolean).length, policy: G.Park.LandPolicy.active, n: Object.keys(G.Park.Habitats.BUILDINGS).length };
+          });
+          who = st.who;
+          const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
+          if (n !== 7) throw new Error(n + " launchers");
+          if (st.plots !== 9 || st.found !== 9 || st.land.total !== 6 || st.policy !== "B" || st.n !== 9) throw new Error(JSON.stringify(st));
+          return `policy ${st.policy}, land ${st.land.used}/${st.land.total}, ${st.found} of ${st.plots} plots found`;
+        },
+      );
+      alive =
+        alive &&
+        (await step("the Land card lists nine buildings; the four last are built with REAL clicks (Training Yard, Workshop, Conservation Office, Trade Station) until the land is full", async () => {
+          await ev(() => G.ParkUI.open("land"));
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="land"] [data-act="build"]'), "the Land popup");
+          const all = await page.$$eval('.pk-pop[data-popup="land"] [data-act="build"]', (b) => b.map((x) => x.dataset.arg));
+          if (all.length !== 9) throw new Error("buttons: " + all.join(","));
+          await noOverflow("the Land popup");
+          await pshot(tag("1-land"));
+          for (const id of ["training_yard", "workshop", "conservation_office", "trade_station"]) {
+            await realClick(`.pk-pop[data-popup="land"] [data-act="build"][data-arg="${id}"]`);
+            await waitFor((id) => G.ParkUI.park.parks[0].buildings.includes(id), "the building " + id, id);
+          }
+          const st = await ev(() => ({ b: G.ParkUI.park.parks[0].buildings.slice(), land: G.Park.Habitats.land(G.ParkUI.park.parks[0]) }));
+          if (st.b.length !== 4 || st.land.used !== 5) throw new Error(JSON.stringify(st));
+          const txt = await text('.pk-pop[data-popup="land"]');
+          if (!/Sessions today: 0 of 3/.test(txt) || !/no board to help until this park has a Welcome Center/.test(txt)) throw new Error("the notes: " + txt.slice(0, 200));
+          await pshot(tag("2-land-built"));
+          return "built " + st.b.join(", ") + `; land ${st.land.used}/${st.land.total}`;
+        }));
+      alive =
+        alive &&
+        (await step("the map has a plot for each of the four new buildings, built ones drawn as buildings, and the scene draws without errors", async () => {
+          await closeAll();
+          await ev(() => G.ParkUI.render());
+          await sleep(500);
+          const st = await ev(() => {
+            const sc = G.Park.Map.active;
+            return { plots: sc.plots.slice(5).map((p) => p && [p.tx, p.ty]), built: G.ParkUI.park.parks[0].buildings.length };
+          });
+          if (st.plots.some((p) => !p)) throw new Error("a plot is missing: " + JSON.stringify(st));
+          await pshot(tag("3-map"));
+          return "plots at " + st.plots.map((p) => p.join(",")).join(" | ");
+        }));
+      alive =
+        alive &&
+        (await step("a profile has the Training Yard block; Practise is pressed with a REAL click: experience, stamina and the day's limit; a second try says why not", async () => {
+          await ev((id) => {
+            const r = G.ParkUI.park.residents.find((x) => x.id === id);
+            r.stamina = 10;
+            r.lvl = 10;
+            r.xp = 0;
+            G.ParkUI.open("profile", id);
+          }, who);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="profile"] [data-yard-card]'), "the Yard block");
+          await pshot(tag("4-yard-block"));
+          await realClick('.pk-pop[data-popup="profile"] [data-yard-card] [data-act="yard-practice"]');
+          await waitFor((id) => G.ParkUI.park.residents.find((x) => x.id === id).xp === 14, "the experience", who);
+          const st = await ev((id) => {
+            const r = G.ParkUI.park.residents.find((x) => x.id === id);
+            return { stamina: r.stamina, yard: G.ParkUI.park.parks[0].yard, saved: G.DB.save.park.parks[0].yard };
+          }, who);
+          if (st.stamina !== 7 || !st.yard || st.yard.ids.length !== 1) throw new Error(JSON.stringify(st));
+          await waitFor(() => /1 of 3 sessions today/.test(document.querySelector("[data-yard-card]").innerText), "the count");
+          const why = await text("[data-yard-why]");
+          if (!/has practised today/.test(why)) throw new Error(why);
+          await noOverflow("the profile");
+          await pshot(tag("5-practised"));
+          return `stamina ${st.stamina}, "${why}"`;
+        }));
+      alive =
+        alive &&
+        (await step("the Workshop popup's building card says what the Workshop saves; the release dialog names the Conservation Office", async () => {
+          await closeAll();
+          await ev(() => G.ParkUI.open("workshop"));
+          await waitFor(() => !!document.querySelector("[data-workshop-building]"), "the card");
+          const w = await text("[data-workshop-building]");
+          if (!/You have one: every craft here costs 20% less/.test(w)) throw new Error(w);
+          await pshot(tag("6-workshop"));
+          await closeAll();
+          const rid = await ev(() => {
+            const p = G.ParkUI.park;
+            const r = G.Park.addResident(p, 133, { park: p.parks[0].id, seed: 5, noRep: true });
+            G.Park.Storage.store(p, r.id);
+            G.ParkUI.open("release", r.id);
+            return r.id;
+          });
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="release"]'), "the release dialog");
+          const r = await text('.pk-pop[data-popup="release"]');
+          if (!/Conservation Office: \+25% research a release, daily limit \+50%/.test(r)) throw new Error(r.slice(0, 300));
+          await noOverflow("the release dialog");
+          await pshot(tag("7-release"));
+          await closeAll();
+          return "Workshop card and Office note shown";
+        }));
+      alive =
+        alive &&
+        (await step("on a phone every button of the Land card and the profile is 44 px and nothing scrolls sideways; no console errors", async () => {
+          let small = [];
+          await ev(() => G.ParkUI.open("land"));
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="land"]'), "the Land popup");
+          await noOverflow("the Land popup");
+          small = small.concat(await tooSmall(".pk-pop:not(.under) .btn"));
+          await closeAll();
+          await ev((id) => G.ParkUI.open("profile", id), who);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="profile"] [data-yard-card]'), "the profile");
+          await noOverflow("the profile");
+          small = small.concat(await tooSmall(".pk-pop:not(.under) [data-yard-card] .btn"));
+          if (vw < 700) await pshot(tag("8-phone"));
+          await closeAll();
+          if (vw < 700 && small.length) throw new Error(small.length + " buttons are under 44 px: " + small.slice(0, 4).join(", "));
+          return vw < 700 ? "44 px buttons on the phone" : "no overflow";
+        }));
+      return alive;
+    };
+
     let alive = true;
     if (DEV) alive = await devRun();
+    else if (FACILITIES) alive = await facilitiesRun();
     else if (SOCIAL) alive = await socialRun();
     else if (BOND) alive = await bondRun();
     else if (LEGENDS) alive = await legendsRun();

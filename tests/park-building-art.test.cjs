@@ -167,18 +167,20 @@ test('map: a plot draws its building or construction site with no manifest, with
   assert.equal(P.Art.any, false);
   for (const [biome, seed] of [['meadow', 7], ['forest', 3], ['lake', 11], ['cave', 5], ['power', 2], ['cold', 9]]) {
     const sc = P.Map.build(biome, seed);
-    assert.equal(sc.plots.filter(Boolean).length, 5, biome); // three buildings, the Nursery and the Research Lab
+    const found = sc.plots.filter(Boolean).length; // five at least (three buildings, the Nursery and the Research Lab); the last four (Training Yard, Workshop, Conservation Office, Trade Station) where the open ground has room at step 0
+    assert.ok(found >= 5 && found <= 9, `${biome}: ${found} plots`);
     sc.plots.forEach((pl, i) => {
+      if (!pl) return;
       for (const built of [true, false]) {
         const calls = [];
         assert.equal(sc.drawPlot({ drawImage: (...a) => calls.push(a) }, i, built), true, `${biome} plot ${i} ${built}`);
         assert.equal(calls.length, 1);
       }
     });
-    // what draw() adds for a park with no building built: the five construction sites
+    // what draw() adds for a park with no building built: a construction site for every plot there is
     const calls = [];
     sc.plotDraws.forEach(d => d.draw({ drawImage: (...a) => calls.push(a) }));
-    assert.equal(calls.length, 5);
+    assert.equal(calls.length, found);
   }
   // the page's frame (a drawable per plot) is pushed whenever the park hands its buildings over, art or not
   assert.match(read('js/park/map.js'), /if \(state && state\.buildings\) \{/);
@@ -219,7 +221,7 @@ test('edit overlay: the opaque blue block is gone: the plot only gets a tint and
     t.G.Park.BuildingArt.env.canvas = BA.env.canvas;
     pk.size = 7; // land for all four buildings (the Meadow has room for three beside its habitat)
     // the buildings built through the game's own rules; the others stay free plots
-    for (const id of Object.keys(H.BUILDINGS)) assert.equal(H.build(p, pk, id).ok, true, id);
+    for (const id of Object.keys(H.BUILDINGS).slice(0, 5)) assert.equal(H.build(p, pk, id).ok, true, id); // the Meadow holds its habitat and five buildings at size 7
     t.click('#park-bar [data-act="edit-toggle"]');
     await wait(40);
     assert.equal(t.ui.edit.active, true);

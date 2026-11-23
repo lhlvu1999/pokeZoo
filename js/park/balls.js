@@ -253,11 +253,13 @@ G.Park.Balls = (() => {
     const rc = recipe(tier);
     if (!rc)
       return { ok: false, why: "This ball is not made at the Workshop." };
-    const cost = {
+    // The Workshop building makes the coins and the berries of a craft cheaper (facilities.js); without one the cost is the plain recipe.
+    const plain = {
       coins: rc.coins || 0,
       rp: rc.rp || 0,
       berries: rc.berries || 0,
     };
+    const cost = G.Park.Facilities ? G.Park.Facilities.craftCost(p, plain) : plain;
     const base = { cost, rank: rc.rank, gives: rc.gives };
     if (E().rank(p.rep) < rc.rank)
       return Object.assign(

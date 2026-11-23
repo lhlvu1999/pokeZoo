@@ -16,7 +16,7 @@
 G.Park = G.Park || {};
 G.Park.RequestsConfig = (() => {
   const BOARD_SIZE = [2, 2, 3, 3, 4];
-  const MAX_SLOTS = 4;
+  const MAX_SLOTS = 5; // the rank's biggest board (4) and the Trade Station's one more (facilities.js)
 
   const REROLL = { free: 1, costs: [12, 20, 30, 40, 50], max: 6 };
   const REP_DAILY_CAP = 3;

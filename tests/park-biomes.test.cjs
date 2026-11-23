@@ -355,8 +355,8 @@ test('park map: deterministic per biome and step, stable ids, the old land keeps
     for (let seed = 1; seed <= 60; seed++) {
       const pl = M.build(b, seed * 7, 0).plots;
       if (pl.slice(0, 3).every(Boolean)) ok++;
-      if (pl.length === 5 && pl[3]) fourth++;
-      if (pl.length === 5 && pl[4]) fifth++;
+      if (pl.length >= 5 && pl[3]) fourth++;
+      if (pl.length >= 5 && pl[4]) fifth++;
     }
     assert.ok(ok >= 57, `${b}: ${ok}/60 parks have their three plots`);
     assert.ok(fourth >= 51, `${b}: ${fourth}/60 parks have the Nursery's plot`);
@@ -449,7 +449,7 @@ test('wild pools: still valid for each biome, a trail is drawn for each at every
 // ---------------- saves ----------------
 
 test('saves: the new biome ids are accepted, unknown ones repaired, repeated ones too; an old save is unchanged and the revision rule holds', () => {
-  assert.equal(P.VERSION, 20, 'the biomes added no stored field of their own: the version moved for the eggs (step 3), the shiny encounters (14), the visitor requests (15), the research tree (16) the legend trails (17) the favourite partner (18) and staff/seasons (19)');
+  assert.equal(P.VERSION, 21, 'the biomes added no stored field of their own: the version moved for the eggs (step 3), the shiny encounters (14), the visitor requests (15), the research tree (16) the legend trails (17) the favourite partner (18) and staff/seasons (19)');
   const p = P.create(7, 'Calm');
   p.rep = 999;
   p.coins = 1e6;

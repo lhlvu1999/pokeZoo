@@ -309,10 +309,11 @@ test('fences snap to their neighbours: rails follow the line, corners turn to th
 // ====================== the guard: nothing can block the gate, the sites or the residents ======================
 
 test('the guard: a wall of fences across the way is refused, a gate in it is accepted; the gate area stays free', () => {
-  const { p, pk, sc } = game();
+  // (a Forest park, row 12: in a Meadow every row now has a building plot in it, a gap that is open ground, so no row there can be walled off)
+  const { p, pk, sc } = game('forest', 7);
   const ses = D.begin(p, pk);
-  // try to wall off the top of the map with a full row of fence rails, left to right
-  const y = 5;
+  // try to wall off the map with a full row of fence rails, left to right
+  const y = 12;
   let refused = null;
   for (let x = 1; x < 23; x++) {
     const c = D.canPlace(p, pk, 'fence-rail', x, y, 0);

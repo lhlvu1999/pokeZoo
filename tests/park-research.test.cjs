@@ -234,7 +234,7 @@ test('the Research Lab is a real building: rank 3, 240 coins, one per park, one 
   assert.equal(H.canBuild(p, pk, 'research_lab').ok, false, 'one per park');
   assert.match(H.canBuild(p, pk, 'research_lab').why, /already built/);
   const sc = P.Map.build('meadow', 7);
-  assert.equal(sc.plots.length, 5);
+  assert.equal(sc.plots.length, 9, 'one plot per building: the last four came with the Training Yard, Workshop, Conservation Office and Trade Station');
   assert.ok(sc.plots[4], 'the Lab plot is found on this map');
   // its upkeep: 1, 1.5 and 2 coins a day on top of the park's own
   const base = H.upkeepOf(pk, p).coins;
@@ -407,6 +407,7 @@ test('buying: the whole tree can be bought with a level 3 Lab, in an order that 
 // ============================ equivalence: no research = exactly as before ============================
 
 // The hash of snapshot() recorded on the code of the commit before the tree (23f9590d). If a hook ever changes a plain number this fails.
+// (Unchanged by version 21 and the land policy: the four last buildings, their plots and the land policy B leave a plain game's numbers alone.)
 const GOLDEN_SNAPSHOT = '78380cf19ed0bc72';
 
 test('equivalence: a park with no research bought plays exactly as it did before the tree (health, ticks, upkeep, income, nursery, storage, medicine, requests, wild draws, the walk)', () => {
@@ -439,7 +440,7 @@ test('equivalence: the first four building plots of the map never moved, and pro
     for (const step of [0, 3, 7]) {
       const plots = P.Map.build(b, +seed, step).plots;
       same(plots.slice(0, 4).map(pl => pl && [pl.tx, pl.ty]), want, `${k} step ${step}`);
-      assert.equal(plots.length, 5);
+      assert.equal(plots.length, 9);
     }
   }
 });
@@ -483,12 +484,23 @@ test('the Lab\'s plot: where the original park has no room it is found in the fi
   assert.ok(missing1 <= 2, `after one expansion only ${missing1} of ${total} lack the Lab's plot`);
 });
 
-test('land: five buildings need six slots; Power Garden, Highland, Meadow, Coast and Lake get there, Forest, Cave, Cold Reserve, Swamp and Desert never do', () => {
+test('land: five buildings need six slots. Policy A (accept): Forest, Cave, Cold Reserve, Swamp and Desert never get there; policy B (the default): they get there at their last size step; C leaves the tables alone', () => {
   const first = b => {
     for (let step = 0; step <= 7; step++) if (H.land({ biome: b, size: step, buildings: [], habitats: { [b]: {} } }).total >= 6) return step;
     return null;
   };
-  same(B.open().map(x => [x.id, first(x.id)]), [['meadow', 6], ['forest', null], ['lake', 7], ['cave', null], ['power', 3], ['cold', null], ['swamp', null], ['highland', 5], ['coast', 6], ['desert', null]]);
+  const LP = P.LandPolicy;
+  assert.equal(LP.active, 'B', 'the shipped default');
+  const was = LP.use('A');
+  try {
+    same(B.open().map(x => [x.id, first(x.id)]), [['meadow', 6], ['forest', null], ['lake', 7], ['cave', null], ['power', 3], ['cold', null], ['swamp', null], ['highland', 5], ['coast', 6], ['desert', null]]);
+    LP.use('B');
+    same(B.open().map(x => [x.id, first(x.id)]), [['meadow', 6], ['forest', 7], ['lake', 7], ['cave', 7], ['power', 3], ['cold', 7], ['swamp', 7], ['highland', 5], ['coast', 6], ['desert', 7]]);
+    LP.use('C');
+    same(B.open().map(x => [x.id, first(x.id)]), [['meadow', 6], ['forest', null], ['lake', 7], ['cave', null], ['power', 3], ['cold', null], ['swamp', null], ['highland', 5], ['coast', 6], ['desert', null]]);
+  } finally {
+    LP.use(was);
+  }
 });
 
 // ============================ the effects at their hooks ============================
@@ -909,9 +921,9 @@ test('hook tracking: each new sighting counts double for the Shiny Sign (the dai
 // ============================ the save ============================
 
 test('save: version 16 - a new game has an empty research record and no Lab; an older save loads as it was and its revision goes up once', () => {
-  assert.equal(P.VERSION, 20);
+  assert.equal(P.VERSION, 21);
   const p = P.create(7, 'Calm');
-  assert.equal(p.v, 20);
+  assert.equal(p.v, 21);
   same(clone(p.research), { bought: {}, spent: 0 });
   assert.equal(p.parks[0].lab, 0);
   const old = clone(p);
@@ -920,7 +932,7 @@ test('save: version 16 - a new game has an empty research record and no Lab; an 
   delete old.research;
   delete old.parks[0].lab;
   const q = P.sanitize(old);
-  assert.equal(q.v, 20);
+  assert.equal(q.v, 21);
   assert.equal(q.rev, 10, 'the migrated copy wins a merge');
   same(clone(q.research), { bought: {}, spent: 0 });
   assert.equal(q.parks[0].lab, 0);

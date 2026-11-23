@@ -47,7 +47,7 @@ const prog = (p, pk, req) => R.progress(p, pk, req);
 
 test('the table: twelve templates with weights by rank, board sizes 2 / 2 / 3 / 3 / 4, rewards that grow, reroll prices that rise', () => {
   assert.deepEqual(arr(C.BOARD_SIZE), [2, 2, 3, 3, 4]);
-  assert.equal(C.MAX_SLOTS, Math.max(...C.BOARD_SIZE));
+  assert.equal(C.MAX_SLOTS, Math.max(...C.BOARD_SIZE) + 1, "the biggest board of a rank, plus the Trade Station's one more request");
   assert.equal(C.TEMPLATES.length, 12);
   assert.deepEqual(arr(C.TEMPLATES.map(t => t.id)), ['health', 'display', 'family', 'hatch', 'habitat', 'release', 'trip', 'build', 'friend', 'evolve', 'welcome', 'care']);
   assert.deepEqual(arr(Object.keys(R.LOGIC)).sort(), arr(C.TEMPLATES.map(t => t.id)).sort(), 'every template has its rules');
@@ -741,9 +741,9 @@ test('looking at a broken board never throws', () => {
 // ---------------- the save ----------------
 
 test('save: version 15 adds boards, reqs and stats.requests; an older save loads as it was and its revision goes up once', () => {
-  assert.equal(P.VERSION, 20, 'the research tree (16) and the legend trails (17) came after the visitor requests (15); the favourite partner (18) and staff and seasons (19) after them all');
+  assert.equal(P.VERSION, 21, 'the research tree (16) and the legend trails (17) came after the visitor requests (15); the favourite partner (18) and staff and seasons (19) after them all');
   const p = P.create(7, 'Calm');
-  assert.equal(p.v, 20);
+  assert.equal(p.v, 21);
   assert.deepEqual(clone(p.reqs), { day: 0, rep: 0 });
   assert.equal(p.stats.requests, 0);
   const old = clone(p);
@@ -752,7 +752,7 @@ test('save: version 15 adds boards, reqs and stats.requests; an older save loads
   delete old.reqs;
   delete old.stats.requests;
   const q = P.sanitize(old);
-  assert.equal(q.v, 20);
+  assert.equal(q.v, 21);
   assert.equal(q.rev, 8, 'the migrated copy wins a merge');
   assert.equal(q.parks[0].board, undefined, 'no board, no change: it is made on the next look');
   assert.deepEqual(clone(q.reqs), { day: 0, rep: 0 });

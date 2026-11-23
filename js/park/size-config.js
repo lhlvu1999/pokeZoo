@@ -193,8 +193,16 @@ G.Park.SizeConfig = (() => {
   const clampStep = (v) =>
     Number.isFinite(+v) ? Math.max(0, Math.min(MAX_STEP, Math.floor(+v))) : 0;
 
+  /** The land the active land policy adds at the last step of this biome (land-policy.js): 0 for every other step, and without a policy. */
+  function landBonus(biome, rows, step, max, policyId) {
+    const LP = G.Park.LandPolicy,
+      B = G.Park.Biomes;
+    if (!LP || !B || !B.has(biome)) return 0;
+    return LP.lastStepBonus(B.get(biome).land, rows, step, max, policyId);
+  }
+
   /**
-   * What the steps up to `step` add together, for a biome: { step, max, w, h, space, land, duty, guests, decor, upkeep: { coins,
+   * What the steps up to `step` add together, for a biome: { step, max, w, h, space, land (the rows plus what the land policy adds at the last step), landRows (the rows alone), duty, guests, decor, upkeep: { coins,
    * berries } } (all zero at step 0). A biome with no table counts as one that cannot grow: max 0.
    */
   function at(biome, step) {
@@ -205,6 +213,7 @@ G.Park.SizeConfig = (() => {
       max,
       space: 0,
       land: 0,
+      landRows: 0,
       duty: 0,
       guests: 0,
       decor: 0,
@@ -213,7 +222,7 @@ G.Park.SizeConfig = (() => {
     for (let i = 1; i <= n; i++) {
       const r = rowOf(biome, i);
       t.space += r.space;
-      t.land += r.land;
+      t.landRows += r.land;
       t.duty += r.duty;
       t.guests += r.guests;
       t.decor += r.decor;
@@ -222,6 +231,7 @@ G.Park.SizeConfig = (() => {
     }
     t.upkeep.coins = round2(t.upkeep.coins);
     t.upkeep.berries = round2(t.upkeep.berries);
+    t.land = t.landRows + landBonus(biome, t.landRows, n, max);
     return Object.assign(t, { w: geometry(n).w, h: geometry(n).h });
   }
 
@@ -247,6 +257,7 @@ G.Park.SizeConfig = (() => {
     geometry,
     clampStep,
     at,
+    landBonus,
     next,
     rowOf,
     capOf,

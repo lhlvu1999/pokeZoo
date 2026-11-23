@@ -133,7 +133,7 @@ G.Park.Legends = (() => {
       case "clean":
         return Math.floor(pk.habitats[pk.biome].clean);
       case "buildings":
-        return H().land(pk).used - 1; // the main habitat holds one land slot; buildings and extra zones hold the others
+        return H().things(pk); // buildings and extra zones (the main habitat's own slot, if the land policy gives it one, is not counted)
       case "plant":
         return Math.max(0, placedOf(pk, row.kinds) - int(st.base[objId(row)]));
       default:
@@ -932,7 +932,7 @@ G.Park.Legends = (() => {
     if (o.kind === "clean" && !(o.v >= 50 && o.v <= 95)) bad.push("cleanliness out of reach");
     if (o.kind === "buildings") {
       const land = bio.land + G.Park.SizeConfig.at(t.biome, 0).land;
-      if (!(o.n <= land - 1 && o.n <= Object.keys(H().BUILDINGS).length)) bad.push("more buildings than the land holds");
+      if (!(o.n <= G.Park.LandPolicy.things(land) && o.n <= Object.keys(H().BUILDINGS).length)) bad.push("more buildings than the land holds");
     }
     if (o.kind === "plant") {
       const items = (o.kinds || []).map((k) => Dc().item(k));

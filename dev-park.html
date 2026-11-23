@@ -175,7 +175,10 @@
 <script defer src="js/explore/render.js"></script>
 <script defer src="js/park/biomes.js"></script>
 <!-- park size: the expansion steps of every biome, in tables (read by the map, the habitats and the rules) -->
+<!-- the land policy switch (A, B or C: design doc 22.5) and the numbers of the Training Yard, Workshop, Conservation Office and Trade Station -->
+<script defer src="js/park/land-policy.js"></script>
 <script defer src="js/park/size-config.js"></script>
+<script defer src="js/park/facilities-config.js"></script>
 <script defer src="js/park/economy.js"></script>
 <!-- the Research Lab and the research tree: the numbers and the table of nodes, then the rules (read by the habitats, the park, the walk host and the screens) -->
 <script defer src="js/park/research-config.js"></script>
@@ -213,6 +216,7 @@
 <script defer src="js/park/building-art.js"></script>
 <script defer src="js/park/egg-art.js"></script>
 <script defer src="js/park/habitats.js"></script>
+<script defer src="js/park/facilities.js"></script>
 <script defer src="js/park/map.js"></script>
 <!-- the camera of the scene: pan and zoom steps, pointer to world and tile -->
 <script defer src="js/park/view.js"></script>
@@ -258,6 +262,7 @@
 <script defer src="js/ui/park-bond-ui.js"></script>
 <script defer src="js/ui/park-events-ui.js"></script>
 <script defer src="js/ui/park-trainer-ui.js"></script>
+<script defer src="js/ui/park-facilities-ui.js"></script>
 <!-- dev:begin -->
 <!-- DEV MODE: active only when this page is opened with ?dev in its address (each script does nothing without it).
      A SANDBOX save of its own, a DEV popup and a side drawer to test everything quickly. Development page only:

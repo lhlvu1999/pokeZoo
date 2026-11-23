@@ -88,8 +88,8 @@ test("sanitize and merge keep hired staff and spotlight progress", () => {
   Se.mergeInto(win, a);
 });
 
-test("park save version is 20 after sanitize", () => {
+test("park save version is 21 after sanitize", () => {
   const p = scratch();
   P.sanitize(p);
-  assert.equal(p.v, 20);
+  assert.equal(p.v, 21);
 });

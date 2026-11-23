@@ -583,9 +583,9 @@ test('buildings: each plot draws the finished building or its construction site,
     for (const [biome, seed] of [['meadow', 7], ['forest', 3], ['lake', 11], ['cave', 5]]) {
       const sc = M.build(biome, seed),
         ids = Object.keys(H.BUILDINGS);
-      assert.equal(sc.plots.length, 5, 'one plot per building');
+      assert.equal(sc.plots.length, ids.length, 'one plot per building (nine: the last four are the Training Yard, Workshop, Conservation Office and Trade Station)');
       sc.plots.forEach((pl, i) => {
-        assert.ok(pl, `${biome}: plot ${i} found`);
+        if (!pl) return assert.ok(i >= 5, `${biome}: plot ${i} found (only the last four may be missing at step 0: a crowded biome finds them in a strip)`);
         const art = H.BUILDINGS[ids[i]].art;
         calls.length = 0;
         assert.equal(sc.drawPlot(null, i, true), true);
@@ -616,7 +616,8 @@ test('buildings: without the art every plot still draws its code-drawn building 
   p.rep = 100;
   const pk = p.parks[0],
     sc = D.sceneOf(pk);
-  assert.equal(sc.plots.length, 5);
+  assert.equal(sc.plots.length, Object.keys(P.Habitats.BUILDINGS).length);
+  assert.ok(sc.plots.every(Boolean), 'every plot of this meadow is found');
   sc.plots.forEach((pl, i) => {
     for (const built of [true, false]) {
       const rec = recorder();
@@ -631,10 +632,10 @@ test('buildings: without the art every plot still draws its code-drawn building 
     }
   });
   // what the map adds to every frame when it is given the buildings of the park: one drawable per plot, whatever the art
-  assert.equal(sc.plotDraws.length, 5);
+  assert.equal(sc.plotDraws.length, 9);
   const rec = recorder();
   sc.plotDraws.forEach(d => d.draw(rec));
-  assert.equal(rec.calls.filter(c => c[0] === 'drawImage').length, 5);
+  assert.equal(rec.calls.filter(c => c[0] === 'drawImage').length, 9);
 });
 
 test('buildings: the delivered art wins when it draws; the code-drawn sprite is the fallback only while it does not (loading, failed, missing)', () => {

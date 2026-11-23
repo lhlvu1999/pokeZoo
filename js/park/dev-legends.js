@@ -97,7 +97,7 @@
   /** Raises the park's land use to `n` slots with the buildings the rank allows. */
   function develop(p, pk, n) {
     for (const id of ["welcome", "berry_garden", "care_center", "nursery", "research_lab"]) {
-      if (H.land(pk).used - 1 >= n) break;
+      if (H.things(pk) >= n) break;
       if (H.canBuild(p, pk, id).ok) H.build(p, pk, id);
     }
   }

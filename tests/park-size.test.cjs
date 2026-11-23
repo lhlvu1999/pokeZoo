@@ -44,20 +44,20 @@ function fingerprint(s) {
   const props = s.props.map(o => [o.id, o.type, o.tx, o.ty, o.solid].join(':')).join(',');
   return [fnv(t), fnv(props), s.props.length, fnv(JSON.stringify(s.sites)), fnv(JSON.stringify(s.plots)), fnv([...s.reach].sort().join(';')), fnv(JSON.stringify(s.water))];
 }
-// (the terrain / reserved fingerprint [0] and the plots [4] include the Nursery's plot (the fourth anchor) and the Research Lab's (the fifth, version 16); the first four plots, props, sites, reach and water are exactly as before: tests/park-research.test.cjs compares them with the earlier generator)
+// (the terrain / reserved fingerprint [0] and the plots [4] include the Nursery's plot (the fourth anchor), the Research Lab's (the fifth, version 16) and the four last buildings' (version 21); the first four plots, props, sites, reach and water are exactly as before: tests/park-research.test.cjs compares them with the earlier generator)
 const GOLDEN = {
-  'meadow:7': ['2d1927f3', '66c8235b', 19, 'd9511175', 'a5eca9ca', '59d226f6', 'bdaf0942'],
-  'meadow:12345': ['93ad16fd', '9ee0c307', 19, '1362d220', 'e57b870e', '98bf64cf', 'af7efd9c'],
-  'meadow:31337': ['efc008ab', 'ecdac1fa', 21, '5b60d567', '6f8df793', '9fc4f395', 'ec88bd35'],
-  'forest:7': ['a8f56d2d', '2e5431f0', 38, '0bf45111', '8187f5be', '8caa32cd', '85ae69be'],
-  'forest:12345': ['17e0ce5d', '69bd5b8c', 37, '2c3094b4', '7f54d484', 'ceb57727', '47fea1c1'],
-  'forest:31337': ['73df9991', 'a2dbf970', 35, 'de73e07a', '39d5df51', 'd6e9d423', '97c55a6f'],
-  'lake:7': ['f4a0504f', '8d9d8e11', 14, '638d3cf6', '3b02e90a', 'c12be4ea', '7dce72e1'],
-  'lake:12345': ['5412903f', 'c055113a', 13, '3e801d24', '3f1fc550', '1d9e5513', '44b28fa4'],
-  'lake:31337': ['e7db28cd', '8d183408', 14, 'ebadb677', '107a16e2', 'da0a7e10', '39c29501'],
-  'cave:7': ['20ac62d3', '1955e56b', 18, '402f1506', '12ffabff', '85575ada', '9943647f'],
-  'cave:12345': ['cfc09077', '4ed84a66', 18, 'c6e60f97', 'a1e294ac', '067da646', '7e9bfdc8'],
-  'cave:31337': ['72016dbf', '9ffa4c73', 18, 'ecfe3aa9', 'a01a2292', 'b0675391', '6d0cbf23'],
+  'meadow:7': ['aa016d43', '66c8235b', 19, 'd9511175', '5bca4d7a', '59d226f6', 'bdaf0942'],
+  'meadow:12345': ['c9dc65d9', '9ee0c307', 19, '1362d220', '3a888fd7', '98bf64cf', 'af7efd9c'],
+  'meadow:31337': ['0b1431fb', 'ecdac1fa', 21, '5b60d567', '71de26e4', '9fc4f395', 'ec88bd35'],
+  'forest:7': ['2e72efd9', '2e5431f0', 38, '0bf45111', 'eec48964', '8caa32cd', '85ae69be'],
+  'forest:12345': ['40a99b49', '69bd5b8c', 37, '2c3094b4', '6156e03e', 'ceb57727', '47fea1c1'],
+  'forest:31337': ['73df9991', 'a2dbf970', 35, 'de73e07a', '5bbb812d', 'd6e9d423', '97c55a6f'],
+  'lake:7': ['f4a0504f', '8d9d8e11', 14, '638d3cf6', '7b2a1416', 'c12be4ea', '7dce72e1'],
+  'lake:12345': ['5412903f', 'c055113a', 13, '3e801d24', '5eb291fc', '1d9e5513', '44b28fa4'],
+  'lake:31337': ['7669fb25', '8d183408', 14, 'ebadb677', 'a42ded10', 'da0a7e10', '39c29501'],
+  'cave:7': ['1a706b5b', '1955e56b', 18, '402f1506', '6dfdbf67', '85575ada', '9943647f'],
+  'cave:12345': ['e3af8157', '4ed84a66', 18, 'c6e60f97', '4ead7942', '067da646', '7e9bfdc8'],
+  'cave:31337': ['72016dbf', '9ffa4c73', 18, 'ecfe3aa9', '3acb0d7e', 'b0675391', '6d0cbf23'],
 };
 
 /** A game with rich balances (rank 5) whose first park is `biome`. */
@@ -405,7 +405,8 @@ test('what a step changes: space, land, job slots, guests, decoration capacity a
       const h = H.health(p, pk);
       const msg = `${b} step ${s}`;
       assert.equal(h.capacity.max, bio.habitat.capacity + want.space, msg + ' space');
-      assert.equal(h.land.total, bio.land + want.land, msg + ' land');
+      // the rows' land, plus what the land policy adds at the last step (land-policy.js: B, the default, makes five buildings fit everywhere)
+      assert.equal(h.land.total, bio.land + want.land + P.LandPolicy.lastStepBonus(bio.land, want.land, s, SC.MAX_STEP), msg + ' land');
       assert.equal(H.defOf(pk).dutySlots, bio.habitat.dutySlots + want.duty, msg + ' duty');
       assert.equal(H.guests(p, pk).max, bio.guests + want.guests, msg + ' guests');
       assert.equal(D.capacityOf(5, pk), 280 + want.decor, msg + ' decoration capacity');

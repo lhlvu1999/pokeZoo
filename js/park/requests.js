@@ -53,6 +53,9 @@ G.Park.Requests = (() => {
   const rankOf = (p) => E().rank(p.rep);
   const hasWelcome = (pk) => !!pk && pk.buildings.includes("welcome");
   const sizeFor = (rk) => C().BOARD_SIZE[clamp(Math.floor(rk) || 1, 1, 5) - 1];
+  /** The Trade Station of a park (facilities.js) adds requests and free rerolls to ITS board: { slots, rerolls } (zeros without one). */
+  const stationOf = (pk) => (G.Park.Facilities ? G.Park.Facilities.boardBonus(pk) : { slots: 0, rerolls: 0 });
+  const boardSize = (p, pk) => sizeFor(rankOf(p)) + stationOf(pk).slots;
   const byRank = (arr, rk) => arr[clamp(rk, 1, arr.length) - 1];
   const biomeFactor = (pk) => (C().SCALE.biome[pk.biome] != null ? C().SCALE.biome[pk.biome] : 1);
   const scaled = (n, pk) => Math.max(1, Math.round(n * biomeFactor(pk)));
@@ -642,7 +645,7 @@ G.Park.Requests = (() => {
   function ensure(p, pk) {
     if (!hasWelcome(pk)) return null;
     const b = board(pk) || (pk.board = newBoard(p));
-    const size = sizeFor(rankOf(p));
+    const size = boardSize(p, pk);
     while (b.slots.length < size) {
       const req = draw(p, pk, b, b.slots.length);
       if (!req) break;
@@ -777,8 +780,9 @@ G.Park.Requests = (() => {
     const b = board(pk),
       R = C().REROLL;
     const used = b && b.rerolls.day === dayIndex(now) ? int(b.rerolls.n) : 0;
-    const free = used < R.free;
-    const cost = free ? 0 : R.costs[Math.min(R.costs.length - 1, used - R.free)];
+    const freeN = R.free + stationOf(pk).rerolls; // the Trade Station gives its park more free rerolls
+    const free = used < freeN;
+    const cost = free ? 0 : R.costs[Math.min(R.costs.length - 1, used - freeN)];
     const info = { used, left: Math.max(0, R.max - used), cost, free, max: R.max, ok: true, why: "" };
     if (!b) return Object.assign(info, { ok: false, why: "There is no board here." });
     if (used >= R.max) return Object.assign(info, { ok: false, why: `The visitors have no more ideas today (${R.max} rerolls a day).` });
@@ -842,7 +846,7 @@ G.Park.Requests = (() => {
    */
   function summary(p, pk, now = Date.now()) {
     const rank = rankOf(p);
-    const out = { locked: false, why: "", size: sizeFor(rank), rank, slots: [], ready: 0, done: 0, rep: { today: repToday(p, now), cap: C().REP_DAILY_CAP } };
+    const out = { locked: false, why: "", size: boardSize(p, pk), rank, slots: [], ready: 0, done: 0, rep: { today: repToday(p, now), cap: C().REP_DAILY_CAP } };
     if (!hasWelcome(pk)) {
       const w = H().BUILDINGS.welcome;
       return Object.assign(out, { locked: true, why: `Visitors only leave requests where there is a Welcome Center. Build one in ${pk.name} (${w.cost} coins, one land slot).` });
@@ -887,7 +891,7 @@ G.Park.Requests = (() => {
   /** A whole board for a park as a pure draw: `o` = { day, gen }. Nothing is saved. → [request] */
   function makeBoard(p, pk, o = {}) {
     const day = o.day != null ? o.day : int(p.day),
-      size = sizeFor(rankOf(p)),
+      size = boardSize(p, pk),
       slots = [];
     const cnt = {};
     for (let i = 0; i < size; i++) {

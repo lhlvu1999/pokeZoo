@@ -65,6 +65,12 @@ G.Park.Map = (() => {
     [14, 2],
     [19, 2], // the Nursery (the fourth building of habitats.js BUILDINGS): the first three never move, plots are found in order
     [18, 9], // the Research Lab (the fifth): lower right, so the first four plots never move
+    // The last four buildings of habitats.js BUILDINGS (facilities.js), in that order; the first five plots never move. A second row below the first,
+    // clear of the berry garden, the gate and the Lab; a plot with no room there is looked for in the strips the park has grown by, like the Lab's.
+    [4, 6], // the Training Yard
+    [8, 6], // the Workshop
+    [12, 6], // the Conservation Office
+    [20, 12], // the Trade Station
   ];
 
   /** G.Tiles palette index of a biome's `tiles` setting: a number, 'park:<id>' (a park-only palette) or the name of a rift arena. */

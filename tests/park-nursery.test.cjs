@@ -42,7 +42,8 @@ const unique = (p, m) => assert.equal(new Set(live(p)).size, live(p).length, m |
 test('the Nursery is a real building: rank 2, 150 coins, one per park, one land slot, a plot on the map', () => {
   const b = H.BUILDINGS.nursery;
   assert.deepEqual([b.name, b.cost, b.rank, b.art], ['Nursery', 150, 2, 'nursery']);
-  assert.equal(Object.keys(H.BUILDINGS).length, 5, 'welcome, berry garden, care center, nursery and the Research Lab');
+  assert.equal(Object.keys(H.BUILDINGS).length, 9, 'welcome, berry garden, care center, nursery, the Research Lab, then the Training Yard, Workshop, Conservation Office and Trade Station');
+  assert.deepEqual(Array.from(Object.keys(H.BUILDINGS).slice(0, 5)), ['welcome', 'berry_garden', 'care_center', 'nursery', 'research_lab'], 'the first five never moved: their plots on the map are the same');
   const p = P.create(7, 'Calm');
   const pk = p.parks[0];
   pk.size = 3;
@@ -68,7 +69,7 @@ test('the Nursery is a real building: rank 2, 150 coins, one per park, one land 
   assert.match(H.canBuild(q, q.parks[0], 'nursery').why, /no free land/);
   // the map has a plot for it
   const sc = P.Map.build('meadow', 7);
-  assert.equal(sc.plots.length, 5);
+  assert.equal(sc.plots.length, 9, 'one plot per building');
   assert.ok(sc.plots[3], 'the Nursery plot is found');
 });
 

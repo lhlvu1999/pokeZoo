@@ -51,6 +51,7 @@ G.ParkUI = (() => {
     BondUI = G.ParkBondUI, // the favourite partner, the speech bubbles and the bond moments (js/ui/park-bond-ui.js)
     ResearchUI = G.ParkResearchUI, // the Research Lab and the research tree: its cards, the tree popup, its confirm step and the alert (js/ui/park-research-ui.js)
     EventsUI = G.ParkEventsUI, // specialist staff, seasons and conservation spotlights (js/ui/park-events-ui.js)
+    FacUI = G.ParkFacilitiesUI, // the Training Yard block, the Workshop card and the notes of the last four buildings (js/ui/park-facilities-ui.js)
     TrainerUI = G.ParkTrainerUI, // the trainer card, the park snapshot and the Trainer book (js/ui/park-trainer-ui.js)
     Edit = G.ParkEditUI;
   const $ = (id) => document.getElementById(id);
@@ -1145,7 +1146,7 @@ G.ParkUI = (() => {
       <ul class="pk-limits">
         <li><b>Size</b> ${sz.step}/${sz.max} <span class="pk-muted">${sz.w} x ${sz.h} tiles${sz.atMax ? "; the largest this park can be" : `; next: ${sz.next.w} x ${sz.next.h} tiles, +${sz.next.space} space for ${sz.next.price} coins (rank ${sz.next.rank}), in Land and buildings`}</span></li>
         <li><b>Space</b> ${hl.capacity.used}/${hl.capacity.max} <span class="pk-muted">size units; base ${def.capacity}${sz.space.size ? `, +${sz.space.size} from park size` : ""}${pk.habitats[pk.biome].fence ? `, +${def.fenceCapacity} fence` : `, +${def.fenceCapacity} when the fence is repaired`}; up to ${sz.space.cap} from the habitat and its size alone</span></li>
-        <li><b>Land</b> ${hl.land.used}/${hl.land.total} <span class="pk-muted">slots: the habitat, extra zones and buildings</span></li>
+        <li><b>Land</b> ${hl.land.used}/${hl.land.total} <span class="pk-muted">slots: ${P.LandPolicy.habitatCost() ? "the habitat, " : ""}extra zones and buildings</span></li>
         <li><b>Guests</b> ${g.n}/${g.max} <span class="pk-muted">species that prefer another habitat; once full, no more can move in (residents already here stay)</span></li>
         <li><b>Upkeep</b> ${costText(up.cost)} a day <span class="pk-chip ${up.short ? "no" : "ok"}">${esc(up.label)}</span>
           <span class="pk-muted">${up.short ? "Visitors tip half and comfort drops until it is paid. Nothing else is harmed." : "Taken from the shared coins and berries."}</span></li>
@@ -1179,7 +1180,7 @@ G.ParkUI = (() => {
       ),
       ...pk.buildings.map(
         (b) =>
-          `<li class="pk-bld">${bldIco(b)}<span><b>${esc(H.BUILDINGS[b].name)}</b> <span class="pk-muted">${esc(H.BUILDINGS[b].text)}</span></span></li>`,
+          `<li class="pk-bld">${bldIco(b)}<span><b>${esc(H.BUILDINGS[b].name)}</b> <span class="pk-muted">${esc(H.BUILDINGS[b].text + FacUI.landNote(p, pk, b))}</span></span></li>`,
       ),
     ].join("");
     const btn = (act, arg, label, c, pic = "") =>
@@ -1209,7 +1210,7 @@ G.ParkUI = (() => {
         ),
       );
     return `<div class="pk-card"><h3>Land <span class="pk-muted">${hl.land.used}/${hl.land.total} slots</span></h3>
-      <ul class="pk-limits"><li><b>${esc(bio.habitat.name)} habitat</b> <span class="pk-muted">The main habitat takes one slot.</span></li>${built}</ul>
+      <ul class="pk-limits"><li><b>${esc(bio.habitat.name)} habitat</b> <span class="pk-muted">${P.LandPolicy.habitatCost() ? "The main habitat takes one slot." : "The main habitat takes no slot: all the land is for zones and buildings."}</span></li>${built}</ul>
       ${buildBtns.concat(zoneBtns).join("") || '<p class="pk-muted">Everything this park allows is built.</p>'}</div>`;
   }
 
@@ -1330,6 +1331,7 @@ G.ParkUI = (() => {
             ${bar("Stamina", r.stamina * 10, `${Math.floor(r.stamina)}/${P.MAX_STAMINA}`)}${bar("Happiness", r.happy, r.happy)}${bar("Friendship", r.friend, Math.floor(r.friend))}</div></div>
         ${nickBlock(r)}
         ${BondUI.profileBlock(p, r)}
+        ${FacUI.profileBlock(p, r)}
         <p><b>${sk.name}</b>: ${sk.text}</p>
         ${r.legend ? `<p class="pk-muted" data-guardian-note>${name(r)} stays by its own choice and guards ${esc(pk.name)}: it does not work, go on expeditions, move to another park, evolve or have eggs, and it is never released. It can rest in Storage.</p>` : ""}
         <p class="pk-muted">Lives in ${esc(pk.name)}. ${esc(fit.text)}</p>
@@ -1349,14 +1351,16 @@ G.ParkUI = (() => {
           ? `${speciesName} has been released ${rw.prior} times: no more research from this species`
           : `${speciesName} has been released ${rw.prior} ${rw.prior === 1 ? "time" : "times"} before: it pays x${rw.mul}`,
       );
+    const cap = Math.round(R.dailyCap * P.Facilities.releaseMods(p).capMul); // the Conservation Office raises it (1 without one)
     if (rw.capped || (rw.left <= 0 && rw.scaled > 0))
       parts.push(
-        `the daily limit of ${R.dailyCap} research from releases is reached today, so it pays ${rw.rp}`,
+        `the daily limit of ${cap} research from releases is reached today, so it pays ${rw.rp}`,
       );
-    else if (rw.left < R.dailyCap)
+    else if (rw.left < cap)
       parts.push(
-        `${rw.left} of today's ${R.dailyCap} release research is still open`,
+        `${rw.left} of today's ${cap} release research is still open`,
       );
+    if (P.Facilities.releaseMods(p).rpMul > 1 && rw.scaled > 0) parts.push(FacUI.officeNote(p).replace(/\.$/, ""));
     return parts.length
       ? `<p class="pk-muted">${esc(parts.join("; "))}.</p>`
       : "";
@@ -2637,6 +2641,7 @@ G.ParkUI = (() => {
         else if (LegendsUI.handles(a)) LegendsUI.act(a, el); // the legend trails: start, answer, a card of the trust scene
         else if (BondUI.handles(a)) BondUI.act(a, el); // the partner, Talk, the bond moments and the Account switch
         else if (EventsUI && EventsUI.handles(a)) EventsUI.act(a, el, { p }); // staff hire, conservation spotlight
+        else if (FacUI.handles(a)) FacUI.act(a, el); // the Training Yard: practise
         else if (TrainerUI.handles(a)) TrainerUI.act(a, el); // the trainer card: profile, share, look at a code, the book
         break;
     }
@@ -3127,6 +3132,7 @@ G.ParkUI = (() => {
   /** The Workshop: from Evolve it has a way back; opened from the Bag (on top of it) the close button returns there. */
   const workshopBody = () =>
     (stack.length > 1 ? "" : backLink("evolve", "Evolve")) +
+    FacUI.workshopCard(p) +
     EvUI.workshop(p, workshopPick) +
     `<div class="pk-actions pk-links"><button type="button" class="btn small" data-act="${isOpen("bag") ? "popup-close" : "goto"}" data-arg="bag">${ico("bag", 14)} Bag…</button>
       <button type="button" class="btn small" data-act="push" data-arg="research">${ico("book", 14)} Research tree…</button></div>`;
@@ -3881,6 +3887,7 @@ G.ParkUI = (() => {
     RequestsUI.init({ park: () => p, cur, esc, ico, toast, changed, popupIds: () => stack.map((e) => e.id) });
     ResearchUI.init({ park: () => p, cur, esc, ico, strip, stat, toast, changed, push: (id, arg) => pushPopup(id, arg), closeTop: () => closePopup(), popupIds: () => stack.map((e) => e.id) });
     if (EventsUI) EventsUI.init({ esc, toast, changed });
+    FacUI.init({ park: () => p, esc, toast, changed });
     TrainerUI.init({ park: () => p, esc, spr, bar, toast, changed, render });
     LegendsUI.init({
       park: () => p,

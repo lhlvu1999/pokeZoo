@@ -873,7 +873,7 @@ test('sanitize repairs tampered multi-park saves: biomes, duplicates, caps, over
   const p0 = q.parks[0];
   assert.deepEqual(clone(p0.habitats.meadow), { clean: 0, fence: 1 });
   assert.equal(p0.upkeep.short, 10);
-  const freeLand = B.get('meadow').land - 1 - Object.keys(p0.habitats).filter(k => k !== 'meadow').length;
+  const freeLand = P.LandPolicy.things(B.get('meadow').land) - Object.keys(p0.habitats).filter(k => k !== 'meadow').length;
   assert.deepEqual(clone(p0.buildings), ['welcome', 'care_center'].slice(0, freeLand));
   assert.ok(H.land(p0).used <= H.land(p0).total, 'land is never over-used');
   assert.ok(!('cave' in p0.habitats), 'a zone the biome does not allow is dropped');
