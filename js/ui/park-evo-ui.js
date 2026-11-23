@@ -225,7 +225,7 @@ G.ParkEvoUI = (() => {
             ? `Evolved from ${S.name(h.from)} into ${S.name(h.to)} at level ${h.lvl}`
             : h.k === "bond"
               ? `Bond exchange with ${S.name(h.to)}`
-              : h.k === "rescue"
+              : h.k === "hatch" ? P.Nursery.historyLine(h, (P.parkOf(p, h.park) || {}).name) : h.k === "rescue"
                 ? `Helped a hurt ${S.name(h.to)} on an expedition`
                 : `Learned ${h.m ? EC.LESSONS[h.m].name : "a move"}`;
         return `<li>${u.esc(txt)} <span class="pk-muted">${when}</span></li>`;
@@ -309,7 +309,7 @@ G.ParkEvoUI = (() => {
           .map(
             (r) => `<div class="pk-slot full">${u.spr(r.dex, 40, { scale: 1, h: 36 })}<div class="grow"><b>${u.name(r)}</b> <span class="pk-muted">Lv ${r.lvl}</span><br>
               <span class="pk-chip">In storage: withdraw to evolve</span></div>
-              <button type="button" class="btn small" data-act="store-open" data-id="${r.id}">Open in Storage</button></div>`,
+              <button type="button" class="btn small" data-act="store-open" data-id="${r.id}">${u.ico("storage", 14)} Open in Storage</button></div>`,
           )
           .join("")}</details>`
       : "";
@@ -418,6 +418,7 @@ G.ParkEvoUI = (() => {
     let t = 0,
       last = performance.now(),
       sounded = false;
+    if (G.Park && G.Park.Audio) G.Park.Audio.onEvent("evo.charge", { dex: from }); // the old form calls, then the glow and flash build up
     const fx = cv.width / 2,
       fy = cv.height * 0.82;
     const k = (a) => {
@@ -473,7 +474,9 @@ G.ParkEvoUI = (() => {
         if (!sounded) {
           sounded = true;
           try {
-            if (G.Audio) G.Audio.sfx("levelup");
+            // the park's evolution sounds (js/park/audio.js): the reveal hit, the fanfare and the new form's cry; the game's own chime without it
+            if (G.Park && G.Park.Audio) G.Park.Audio.onEvent("evo.reveal", { dex: to });
+            else if (G.Audio) G.Audio.sfx("levelup");
           } catch (e) {
             /* sound is optional */
           }

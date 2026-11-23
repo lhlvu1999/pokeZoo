@@ -420,6 +420,56 @@ test('icons: delivered art becomes an <img> at the asked size with the right alt
   assert.equal(UI.resFor(72, 48), 1);
 });
 
+const NINE = ['bag', 'storage', 'mark-injured', 'mark-rescued', 'mark-sighting', 'mark-objective', 'mark-gate', 'mark-landmark', 'mark-leader'];
+
+test('the nine icons delivered later (bag, storage, mark-*): the coverage tool counts them as delivered, with both prepared copies, and the manifests list them', () => {
+  const r = report();
+  const inPack = NINE.filter(n => r.missing.includes('icons/' + n) || r.extra.includes('icons/' + n));
+  eq(inPack, [], 'none of them is missing or unknown to the pack');
+  eq([r.noReady, r.readyWrongSize, r.readyOrphan], [[], [], []]);
+  const d = delivered().icons;
+  for (const n of NINE) {
+    assert.ok(d[n], n + ' is on disk');
+    assert.ok(have('icons', n), n + ' is in manifest.json');
+    assert.ok(manifest.ready['icons/' + n] && manifest.ready['icons/' + n]['1'] && manifest.ready['icons/' + n]['2'], n + ' has its 1x and 2x prepared files');
+    assert.ok(fs.existsSync(path.join(root, 'assets/park/ready/icons/' + n + '.png')) && fs.existsSync(path.join(root, 'assets/park/ready/1x/icons/' + n + '.png')), n + ' prepared files exist');
+  }
+  const js = fs.readFileSync(path.join(root, 'assets/park/manifest.js'), 'utf8');
+  for (const n of NINE) assert.ok(js.includes('"icons/' + n + '.png"'), n + ' is in manifest.js');
+});
+
+test('the nine icons: bag and storage resolve through the screens\' resolver (art wins, the code-drawn icon is the fallback); the markers come out through the walk hook as 16 x 16 cells at both resolutions', async () => {
+  const dims = {};
+  for (const n of NINE) dims[`assets/park/icons/${n}.png`] = [128, 128];
+  const S = sandbox({ dims });
+  const { A, UI, G } = S;
+  assert.equal(UI.ico('bag', 14), '<code-icon bag 14>', 'no art: the code-drawn satchel');
+  assert.equal(UI.ico('storage', 14), '<code-icon storage 14>');
+  eq(UI.refOf('bag'), ['icons', 'bag', 'bag']);
+  eq(UI.refOf('storage'), ['icons', 'storage', 'storage']);
+  A.setManifest(NINE.map(n => `icons/${n}.png`));
+  NINE.forEach(n => A.image('icons', n));
+  await tick();
+  assert.match(UI.ico('bag', 20, 'Bag'), /^<img class="pix pk-art " src="data:fake;16x16" width="20" height="20" alt="Bag"/, 'art wins');
+  assert.match(UI.ico('storage', 32), /src="data:fake;32x32" width="32"/, 'a big one uses the 2x picture');
+  assert.match(UI.ico('storage', 14), /^<img/);
+  // the walk's art source: one cached descriptor per marker and resolution, the cell is 16 x 16 art pixels
+  for (const n of NINE.filter(n => n.startsWith('mark-'))) {
+    const a = A.forExplore('icons', n),
+      b = A.forExplore('icons', n, 1);
+    eq([a.w, a.h, b.w, b.h], [16, 16, 16, 16], n);
+    assert.notEqual(a, b, n + ': one descriptor per resolution');
+    assert.equal(A.forExplore('icons', n), a, n + ': cached (the walk asks every frame)');
+    eq([a.dx, a.dy], [0, 0], n + ': icons are laid out by the caller (no fit offset)');
+  }
+  // the module reads them through its own hook, never through js/park
+  G.Explore.Config.setArt(A.forExplore);
+  assert.ok(G.Explore.Config.art('icons', 'mark-leader', 2).img, 'the hook hands the picture over');
+  assert.equal(G.Explore.Config.art('icons', 'mark-nothing'), null);
+  A.setManifest([]);
+  assert.equal(G.Explore.Config.art('icons', 'mark-leader', 2), null, 'an empty manifest: nothing, the markers keep their code-drawn shapes');
+});
+
 // ---------------- the game's own ids all have art, or a documented reason ----------------
 
 const { report, delivered } = require('../tools/park_art_coverage.js');
@@ -476,7 +526,8 @@ test('every game id the screens draw resolves to a delivered picture (or is list
   }
   for (const nav of ['park', 'residents', 'team', 'expedition', 'evolve', 'pokedex', 'edit', 'parks', 'achievements', 'account', 'workshop', 'help', 'alert', 'check', 'lock']) want(nav);
   const missing = [...ids].filter(k => !listedSet.has(k + '.png'));
-  eq(missing, [], 'ids the screens ask for that the pack does not have (they fall back to the code-drawn icon)');
+  // Step 2: the emblems and the backdrops of the four new biomes are code-drawn until delivered (docs/ART_PROMPTS.md section 13).
+  eq(missing, ['swamp', 'highland', 'coast', 'desert'].flatMap(b => [`biomes/${b}`, `scenes/${b}`]), 'ids the screens ask for that the pack does not have (they fall back to the code-drawn icon): only the four new biomes');
   assert.ok(ids.size > 100, "the check covers the whole set: " + ids.size);
   // the obstacle and the site names of the walk
   for (const k of Object.keys(C.OBSTACLES)) assert.ok(have('tiles', k + '-closed') && have('tiles', k + '-open'), 'obstacle ' + k);
@@ -486,7 +537,7 @@ test('every game id the screens draw resolves to a delivered picture (or is list
   }
 });
 
-test('props: every catalog item of the edit mode has delivered art, at the size the catalog says (grass-tuft is the one without)', () => {
+test('props: every catalog item of the edit mode has delivered art, at the size the catalog says (grass-tuft and the items of step 2 are the ones without)', () => {
   const G = fx.boot();
   const DC = G.Park.DecorConfig,
     files = delivered().props;
@@ -505,7 +556,15 @@ test('props: every catalog item of the edit mode has delivered art, at the size 
       eq(G.Park.Art.size('props', n), it.art);
     }
   }
-  eq(noArt, ['grass-tuft'], 'only the seeded tall grass (an extra id the pack does not have) is code-drawn');
+  // The 28 items of step 2 (one biome each, docs/ART_PROMPTS.md 13.5) are code-drawn until the owner delivers them; so is the seeded tall grass.
+  const STEP2 = ['tesla-coil', 'pylon', 'ice-pillar', 'igloo', 'tree-mangrove', 'mangrove-root', 'reed-cattail', 'bush-fern', 'lamp-bog', 'mud-wallow', 'rock-pillar', 'rock-cairn', 'flower-alpine', 'climbing-wall', 'wind-banner', 'hot-spring', 'tree-palm', 'driftwood', 'shells', 'beach-umbrella', 'tide-pool', 'beacon', 'tree-cactus', 'bush-cactus', 'rock-sandstone', 'bones', 'tumbleweed', 'shade-awning'];
+  const want = ['grass-tuft'];
+  for (const id of STEP2) {
+    const it = DC.ITEMS[id];
+    assert.ok(it, id + ' is in the catalog');
+    want.push(...(it.variants.length ? it.variants.map(v => `${id}-${v}`) : [id]));
+  }
+  eq([...noArt].sort(), want.sort(), 'only the seeded tall grass and the items of step 2 are code-drawn');
 });
 
 // ---------------- the building plots of the map ----------------
@@ -523,7 +582,7 @@ test('buildings: each plot draws the finished building or its construction site,
     for (const [biome, seed] of [['meadow', 7], ['forest', 3], ['lake', 11], ['cave', 5]]) {
       const sc = M.build(biome, seed),
         ids = Object.keys(H.BUILDINGS);
-      assert.equal(sc.plots.length, 3, 'one plot per building');
+      assert.equal(sc.plots.length, 4, 'one plot per building');
       sc.plots.forEach((pl, i) => {
         assert.ok(pl, `${biome}: plot ${i} found`);
         const art = H.BUILDINGS[ids[i]].art;
@@ -556,7 +615,7 @@ test('buildings: without the art every plot still draws its code-drawn building 
   p.rep = 100;
   const pk = p.parks[0],
     sc = D.sceneOf(pk);
-  assert.equal(sc.plots.length, 3);
+  assert.equal(sc.plots.length, 4);
   sc.plots.forEach((pl, i) => {
     for (const built of [true, false]) {
       const rec = recorder();
@@ -571,10 +630,10 @@ test('buildings: without the art every plot still draws its code-drawn building 
     }
   });
   // what the map adds to every frame when it is given the buildings of the park: one drawable per plot, whatever the art
-  assert.equal(sc.plotDraws.length, 3);
+  assert.equal(sc.plotDraws.length, 4);
   const rec = recorder();
   sc.plotDraws.forEach(d => d.draw(rec));
-  assert.equal(rec.calls.filter(c => c[0] === 'drawImage').length, 3);
+  assert.equal(rec.calls.filter(c => c[0] === 'drawImage').length, 4);
 });
 
 test('buildings: the delivered art wins when it draws; the code-drawn sprite is the fallback only while it does not (loading, failed, missing)', () => {
@@ -636,6 +695,23 @@ function renderer(G) {
   new Function('G', read('js/explore/render.js'))(G);
   return G.Explore.Render;
 }
+
+test('walk: the scenery props follow the biome (pines in the forest, stalagmites for cave rocks), with a variant per tile and nothing for grass', () => {
+  const G = fx.boot();
+  const R = renderer(G);
+  const tree = { type: 'tree', tx: 3, ty: 4 },
+    rock = { type: 'rock', tx: 3, ty: 4 };
+  const T = G.Tiles.BIOMES;
+  const oakIdx = T.findIndex(b => b.prop === 'tree'),
+    crystalIdx = T.findIndex(b => b.prop === 'crystal');
+  assert.match(R.sceneryId(tree, oakIdx, 'meadow'), /^tree-oak-[abc]$/);
+  assert.match(R.sceneryId(tree, oakIdx, 'forest'), /^tree-pine-[abc]$/);
+  assert.match(R.sceneryId(tree, crystalIdx, 'cave'), /^rock-crystal-[abc]$/, 'the cave keeps its crystals');
+  assert.match(R.sceneryId(rock, oakIdx, 'meadow'), /^rock-large-[abc]$/);
+  assert.match(R.sceneryId(rock, crystalIdx, 'cave'), /^stalagmite-[abc]$/);
+  assert.equal(R.sceneryId({ type: 'grass', tx: 1, ty: 1 }, oakIdx, 'forest'), null, 'grass has no art in the pack');
+  assert.equal(R.sceneryId(tree, oakIdx, 'forest'), R.sceneryId(tree, oakIdx, 'forest'), 'the same tile always gets the same variant');
+});
 
 test('walk: obstacles, sites, camps and gates ask for the right art, per state, and fall back to code-drawing without it', () => {
   const G = fx.boot();

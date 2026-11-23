@@ -97,6 +97,7 @@ G.DB = (() => {
       missions: {},           // daily / weekly missions (systems/progress.js)
       profile: { favs: [], title: '' },   // public profile: 3 favorites and title
       park: null,             // Pokémon Park (js/park/*): its own section; null until the park is started
+      link: null,             // Survivor <-> Park link (js/link/*): deliveries, companions, gifts, partners; null until used
       stats: { runs: 0, bestTime: 0, bestLevel: 0, totalKills: 0, pulls: 0, coinsEarned: 0, shinies: 0,
                bossesTotal: 0, riftWins: 0, evolutions: 0, missionsDone: 0, groupRuns: 0, bestGroupTime: 0 }
     };
@@ -148,6 +149,9 @@ G.DB = (() => {
     // Pokémon Park: its own rules clean the contents (G.Park.sanitize, only when that page is loaded).
     if (!isObj(s.park)) s.park = null;
     else if (G.Park && G.Park.sanitize) G.Park.sanitize(s.park);
+    // Survivor link: its own rules clean it (G.Link.sanitize); a page without the link scripts leaves it untouched.
+    if (!isObj(s.link)) s.link = null;
+    else if (G.Link && G.Link.sanitize) s.link = G.Link.sanitize(s.link);
     if (isObj(s.led)) {
       for (const dev of Object.keys(s.led)) {
         const e = s.led[dev];
@@ -290,6 +294,9 @@ G.DB = (() => {
     r.pupgDone = r.pupgDone || older.pupgDone;
     // Pokémon Park: not mergeable field by field, so the copy with the higher revision wins.
     if (older.park && (!r.park || (older.park.rev || 0) > (r.park.rev || 0))) r.park = older.park;
+    // Survivor link: a union / max merge (G.Link.merge): no device can undo a claim, a companion or a partner unlock of another.
+    if (G.Link && G.Link.merge) r.link = G.Link.merge(r.link, older.link);
+    else if (!r.link && older.link) r.link = older.link;
     // Favorites: the last action on each one wins (add or remove), on
     // any device. Runs with each Pokémon: the larger of the two.
     r.dfav = r.dfav || {};
@@ -901,6 +908,21 @@ G.DB = (() => {
     return save.pupg[dex] || (save.pupg[dex] = {});
   }
 
+  /**
+   * Credits `n` of coins / t1 / t10 ONCE per `tag` (the weekly Sanctuary gift, js/link/link.js). The credit is a ledger entry
+   * named by the tag, and merging takes the max of each entry: two devices that both credit the same tag offline
+   * merge into ONE credit. The caller commits. -> true if it was credited now.
+   */
+  function creditOnce(tag, k, n) {
+    if (!save || guest || !CUR[k] || !/^[A-Za-z0-9]{4,24}$/.test(tag) || !num(n)) return false;
+    fold(save);
+    const e = save.led[tag] = save.led[tag] || {};
+    if (e[k]) return false;
+    e[k] = [num(n), 0];
+    CUR[k][1](save, num(CUR[k][0](save)) + num(n));
+    return true;
+  }
+
   /** Grants the shiny version (and the normal one, if missing). Returns true if it's new. */
   function grantShiny(dex, from) {
     grant(dex, from);
@@ -911,7 +933,7 @@ G.DB = (() => {
 
   return {
     ready, register, login, loginWithGoogle, playAsGuest, logout, commit, deleteAccount, flush: pushNow, saveNow,
-    owns, grant, ownsShiny, grantShiny, merge, setName, upgradesOf, isFav, setFav,
+    owns, grant, ownsShiny, grantShiny, creditOnce, merge, setName, upgradesOf, isFav, setFav,
     onSync(fn) { listeners.add(fn); },
     onLeave(fn) { leaveHooks.push(fn); },
     /** Low-level access for the network modules (cloud mode only). */

@@ -73,6 +73,9 @@ if (!dev.includes(CSS)) throw new Error('dev.html no carga ' + CSS + ' como se e
 const cssHash = crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'css', 'style.css'))).digest('hex').slice(0, 10);
 html = html.replace(CSS, `<link rel="stylesheet" href="css/style.css?v=${cssHash}">`);
 html = html.replace(/<meta name="robots" content="noindex">\s*/, '');
+// The park page is not published yet: the published game must not link to it (no dead Sanctuary button). The hint of dev.html
+// (<meta name="ps-park">) is removed here; the day the park page is published, this line is the one to change.
+html = html.replace(/<!-- Entry to the Pok[^>]*?-->\s*<meta name="ps-park"[^>]*>\s*/, '').replace(/<meta name="ps-park"[^>]*>\s*/, '');
 // --no-seo: no canonical/social tags/structured data or links to the pages
 // (for publishing before having the pokesurvivor.com domain).
 const NO_SEO = process.argv.includes('--no-seo');

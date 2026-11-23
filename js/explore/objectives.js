@@ -81,6 +81,7 @@ G.Explore.Objectives = (() => {
     const o = sess.obj.rescue;
     if (!sess.map.injured || o.state !== "none") return false;
     o.state = "done";
+    C.sound("rescue", { how });
     sess.rescued.push({ dex: sess.map.injured.dex, method: how });
     sess.say(
       `${G.Explore.Wild.dexOf(sess.map.injured.dex).name} is back on its feet and thanks you!`,
@@ -98,6 +99,7 @@ G.Explore.Objectives = (() => {
     const o = sess.obj.rescue;
     if (!sess.map.injured || o.state !== "none") return false;
     o.state = "carrying";
+    C.sound("carry");
     sess.say(
       `You carry ${G.Explore.Wild.dexOf(sess.map.injured.dex).name}. The team slows down: get it to a gate.`,
       "info",
@@ -110,6 +112,7 @@ G.Explore.Objectives = (() => {
     const o = sess.obj.rescue;
     if (o.state === "carrying") {
       o.state = "done";
+      C.sound("rescue", { how: "carried" });
       sess.rescued.push({ dex: sess.map.injured.dex, method: "carried" });
     }
   }

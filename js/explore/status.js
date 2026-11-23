@@ -21,6 +21,7 @@ G.Explore.Status = (() => {
     if (id === "burn" && has(m, "soaked")) return false; // wet fur does not burn
     if ((m.st[id] || 0) >= d) return false;
     m.st[id] = d;
+    if (id !== "tired") C.sound("status", { id });
     return true;
   }
   const clear = (m, id) => {

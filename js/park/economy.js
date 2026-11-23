@@ -85,15 +85,38 @@ G.Park.Economy = (() => {
     prices: [80, 160, 280, 440, 640, 900, 1200, 1600],
   };
 
-  // Multiple parks: at most MAX_PARKS, and the n-th needs a rank and a one-time fee.
-  const MAX_PARKS = 4;
-  // Indexed by the number of parks already owned: PARK_UNLOCKS[1] is the SECOND park.
+  // Multiple parks: at most MAX_PARKS (one park per biome, so up to all ten), and the n-th needs a rank and a one-time fee.
+  const MAX_PARKS = 10;
+  // Indexed by the number of parks already owned: PARK_UNLOCKS[1] is the SECOND park. The first four are the original table.
   const PARK_UNLOCKS = [
     { rank: 1, cost: 0 },
     { rank: 2, cost: 200 },
     { rank: 3, cost: 500 },
     { rank: 4, cost: 1000 },
+    { rank: 4, cost: 1500 },
+    { rank: 4, cost: 2200 },
+    { rank: 5, cost: 3000 },
+    { rank: 5, cost: 4000 },
+    { rank: 5, cost: 5200 },
+    { rank: 5, cost: 6500 },
   ];
+  /**
+   * What a BIOME itself asks on top of the park slot above (the park's own rank and fee still apply: the player needs the higher
+   * rank and pays both fees). The four starter biomes ask nothing extra; the advanced two need rank 3 (Regional Reserve); the four
+   * new ones rank 4 (National Research Park). Keyed by biome id; an id with no row asks nothing.
+   */
+  const BIOME_UNLOCKS = {
+    meadow: { rank: 1, fee: 0 },
+    forest: { rank: 1, fee: 0 },
+    lake: { rank: 1, fee: 0 },
+    cave: { rank: 1, fee: 0 },
+    power: { rank: 3, fee: 150 },
+    cold: { rank: 3, fee: 150 },
+    swamp: { rank: 4, fee: 250 },
+    highland: { rank: 4, fee: 250 },
+    coast: { rank: 4, fee: 250 },
+    desert: { rank: 4, fee: 250 },
+  };
 
   /** Rank 1..5 for a reputation value. */
   const rank = (rep) => RANKS.filter((r) => rep >= r[0]).length;
@@ -114,10 +137,12 @@ G.Park.Economy = (() => {
   }
 
   /**
-   * What the next park needs and whether the player meets it, with the reasons it is locked.
-   * → { max, rank, rankName, cost, haveRank, haveCoins, ok, reasons: [text] } (ok=false when maxed out)
+   * What the next park needs and whether the player meets it, with the reasons it is locked. With `biomeId` the biome's own rank and
+   * fee (BIOME_UNLOCKS) are added to the park slot's: the rank needed is the higher of the two, the cost the sum.
+   * → { max, rank, rankName, cost, slot: { rank, cost }, biome: { rank, fee } | null, haveRank, haveCoins, ok, reasons: [text] }
+   * (ok=false when maxed out)
    */
-  function nextPark(p) {
+  function nextPark(p, biomeId = null) {
     const owned = p.parks.length;
     if (owned >= MAX_PARKS) {
       return {
@@ -126,23 +151,28 @@ G.Park.Economy = (() => {
         reasons: [`You already run the maximum of ${MAX_PARKS} parks.`],
       };
     }
-    const need = PARK_UNLOCKS[owned];
-    const haveRank = rank(p.rep) >= need.rank,
-      haveCoins = p.coins >= need.cost;
+    const slot = PARK_UNLOCKS[owned];
+    const b = biomeId && BIOME_UNLOCKS[biomeId] ? BIOME_UNLOCKS[biomeId] : null;
+    const needRank = Math.max(slot.rank, b ? b.rank : 0),
+      needCost = slot.cost + (b ? b.fee : 0);
+    const haveRank = rank(p.rep) >= needRank,
+      haveCoins = p.coins >= needCost;
     const reasons = [];
     if (!haveRank)
       reasons.push(
-        `Needs reputation rank ${need.rank} (${rankName(need.rank)}); you are ${rankOf(p.rep)}.`,
+        `Needs reputation rank ${needRank} (${rankName(needRank)}); you are ${rankOf(p.rep)}.`,
       );
     if (!haveCoins)
       reasons.push(
-        `Needs ${need.cost} coins; you have ${Math.floor(p.coins)}.`,
+        `Needs ${needCost} coins; you have ${Math.floor(p.coins)}.`,
       );
     return {
       max: false,
-      rank: need.rank,
-      rankName: rankName(need.rank),
-      cost: need.cost,
+      rank: needRank,
+      rankName: rankName(needRank),
+      cost: needCost,
+      slot: { rank: slot.rank, cost: slot.cost },
+      biome: b ? { rank: b.rank, fee: b.fee } : null,
       haveRank,
       haveCoins,
       ok: haveRank && haveCoins,
@@ -195,6 +225,7 @@ G.Park.Economy = (() => {
     STORAGE,
     MAX_PARKS,
     PARK_UNLOCKS,
+    BIOME_UNLOCKS,
     rank,
     rankOf,
     rankName,

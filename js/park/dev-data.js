@@ -3,8 +3,7 @@
  * tools/build_park.js strips that block, so none of this ever reaches park.html. Opened without `?dev` the file does
  * nothing at all: a mis-bundle can never activate dev mode.
  *
- * Data only (the rules are in dev.js, the screens in js/ui/park-dev-ui.js): to add a scenario, a Pokémon preset or a
- * test fallback for a closed biome, add a row here.
+ * Data only (the rules are in dev.js, the screens in js/ui/park-dev-ui.js): to add a scenario or a Pokémon preset, add a row here.
  */
 (() => {
   /** Dev mode is ON only for a page opened with `?dev` (or `&dev`) in its address. */
@@ -37,47 +36,6 @@
       { id: "rep", label: "Reputation" },
     ],
     QUICK: [100, 1000, 10000], // the "+" buttons of every resource field
-
-    /** Test fallbacks for the two CLOSED biomes (Power Garden, Cold Reserve). Registered only when the sandbox opens them. */
-    CLOSED: {
-      ids: ["power", "cold"],
-      // The walk's own biome entry: a copy of the Meadow with its own name, landmark and wild list (explore/config.js BIOMES).
-      explore: {
-        power: {
-          from: "meadow",
-          name: "Power Garden (test)",
-          landmark: "Generator Hub",
-          wild: [
-            [25, "curious", 3],
-            [81, "calm", 3],
-            [100, "aggressive", 2],
-            [135, "timid", 1],
-            [179, "timid", 2],
-          ],
-          rare: [[239, "timid"]],
-        },
-        cold: {
-          from: "meadow",
-          name: "Cold Reserve (test)",
-          landmark: "Frozen Pillar",
-          wild: [
-            [86, "calm", 3],
-            [124, "curious", 2],
-            [220, "timid", 3],
-            [225, "curious", 2],
-            [215, "aggressive", 1],
-          ],
-          rare: [[144, "timid"]],
-        },
-      },
-      // The park's region of each closed biome (biomes.js sends both to the Meadow Trail: here they get their own wild list).
-      regions: {
-        power: { id: "dev_power_circuit", name: "Test region: Power Circuit" },
-        cold: { id: "dev_cold_trail", name: "Test region: Cold Trail" },
-      },
-      // The park-size rows of the closed biomes (size-config.js has none: they would be stuck at step 0): the Meadow's rows.
-      sizeRowsFrom: "meadow",
-    },
 
     /** Species for the auto-built test team, per walk role (the first one that has the role wins when it is not in the list). */
     TEAM_DEFAULT: {
@@ -248,6 +206,17 @@
         },
       },
       {
+        id: "nursery-lab",
+        name: "Nursery lab",
+        text: "Rank 3, a Meadow park with a level 2 Nursery and room for it, several compatible pairs (Field group, a Ditto, a genderless one), one egg ready to hatch and one growing.",
+        spec: {
+          fresh: true,
+          rank: 3,
+          res: { coins: 2000, berries: 200, rp: 100 },
+          custom: "nurseryLab",
+        },
+      },
+      {
         id: "expedition",
         name: "Expedition test",
         text: "Every open biome has a park with a full team ready to depart (Meadow, Forest, Lake, Cave).",
@@ -304,7 +273,7 @@
       {
         id: "tampered",
         name: "Tampered save",
-        text: "Deliberately broken values (negative coins, unknown species, a park of a closed biome, size 99, duplicate ids...). Loading it shows what sanitize repaired.",
+        text: "Deliberately broken values (negative coins, unknown species, a park of an unknown biome, size 99, duplicate ids...). Loading it shows what sanitize repaired.",
         spec: { fresh: true, custom: "tampered" },
         raw: true,
       },

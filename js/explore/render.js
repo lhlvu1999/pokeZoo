@@ -36,9 +36,16 @@ G.Explore.Render = (() => {
     return !!a;
   }
   // Scenery of the walk -> the pack's props (variants -a, -b, -c come from the tile). Grass has no art in the pack.
-  const SCENERY = { tree: { tree: "tree-oak", crystal: "rock-crystal", dead: "tree-dead" }, rock: "rock-large" };
-  function sceneryId(p, bi) {
-    const base = p.type === "tree" ? SCENERY.tree[G.Tiles.BIOMES[bi].prop] || "tree-oak" : p.type === "rock" ? SCENERY.rock : null;
+  const SCENERY = {
+    tree: { tree: "tree-oak", crystal: "rock-crystal", dead: "tree-dead", palm: "tree-palm", cactus: "tree-cactus", mangrove: "tree-mangrove", pine: "tree-pine" },
+    rock: "rock-large",
+  };
+  // Where the walk's biome has a better-fitting prop in the pack: the forest's trees are pines, the cave's rocks are stalagmites.
+  const SCENERY_BY_BIOME = { forest: { tree: "tree-pine" }, cave: { rock: "stalagmite" } };
+  let sceneBiome = ""; // the walk's biome being drawn (set by draw)
+  function sceneryId(p, bi, biome = sceneBiome) {
+    const own = SCENERY_BY_BIOME[biome] || {};
+    const base = p.type === "tree" ? own.tree || SCENERY.tree[G.Tiles.BIOMES[bi].prop] || "tree-oak" : p.type === "rock" ? own.rock || SCENERY.rock : null;
     return base && base + "-" + "abc"[Math.min(2, Math.floor(H(p.tx, p.ty, 17) * 3))];
   }
   const TEMPER_COLOR = {
@@ -73,7 +80,11 @@ G.Explore.Render = (() => {
       lastT: sess.viewT,
       camInit: false,
       tileIdx:
-        B.tile.index != null ? B.tile.index : G.Tiles.arenaBiome(B.tile.arena),
+        B.tile.index != null
+          ? B.tile.index
+          : B.tile.park != null
+            ? G.Tiles.PARK[B.tile.park] // a park-only palette (tiles.js PARK)
+            : G.Tiles.arenaBiome(B.tile.arena),
       propGrid: new Map(),
       fog: null,
       mini: { cv: null, rev: -1 },
@@ -88,6 +99,7 @@ G.Explore.Render = (() => {
     for (const p of sess.map.props)
       rs.propGrid.set(p.ty * sess.map.w + p.tx, p);
     states.set(sess, rs);
+    if (G.Explore.Markers) G.Explore.Markers.prime(); // the marker pictures start loading now, not when they first show
     return rs;
   }
 
@@ -239,8 +251,176 @@ G.Explore.Render = (() => {
           const sx = (t * 40 + h * 40) % 40;
           ctx.fillRect(x + sx - 6, y + 8 + h * 10, 12, 2);
           ctx.fillRect(x + ((sx + 18) % 40) - 6, y + 22, 8, 2);
+        } else if (kind === "static_field") {
+          // charged ground: a yellow tint and short blue-white sparks that flicker
+          ctx.fillStyle = "rgba(255,228,92,.22)";
+          ctx.fillRect(x, y, TS, TS);
+          if (Math.sin(t * 9 + ph) > 0.2) {
+            ctx.fillStyle = "rgba(255,255,255,.85)";
+            const sx = x + 6 + h * 16;
+            ctx.fillRect(sx, y + 8, 2, 6);
+            ctx.fillRect(sx + 2, y + 12, 2, 6);
+            ctx.fillRect(sx, y + 16, 2, 5);
+          }
+        } else if (kind === "hot_sand") {
+          // scorching sand: an orange tint, ember specks and a shimmering heat line
+          ctx.fillStyle = "rgba(240,150,50,.26)";
+          ctx.fillRect(x, y, TS, TS);
+          ctx.fillStyle = "rgba(255,226,140," + (0.3 + 0.35 * Math.sin(t * 2.4 + ph) ** 2) + ")";
+          ctx.fillRect(x + 4 + h * 14, y + 10 + Math.sin(t * 3 + ph) * 3, 12, 2);
+          ctx.fillRect(x + 18 - h * 8, y + 22, 6, 2);
+          ctx.fillStyle = "rgba(120,60,20,.5)";
+          ctx.fillRect(x + 8 + h * 12, y + 4 + h * 20, 3, 3);
+        } else if (kind === "thin_air") {
+          // thin mountain air: a pale veil and slow drifting wisps
+          ctx.fillStyle = "rgba(214,232,248,.22)";
+          ctx.fillRect(x, y, TS, TS);
+          ctx.fillStyle = "rgba(255,255,255,.5)";
+          const sx = (t * 18 + h * 40) % 40;
+          ctx.fillRect(x + sx - 8, y + 6 + h * 8, 14, 2);
+          ctx.fillRect(x + ((sx + 20) % 40) - 8, y + 20, 10, 2);
+          ctx.fillRect(x + ((sx + 8) % 40) - 8, y + 26, 6, 1);
+        } else if (kind === "surf") {
+          // crashing surf: blue water with a white foam line that rolls in and out
+          ctx.fillStyle = "rgba(20,130,230,.46)";
+          ctx.fillRect(x, y, TS, TS);
+          const b = (Math.sin(t * 2.2 + ph) + 1) / 2;
+          ctx.fillStyle = "rgba(255,255,255," + (0.35 + b * 0.45) + ")";
+          ctx.fillRect(x + 2, y + 6 + b * 14, TS - 4, 3);
+          ctx.fillRect(x + 8 + h * 8, y + 24 - b * 6, 8, 2);
         }
       }
+  }
+
+  // ---------------- landmarks ----------------
+  // The landmark of each biome (config.js BIOMES `lm`). The first four keep the generic altar; the six of step 2 have a code-drawn
+  // look of their own (art ids lm-<id> and lm-<id>-done, docs/ART_PROMPTS.md 12.2 and 13). Hand-made art replaces any of them.
+  // `r(ax, ay, w, h, colour)` paints a rectangle in ART pixels around the bottom centre (negative ay is up); `glow` is a 0..1 pulse
+  // that only runs once the survey is done.
+  const LM_LOOK = {
+    pylon: (r, done, glow) => {
+      r(-10, -2, 20, 2, "#3b4256");
+      r(-9, -3, 18, 1, "#7d8aa8");
+      for (let i = 0; i < 40; i++) {
+        const hw = Math.round(8 - i * 0.14);
+        r(-hw, -3 - i, 2, 1, "#566078");
+        r(hw - 1, -3 - i, 2, 1, "#566078");
+        if (i % 9 === 8) r(-hw, -3 - i, hw * 2 + 1, 1, "#3b4256");
+        else if (i % 9 < 8) {
+          const d = Math.round(((i % 9) / 8) * (hw * 2 - 2));
+          r(-hw + 1 + d, -3 - i, 1, 1, "#7d8aa8");
+        }
+      }
+      r(-11, -45, 22, 2, "#7d8aa8");
+      for (const x of [-9, -1, 7]) {
+        r(x, -49, 2, 4, done ? "#ffd23f" : "#4fb4ff");
+        r(x, -50, 2, 1, "#ffffff");
+      }
+      if (done) {
+        r(-8, -52 - Math.round(glow * 3), 1, 3, "#fff3b0");
+        r(7, -52 - Math.round((1 - glow) * 3), 1, 3, "#fff3b0");
+      }
+    },
+    obelisk: (r, done, glow) => {
+      r(-9, -3, 18, 3, "#8fa8c0");
+      r(-9, -3, 18, 1, "#e6f4ff");
+      for (let i = 0; i < 40; i++) {
+        const hw = Math.round(6 - i * 0.07);
+        r(-hw, -3 - i, hw, 1, "#e6f4ff");
+        r(0, -3 - i, hw, 1, "#9fd8ff");
+        r(hw - 1, -3 - i, 1, 1, "#5b83d6");
+      }
+      for (let i = 0; i < 6; i++) {
+        r(-3 + i, -43 - i, 6 - i * 2 > 0 ? 6 - i * 2 : 1, 1, i < 3 ? "#ffffff" : "#9fd8ff");
+      }
+      for (const y of [-14, -24, -33]) r(-2, y, 4, 2, done ? "#ffffff" : "#5b83d6"); // the carved rings
+      if (done) r(-7, -46 - Math.round(glow * 2), 14, 1, "rgba(200,240,255,.7)");
+    },
+    sky_cairn: (r, done, glow) => {
+      r(-12, -2, 24, 2, "#5a5f73");
+      let y = -2,
+        w = 22;
+      for (const c of ["#8e939c", "#a8aeb8", "#8e939c", "#bcc2cc", "#a8aeb8"]) {
+        r(-w / 2, y - 6, w, 6, c);
+        r(-w / 2, y - 6, w, 1, "#e6ecf4");
+        r(-w / 2 + w - 3, y - 5, 3, 5, "#6d727c");
+        y -= 6;
+        w -= 3;
+      }
+      r(0, y - 24, 1, 24, "#4d3a2c");
+      r(1, y - 24, 10, 6, done ? "#ffd23f" : "#ff5f6d");
+      r(1, y - 24, 10, 1, "#ffffff");
+      if (done) r(-1, y - 30 - Math.round(glow * 4), 3, 5, "rgba(255,255,255,.65)");
+    },
+    tide_arch: (r, done, glow) => {
+      r(-14, -3, 28, 3, "#2fa6e0");
+      r(-12, -2, 24, 1, "#ffffff");
+      r(-12, -34, 8, 32, "#a48c72");
+      r(4, -30, 8, 28, "#a48c72");
+      r(-12, -34, 3, 32, "#c8b496");
+      for (let i = 0; i < 24; i++) {
+        const h = Math.round(Math.sqrt(1 - ((i - 12) / 12) ** 2) * 10);
+        r(-12 + i, -34 - h, 1, h + 1, i < 9 ? "#c8b496" : "#8a7258");
+      }
+      r(-7, -30, 16, 2, "#a48c72");
+      r(-6, -3, 14, 1, done ? "#e6fbff" : "#9fd8ff");
+      if (done) {
+        r(-10, -5 - Math.round(glow * 2), 20, 1, "rgba(255,255,255,.75)");
+        r(-3, -26 + Math.round(glow * 2), 6, 6, "rgba(160,235,255,.55)");
+      }
+    },
+    sun_ruin: (r, done, glow) => {
+      r(-14, -2, 28, 2, "#a2623b");
+      for (const [x, h] of [[-12, 30], [-1, 38], [9, 22]]) {
+        r(x, -h - 2, 5, h, "#d6b27a");
+        r(x, -h - 2, 2, h, "#ecd29c");
+        r(x - 1, -h - 3, 7, 2, "#a2623b");
+        for (let k = 8; k < h; k += 8) r(x, -k - 2, 5, 1, "#a2623b");
+      }
+      r(-9, -33, 8, 6, "#d6b27a"); // a fallen lintel
+      r(-7, -36, 9, 8, done ? "#ffd23f" : "#c4a04e"); // the sun disc
+      r(-5, -38, 5, 2, done ? "#fff3b0" : "#d6b27a");
+      if (done) r(-9, -40 - Math.round(glow * 3), 13, 1, "rgba(255,230,140,.8)");
+    },
+  };
+  /** Draws the landmark `id` of biome `B` with its bottom centre on (x, y): hand-made art, else its code-drawn look, else the altar. */
+  function drawLandmark(ctx, B, x, y, done, t, bi) {
+    const id = B.lm || String(B.landmark || "").toLowerCase().replace(/[^a-z]+/g, "_"),
+      hand = C.art("props", "lm-" + id + (done ? "-done" : ""));
+    const look = LM_LOOK[id];
+    ctx.fillStyle = "rgba(0,0,0,.3)";
+    ctx.beginPath();
+    ctx.ellipse(x, y, look ? 22 : 14, look ? 7 : 5, 0, 0, 6.2832);
+    ctx.fill();
+    if (hand) return blit(ctx, hand, x, y + 4);
+    if (look) {
+      const glow = (Math.sin(t * 3) + 1) / 2;
+      return look(
+        (ax, ay, w, h, col) => {
+          ctx.fillStyle = col;
+          ctx.fillRect(Math.round(x + ax * PX), Math.round(y + ay * PX), w * PX, h * PX);
+        },
+        done,
+        glow,
+      );
+    }
+    if (id === "heart_mangrove") {
+      // The great mangrove: the biome's own tree, half as big again, with lantern-fireflies once the survey is done.
+      const tree = G.Tiles.propSprite(bi, "tree", 0),
+        k = 1.5,
+        w = tree.width * PX * k,
+        h = tree.height * PX * k;
+      ctx.drawImage(tree, Math.round(x - w / 2), Math.round(y - h + 4), w, h);
+      if (done)
+        for (let i = 0; i < 6; i++) {
+          const a = t * 0.8 + i * 1.05;
+          ctx.fillStyle = "rgba(255,244,160," + (0.55 + 0.4 * Math.sin(t * 4 + i)) + ")";
+          ctx.fillRect(Math.round(x + Math.cos(a) * 30), Math.round(y - 50 + Math.sin(a * 1.3) * 26), 4, 4);
+        }
+      return;
+    }
+    const img = G.Tiles.propSprite(bi, "altar", done ? 1 : 3);
+    ctx.drawImage(img, Math.round(x - (img.width * PX) / 2), Math.round(y - img.height * PX + 2), img.width * PX, img.height * PX);
   }
 
   // ---------------- obstacles ----------------
@@ -790,6 +970,8 @@ G.Explore.Render = (() => {
     const rs = stateOf(sess),
       cam = G.Camera,
       t = sess.viewT;
+    const MK = G.Explore.Markers; // optional: a page without it just has no markers
+    sceneBiome = sess.biome;
     if (rs.w !== w || rs.h !== h || rs.dpr !== dpr) {
       cam.resize(w, h, dpr);
       rs.w = w;
@@ -916,24 +1098,8 @@ G.Explore.Render = (() => {
         done = sess.obj.landmark.done;
       items.push({
         y: (lm.ty + 1) * TS,
-        f: () => {
-          const img = G.Tiles.propSprite(bi, "altar", done ? 1 : 3),
-            iw = img.width * PX,
-            ih = img.height * PX,
-            x = (lm.tx + 0.5) * TS,
-            y = (lm.ty + 1) * TS - 4;
-          ctx.fillStyle = "rgba(0,0,0,.3)";
-          ctx.beginPath();
-          ctx.ellipse(x, y, 14, 5, 0, 0, 6.2832);
-          ctx.fill();
-          ctx.drawImage(
-            img,
-            Math.round(x - iw / 2),
-            Math.round(y - ih + 2),
-            iw,
-            ih,
-          );
-        },
+        f: () =>
+          drawLandmark(ctx, C.BIOMES[sess.biome], (lm.tx + 0.5) * TS, (lm.ty + 1) * TS - 4, done, t, bi),
       });
       if (seenAt(lm.tx, lm.ty))
         rs.labels.push({
@@ -942,6 +1108,7 @@ G.Explore.Render = (() => {
           text: lm.name + (done ? " ✓" : ""),
           color: "#e8d9ff",
           small: true,
+          mark: MK && MK.landmarkMark(sess) ? "objective" : "", // the flag while the survey is still to do
         });
     }
     // hidden items that have been revealed
@@ -992,9 +1159,6 @@ G.Explore.Render = (() => {
             a.update(dt);
             G.Sprites.drawShadow(ctx, inj.dex, x, y, 1);
             a.draw(ctx, x, y);
-            ctx.fillStyle = "#ff5f6d";
-            ctx.fillRect(x - 2, y - 44 + Math.sin(t * 4) * 2, 4, 12);
-            ctx.fillRect(x - 6, y - 40 + Math.sin(t * 4) * 2, 12, 4);
           },
         });
         if (seenAt(inj.tx, inj.ty))
@@ -1004,8 +1168,38 @@ G.Explore.Render = (() => {
             text: "Injured " + G.Explore.Wild.dexOf(inj.dex).name,
             color: "#ffb0b8",
             small: true,
+            mark: "injured", // the marker over the tag (markers.js): the bandaged bubble, or the red cross without the picture
+            flag: true,
           });
       }
+    }
+    // The rescue just completed: the Pokémon stands up where it lay (or the leader hands it over) and "rescued" shows over it for a moment.
+    const rz = MK && MK.rescueEvent(MK.stateOf(rs), sess, t);
+    if (rz) {
+      const fx = rz.follow ? l.x : rz.x,
+        fy = rz.follow ? l.y : rz.y,
+        head = rz.follow
+          ? G.Sprites.bodyHeight(l.dex, G.Sprites.playerScale(l.dex)) + 30
+          : G.Sprites.bodyHeight(rz.dex, 1) + 6;
+      if (rz.heal && cam.sees(rz.x, rz.y, 60))
+        items.push({
+          y: rz.y,
+          f: () => {
+            const a = anim(rs, "thanks", rz.dex);
+            a.loop("Idle");
+            a.dir = 0;
+            a.update(dt);
+            G.Sprites.drawShadow(ctx, rz.dex, rz.x, rz.y, 1);
+            a.draw(ctx, rz.x, rz.y);
+          },
+        });
+      rs.labels.push({
+        x: fx,
+        y: fy - head,
+        bare: true,
+        mark: "rescued",
+        alpha: Math.min(1, (C.MARKERS.rescuedShow - rz.age) / 0.7),
+      });
     }
     // wild Pokemon: seen inside the vision radius, or revealed by the Scout
     for (const wd of sess.wild) {
@@ -1050,6 +1244,9 @@ G.Explore.Render = (() => {
           color: TEMPER_COLOR[wd.temper],
           temper: wd.temper,
           alert: ["chase", "warn"].includes(wd.state),
+          mark: MK && MK.wildMark(sess, wd) ? "sighting" : "", // the binoculars over the rare Pokémon of the sighting objective
+          prog: MK ? MK.sightingProgress(wd) : 0, // and the ring while it is being observed
+          flag: true,
         });
       }
     }
@@ -1074,18 +1271,12 @@ G.Explore.Render = (() => {
             dt,
             { alpha: flash ? 0.8 : 1 },
           );
-          if (i === sess.leaderIdx) {
+          if (i === sess.leaderIdx && MK) {
             const hh =
               G.Sprites.bodyHeight(m.dex, G.Sprites.playerScale(m.dex)) +
               12 +
-              Math.sin(t * 5) * 2;
-            ctx.fillStyle = "#ffd23f";
-            ctx.beginPath();
-            ctx.moveTo(m.x - 6, m.y - hh - 6);
-            ctx.lineTo(m.x + 6, m.y - hh - 6);
-            ctx.lineTo(m.x, m.y - hh + 2);
-            ctx.closePath();
-            ctx.fill();
+              MK.wob("leader", t);
+            MK.drawLeader(ctx, m.x, m.y - hh + 4, sess.carrying());
           }
         },
       });
@@ -1129,9 +1320,10 @@ G.Explore.Render = (() => {
     ctx.fillRect(0, 0, w, h);
     G.Explore.Hud.drawWorldLabels(ctx, sess, rs, cam, l);
     G.Explore.Hud.draw(ctx, w, h, sess, rs, dt);
+    if (MK) MK.drawEdge(ctx, sess, rs, w, h, G.Explore.Hud.safeArea(), t); // compass markers of the gate and the landmark, over the HUD
     if (G.Touch && G.Touch.draw) G.Touch.draw(ctx);
     if (dbg && dbg.screen) dbg.screen(ctx, sess, w, h); // debug hook: extra drawing in screen space
   }
 
-  return { draw, stateOf, TEMPER_COLOR, STATE_TEXT, setArt: C.setArt, drawArt, drawObstacleTile, drawSite, drawCamp, drawGate };
+  return { draw, stateOf, TEMPER_COLOR, STATE_TEXT, setArt: C.setArt, drawArt, drawObstacleTile, drawSite, drawCamp, drawGate, sceneryId };
 })();

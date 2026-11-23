@@ -505,6 +505,8 @@ G.Audio = (() => {
     /** Can it play sound yet? (the browser only allows it after an interaction, with some exceptions) */
     canPlay() { return !!ctx && ctx.state === 'running'; },
     get settings() { return settings; },
+    /** For add-on synthesizers (the park's cries, effects and weather beds): the live nodes, or null before the first gesture. */
+    get engine() { return ctx ? { ctx, master, musicBus, sfxBus, noiseBuf } : null; },
     get running() { return !!ctx && ctx.state === 'running'; },
     get track() { return current && current.name; }
   };

@@ -215,7 +215,7 @@ G.ParkStoreUI = (() => {
       .join(" ");
     return `<div class="pk-card">
         <div class="pk-profile">${u.spr(r.dex, 96, { scale: 3 })}
-          <div class="grow">${G.UI.typeChips(S.types(r.dex))}<p class="pk-muted">${u.persIco(r.pers)}${esc(r.pers)} · ${u.roleIco(r.role)}${esc(r.role)} · <span class="pk-chip">In Storage</span></p>
+          <div class="grow">${G.UI.typeChips(S.types(r.dex))}<p class="pk-muted">${u.persIco(r.pers)}${esc(r.pers)} · ${u.roleIco(r.role)}${esc(r.role)} · <span class="pk-chip">${u.ico("storage", 12)} In Storage</span></p>
             ${u.bar("Stamina", r.stamina * 10, `${Math.floor(r.stamina)}/${P.MAX_STAMINA}`)}${u.bar("Happiness", r.happy, r.happy)}${u.bar("Friendship", r.friend, Math.floor(r.friend))}${xp}</div></div>
         ${sk ? `<p><b>${esc(sk.name)}</b>: ${esc(sk.text)}</p>` : ""}
         <p class="pk-muted">Stored ${esc(fmtDate(r.storedAt))}${home ? `. Last lived in ${esc(home.name)}` : ""}. It is frozen: no upkeep, no training and no change until it goes to a park.</p>

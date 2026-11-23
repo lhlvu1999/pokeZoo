@@ -1,6 +1,6 @@
 /* ============ explore/mapgen.js — the seeded, bounded expedition map ============
  * generate({ seed, biome, size, rules }) is a PURE function of (seed, biome, size, rules.wildPool /
- * rules.rarePool / rules.objectives): same input, same map, always. Nothing here uses Math.random or the clock.
+ * rules.rarePool / rules.wildSpread / rules.objectives): same input, same map, always. Nothing here uses Math.random or the clock.
  *
  * Terrain codes (own, painted through G.Tiles.paintChunk by render.js):
  *   FLOOR 0 · WALL 1 (cliffs, hedges, rock: never walkable) · LIQUID 2 (shallow water: walkable but slow)
@@ -11,6 +11,13 @@
  * feature can be reached with no special type. Extra corridors are loops: open, a ford (wading
  * shortcut) or gated by an obstacle. Sealed pockets hang off clearings behind an obstacle: those
  * (and only those) are reachable only with the matching type. Hazards never block, they cost energy.
+ *
+ * A BIOME IS DATA (explore/config.js BIOMES). Besides its water, obstacle, hazard, resource and scenery mixes it may tune the SHAPE of
+ * the map; every knob has the value the first four biomes always used, so leaving it out changes nothing:
+ *   blob      how ragged the edge of a clearing is (2.4)            aspect   [x, y] stretch of a clearing, [1, 1]: round
+ *   loops     [min, max] extra corridors that make loops (4, 5)     loopKinds  weights of an extra corridor: open / ford / gated
+ *   pockets   [min, max] sealed pockets behind an obstacle (2, 3)   camps    camps on the map (3 on a map 72 wide or more, else 2)
+ *   hazN      [min, max] hazard zones (3, 5)                        hazR     [min, max] radius of a hazard zone, in tiles (2.2, 3.8)
  */
 G.Explore = G.Explore || {};
 G.Explore.MapGen = (() => {
@@ -143,22 +150,24 @@ G.Explore.MapGen = (() => {
     const startNode =
       m.nodes[(C.MAP.cells - 1) * C.MAP.cells + rng.int(0, C.MAP.cells - 1)];
     const retNode = m.nodes[rng.int(0, C.MAP.cells - 1)];
+    const blob = B.blob || 2.4,
+      [ax, ay] = B.aspect || [1, 1];
     for (const n of m.nodes)
       for (
-        let y = Math.floor(n.cy - n.r - 3);
-        y <= Math.ceil(n.cy + n.r + 3);
+        let y = Math.floor(n.cy - n.r * ay - 3);
+        y <= Math.ceil(n.cy + n.r * ay + 3);
         y++
       )
         for (
-          let x = Math.floor(n.cx - n.r - 3);
-          x <= Math.ceil(n.cx + n.r + 3);
+          let x = Math.floor(n.cx - n.r * ax - 3);
+          x <= Math.ceil(n.cx + n.r * ax + 3);
           x++
         ) {
-          const d = Math.hypot(x + 0.5 - n.cx, y + 0.5 - n.cy);
+          const d = Math.hypot((x + 0.5 - n.cx) / ax, (y + 0.5 - n.cy) / ay);
           if (
             d <=
             n.r +
-              (fbm(x / 4, y / 4, seed) - 0.5) * 2.4 +
+              (fbm(x / 4, y / 4, seed) - 0.5) * blob +
               (H(x, y, seed + 3) - 0.5) * 0.6
           )
             setF(x, y);
@@ -224,11 +233,13 @@ G.Explore.MapGen = (() => {
     }
     const hasWater = B.ponds > 0;
     const loops = [];
-    for (const e of extra.slice(0, rng.int(4, 5))) {
+    const lk = B.loopKinds || { open: 25, ford: 20, gated: 55 },
+      [loopMin, loopMax] = B.loops || [4, 5];
+    for (const e of extra.slice(0, rng.int(loopMin, loopMax))) {
       const kind = rng.weighted({
-        open: 25,
-        ford: hasWater ? 20 : 0,
-        gated: 55,
+        open: lk.open,
+        ford: hasWater ? lk.ford : 0,
+        gated: lk.gated,
       });
       loops.push({
         a: e[0],
@@ -320,7 +331,7 @@ G.Explore.MapGen = (() => {
     // ---------- 3. sealed pockets (behind an obstacle) ----------
     // Candidate centres are spots surrounded by solid rock; each is joined to the nearest clearing by
     // an L-shaped corridor that must itself run through solid rock, then sealed by an obstacle.
-    const wantPockets = rng.int(2, 3),
+    const wantPockets = rng.int(...(B.pockets || [2, 3])),
       pr = 3;
     const candNodes = m.nodes.filter((n) => n !== startNode && n !== retNode);
     const spots = [];
@@ -634,7 +645,7 @@ G.Explore.MapGen = (() => {
       .sort((p, q) => nodeDist(p) - nodeDist(q));
 
     // ---------- 7. camps ----------
-    const nCamps = W >= 72 ? 3 : 2;
+    const nCamps = B.camps || (W >= 72 ? 3 : 2);
     for (let k = 0; k < nCamps; k++) {
       const n =
         farOrder[
@@ -755,7 +766,8 @@ G.Explore.MapGen = (() => {
           m.haz[at(x, y)] = hazIdx[kind];
         }
     }
-    const nHaz = rng.int(3, 5);
+    const nHaz = rng.int(...(B.hazN || [3, 5]));
+    const hazR = B.hazR || [2.2, 3.8];
     for (let k = 0, tries = 0; k < nHaz && tries < 60; tries++) {
       const t = tileIn(
         rng.pick(m.nodes.filter((n) => n !== startNode)),
@@ -768,7 +780,7 @@ G.Explore.MapGen = (() => {
           rng.weighted(B.hazards),
           t[0] + 0.5,
           t[1] + 0.5,
-          rng.range(2.2, 3.8),
+          rng.range(hazR[0], hazR[1]),
         );
         k++;
       }
@@ -828,7 +840,18 @@ G.Explore.MapGen = (() => {
     const nSpawn = Math.round(W / 8);
     const guardable = m.sites.filter((s) => s.pocket < 0);
     for (let k = 0, tries = 0; k < nSpawn && tries < 120; tries++) {
-      const e = rng.weighted(pool);
+      // A trail that asks for it (rules.wildSpread, the park's wild pools) spreads the species: each copy already placed cuts that
+      // species' weight to C.WILD.repeat, so a trip meets ~10 kinds instead of ~8 with the same tier shares. Old trips draw as before.
+      const e = rng.weighted(
+        rules.wildSpread
+          ? pool.map((x) => ({
+              ...x,
+              w:
+                x.w *
+                C.WILD.repeat ** m.spawns.filter((s) => s.dex === x.dex).length,
+            }))
+          : pool,
+      );
       if (e.temper === "territorial") {
         // Territorial Pokemon guard a resource site.
         const s = guardable.filter(
@@ -868,7 +891,16 @@ G.Explore.MapGen = (() => {
     const rareNode = farOrder.length
       ? farOrder[farOrder.length - 1]
       : startNode;
-    const rt = tileIn(rareNode, 0.5, 3, 10) || tileIn(rareNode, 0.9, 2, 4);
+    // (a map with a lot of water can leave a clearing no room: then the other clearings, the farthest first, are tried: only a map that
+    // would have had none gets this far, so every other map is exactly what it was)
+    const anywhere = (first, gap, minStart) => {
+      for (const n of [first, ...farOrder.slice().reverse()]) {
+        const t = tileIn(n, 1, gap, minStart);
+        if (t) return t;
+      }
+      return null;
+    };
+    const rt = tileIn(rareNode, 0.5, 3, 10) || tileIn(rareNode, 0.9, 2, 4) || anywhere(rareNode, 2, 4);
     if (rt) spawn(rare, rt, { rare: true, roam: 3 });
 
     // ---------- 12. landmark and injured Pokemon ----------
@@ -876,7 +908,7 @@ G.Explore.MapGen = (() => {
       farOrder.length > 1
         ? farOrder[farOrder.length - 2]
         : farOrder[0] || retNode;
-    const lt = tileIn(lmNode, 0.4, 4, 8) || tileIn(lmNode, 0.9, 2, 4);
+    const lt = tileIn(lmNode, 0.4, 4, 8) || tileIn(lmNode, 0.9, 2, 4) || anywhere(lmNode, 2, 4);
     if (lt) {
       m.landmark = { tx: lt[0], ty: lt[1], name: B.landmark };
       mark(lt[0], lt[1]);

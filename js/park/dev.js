@@ -35,7 +35,6 @@
   /** Everything that is dev-only state (it lives in the sandbox blob next to the save). */
   const freshMeta = () => ({
     cheat: false,
-    closed: false,
     clock: 0,
     slot: 0,
     weather: {},
@@ -172,67 +171,7 @@
     ],
   };
 
-  // ================= 2. the closed biomes (Power Garden, Cold Reserve): test-only fallbacks =================
-
-  const closedOrig = {};
-  /** What the closed biomes lack in the game data and what this file fills in (shown in the PARKS tab and the report). */
-  const CLOSED_NOTES = [
-    "Park size rows (size-config.js has none for them): the Meadow rows are used, so size steps 0-7 work.",
-    "Wild list: the Meadow Trail region is shared by both in biomes.js; each gets a test region with its own small wild list (electric / ice species).",
-    "The walk's own biome entry (explore/config.js BIOMES): a copy of the Meadow with its own name, landmark and wild list; hazards, resources and obstacles are the Meadow's.",
-    "Weather (park): already defined in biomes.js; the walk maps storm / snow / blizzard like for any biome.",
-    "Not provided: hand-made walk tiles of their own, a real Pokédex region hint text, balance of their upkeep and size prices (Meadow rows).",
-  ];
-  function registerClosedFallbacks() {
-    const C = T.CLOSED,
-      X = G.Explore && G.Explore.Config;
-    for (const id of C.ids) {
-      const bio = B.get(id);
-      if (!bio) continue;
-      if (!SZ.ROWS[id]) SZ.ROWS[id] = SZ.ROWS[C.sizeRowsFrom];
-      if (!SZ.SCENERY[id]) SZ.SCENERY[id] = SZ.SCENERY[C.sizeRowsFrom];
-      const reg = C.regions[id],
-        ex = C.explore[id];
-      if (!B.REGIONS[reg.id]) {
-        B.REGIONS[reg.id] = {
-          name: reg.name,
-          pool: ex.wild.map(([dex, temper, w]) => ({ dex, temper, w })),
-        };
-        B.REGIONS[reg.id].wild = [
-          ...new Set(B.REGIONS[reg.id].pool.map((e) => e.dex)),
-        ];
-      }
-      if (!("region0" in (closedOrig[id] || {})))
-        closedOrig[id] = Object.assign(closedOrig[id] || {}, {
-          region0: bio.region,
-        });
-      bio.region = reg.id;
-      if (X && !X.BIOMES[id]) {
-        const copy = clone(X.BIOMES[ex.from]);
-        copy.name = ex.name;
-        copy.landmark = ex.landmark;
-        copy.wild = ex.wild.map(([dex, temper, w]) => ({ dex, temper, w }));
-        copy.rare = ex.rare.map(([dex, temper]) => ({ dex, temper }));
-        X.BIOMES[id] = copy;
-      }
-    }
-  }
-  /** Opens (or closes again) the Power Garden and the Cold Reserve for the sandbox. TEST ONLY: the game keeps them closed. */
-  function openClosed(on) {
-    for (const id of T.CLOSED.ids) {
-      const bio = B.get(id);
-      if (!bio) continue;
-      if (!("enabled0" in (closedOrig[id] || {})))
-        closedOrig[id] = Object.assign(closedOrig[id] || {}, {
-          enabled0: bio.enabled,
-        });
-      bio.enabled = on ? true : closedOrig[id].enabled0;
-    }
-    if (on) registerClosedFallbacks();
-    sb.meta.closed = !!on;
-    persist();
-    emit("closed");
-  }
+  // (Section 2 was the test override of the two biomes that were closed: Power Garden and Cold Reserve are real, open biomes now.)
 
   // ================= 3. the sandbox: its own storage, and the G.DB stand-in =================
 
@@ -274,18 +213,6 @@
       }
   }
 
-  /** Brings the closed biomes' state in line with the sandbox (before anything is sanitized). */
-  function applyMeta() {
-    if (
-      sb.meta.closed ||
-      (sb.save &&
-        sb.save.park &&
-        (sb.save.park.parks || []).some((x) =>
-          T.CLOSED.ids.includes(x && x.biome),
-        ))
-    )
-      openClosed(true);
-  }
   function freshPark() {
     const p = P.create(T.STARTER.dex, T.STARTER.pers);
     p.tickAt = Date.now();
@@ -310,7 +237,6 @@
           ? raw.save.park
           : null,
     };
-    applyMeta();
     if (!sb.save.park || !P.sanitize(sb.save.park) || !sb.save.park.started)
       sb.save.park = freshPark();
     sb.save.park.tickAt = Date.now(); // no offline catch-up when the sandbox opens: fast-forward is an action
@@ -389,7 +315,6 @@
     cur.started = true;
     cur.tickAt = Date.now();
     cur.expedition = null;
-    applyMeta();
     persist();
     afterChange({ scene: true });
     return ok({ park: cur, repairs: inspect.diff(before, cleaned) });
@@ -602,11 +527,8 @@
         id: b.id,
         name: b.name,
         open: B.isOpen(b.id),
-        closedTest: T.CLOSED.ids.includes(b.id),
       })),
-    notes: () => CLOSED_NOTES.slice(),
-    openClosed,
-    /** Adds a park of ANY biome (a closed one opens the test override). The count limit of the game still holds. */
+    /** Adds a park of ANY biome. The count limit of the game still holds. */
     add(biomeId, o = {}, p = park()) {
       if (!B.has(biomeId)) return fail("Unknown biome.");
       if (p.parks.length >= E.MAX_PARKS)
@@ -615,7 +537,6 @@
         );
       if (p.parks.some((x) => x.biome === biomeId))
         return fail("There is already a park of that biome.");
-      if (!B.isOpen(biomeId)) openClosed(true);
       const pk = P.makeParkRecord(biomeId, {
         id: "p" + p.nextParkId++,
         seed: o.seed,
@@ -645,6 +566,7 @@
       for (const w of p.pending) if (w.park === id) w.park = rest[0].id;
       for (const r of p.box) if (r.park === id) r.park = rest[0].id;
       p.parks = rest;
+      P.Nursery.relocate(p); // its eggs go to another Nursery, or wait as newborns: never deleted
       if (p.sel === id) p.sel = rest[0].id;
       done(p, { scene: true });
       return ok();
@@ -1050,7 +972,6 @@
           const bid = habitatBiome(c.v);
           let pk = p.parks.find((x) => x.biome === bid);
           if (!pk) {
-            if (!B.isOpen(bid)) openClosed(true);
             pk = P.makeParkRecord(bid, { id: "p" + p.nextParkId++, seed: 1 });
             p.parks.push(pk);
             did.push("opened a " + B.get(bid).name + " park");
@@ -1101,12 +1022,10 @@
      */
     runAll(base = park(), o = {}) {
       const t0 = Date.now(),
-        wasClosed = !!sb.meta.closed,
         saved = {
           weather: Object.assign({}, sb.meta.weather),
           clock: sb.meta.clock,
         };
-      openClosed(true);
       const out = { total: 0, pass: 0, deferred: 0, fail: [], byTrigger: {} };
       const edges = allEdges().filter((e) => !o.only || o.only(e));
       try {
@@ -1142,7 +1061,6 @@
       } finally {
         sb.meta.weather = saved.weather;
         sb.meta.clock = saved.clock;
-        if (!wasClosed) openClosed(false);
         persist();
       }
       out.ms = Date.now() - t0;
@@ -1166,18 +1084,7 @@
     },
   };
 
-  function checkEdge(base, e, o) {
-    const needsClosed = e.when.some(
-        (c) => c.k === "habitat" && T.CLOSED.ids.includes(habitatBiome(c.v)),
-      ),
-      wasClosed = !!sb.meta.closed;
-    if (needsClosed && !wasClosed) openClosed(true); // the sanitize check below must accept a park of a closed biome
-    try {
-      return checkEdge1(base, e, o);
-    } finally {
-      if (needsClosed && !wasClosed) openClosed(false);
-    }
-  }
+  const checkEdge = (base, e, o) => checkEdge1(base, e, o);
   function checkEdge1(base, e, o) {
     const q = clone(base);
     q.expedition = null;
@@ -1279,6 +1186,7 @@
         residents: p.residents.length,
         box: p.box.length,
         pending: p.pending.length,
+        eggs: (p.eggs || []).length,
         decor: p.parks.reduce((t, x) => t + (x.decor || []).length, 0),
       };
     },
@@ -1481,7 +1389,7 @@
     p.parks[0].habitats.meadow.clean = 999;
     p.parks.push(
       { id: "p1", biome: "meadow" },
-      { id: "zz", biome: "power", size: 3 },
+      { id: "zz", biome: "meadow", size: 3 }, // a second Meadow: one park per biome, so it is repaired
       { id: "p9", biome: "nowhere" },
     );
     p.residents.push(
@@ -1523,7 +1431,38 @@
     p.dex = { 999999: { seen: 1 } };
     p.released = [{ dex: "x" }, { dex: 25, name: "<script>" }];
   }
-  const CUSTOM = { evolutionLab, expeditionTeams, tampered };
+  /**
+   * The Nursery lab (scenario "nursery-lab"): a Meadow park with a level 2 Nursery (and the land for it), residents that are friendly
+   * and happy with genders set so several pairs work (Rattata + Meowth, Diglett + Pikachu, Marill + a Ditto, a genderless Magnemite + the
+   * Ditto), one egg ready to hatch and one growing. Raw park: the caller loads it through sanitize.
+   */
+  function nurseryLab(p) {
+    const pk = p.parks[0];
+    pk.size = SZ.at(pk.biome, 3).step; // a land slot for the Nursery
+    if (!pk.buildings.includes("nursery")) pk.buildings.push("nursery");
+    pk.nursery = 2;
+    pk.habitats[pk.biome].fence = 1;
+    const set = (dex, gender) => {
+      let r = p.residents.find((x) => x.dex === dex);
+      if (!r) r = P.addResident(p, dex, { seed: dex, park: pk.id });
+      if (gender) r.gender = gender;
+      return r;
+    };
+    set(19, "male");
+    set(52, "female");
+    set(50, "male");
+    set(25, "female");
+    set(183, "female");
+    set(132);
+    set(81); // Magnemite: genderless, pairs only with the Ditto
+    for (const r of p.residents) {
+      r.friend = 80;
+      r.happy = 90;
+    }
+    P.Nursery.giveEgg(p, pk.id, { dex: 172, ready: true, pa: 25, pb: 25, trait: "quick_bond", pers: "Curious" });
+    P.Nursery.giveEgg(p, pk.id, { dex: 175, prog: 3, pa: 35, pb: 132, pers: "Shy" });
+  }
+  const CUSTOM = { evolutionLab, expeditionTeams, tampered, nurseryLab };
 
   /** One park row of a scenario spec, applied (the first replaces the Meadow, the others are added). */
   function specPark(p, row, i) {
@@ -1549,8 +1488,6 @@
     if (!sc) return null;
     const spec = sc.spec,
       meta = { weather: {}, clock: 0 };
-    for (const b of T.CLOSED.ids)
-      if ((spec.parks || []).some((r) => r.biome === b)) meta.closed = true;
     const p = P.create(T.STARTER.dex, T.STARTER.pers);
     p.tickAt = Date.now();
     if (spec.parks || spec.roster)
@@ -1582,8 +1519,6 @@
         seed: i + 1,
         park: p.parks[0].id,
       });
-    // a scenario that built a park of a closed biome needs the test override (the tampered one is meant to show it repaired)
-    if (!sc.raw && p.parks.some((x) => T.CLOSED.ids.includes(x.biome))) meta.closed = true;
     return { park: p, meta, raw: !!sc.raw };
   }
   /** `n` decoration objects that the real clean accepts (walkable pieces cost half a slot): the edit mode's performance test. */
@@ -1657,7 +1592,6 @@
     apply(id) {
       const b = buildScenario(id);
       if (!b) return fail("Unknown scenario.");
-      openClosed(!!b.meta.closed); // the closed biomes stay closed unless the scenario needs them (the tampered one tests that)
       const meta = {
         weather: b.meta.weather || {},
         clock: b.meta.clock || 0,
@@ -1741,13 +1675,6 @@
     clock,
     weather,
     gates,
-    closed: {
-      open: openClosed,
-      notes: () => CLOSED_NOTES.slice(),
-      get on() {
-        return !!sb.meta.closed;
-      },
-    },
     sandbox: {
       key: T.KEY_SANDBOX,
       get save() {

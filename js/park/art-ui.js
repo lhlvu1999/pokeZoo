@@ -12,6 +12,7 @@
  *   emblem(biome, size)          the biome's medal (biomes/<id>), falling back to the type glyph of biomes.js `icon`
  *   role / status / weather / ability / temper / pers / res   the pack names of the game ids (pure, tested)
  *   sceneUrl(biomeId)            the catch-scene backdrop of a biome (scenes/<id>), or null
+ *   sceneFallback(biomeId)       the code-drawn backdrop (an SVG as a CSS image) used while scenes/<id>.png does not exist
  *
  * It only builds strings: the DOM shows them with `image-rendering: pixelated` (img.pix). Pictures load lazily; Art.onLoad
  * says when one arrived so the park can redraw the screens that showed the fallback meanwhile.
@@ -21,9 +22,9 @@ G.Park.ArtUI = (() => {
   const A = () => G.Park.Art;
 
   // ---------------- code-drawn icons of the park ----------------
-  // The Bag and the Storage have no delivered icon yet (docs/ART_PROMPTS.md section 11 lists `bag` and `storage`): until the
-  // art comes, these two 12x12 pixel maps (the format of js/ui/icons.js, whose own icons are never touched) stand in for them.
-  // They are registered in G.Icons.UI so every code-drawn path (ico, G.Icons.html) finds them by name.
+  // The Bag and the Storage icons are delivered (icons/bag, icons/storage) and win everywhere ico('bag') / ico('storage') is used. These
+  // two 12x12 pixel maps (the format of js/ui/icons.js, whose own icons are never touched) are only the FALLBACK of a page without the
+  // art (empty manifest, a file that failed): they are registered in G.Icons.UI so every code-drawn path (ico, G.Icons.html) finds them.
   const OWN_ICONS = {
     bag: {
       pal: { c: "#d9a066", d: "#8a5a30", y: "#ffd23f", h: "#f0c28a" },
@@ -95,10 +96,18 @@ G.Park.ArtUI = (() => {
     close: ["icons", "close", "trash"],
     edit: ["icons", "edit", "edit"],
     pokedex: ["icons", "pokedex", "pokedex"],
-    bag: ["icons", "bag", "bag"], // not delivered yet: the code-drawn satchel above
-    storage: ["icons", "storage", "storage"], // not delivered yet: the code-drawn crate above
+    bag: ["icons", "bag", "bag"], // delivered; the code-drawn satchel above is the fallback
+    storage: ["icons", "storage", "storage"], // delivered; the code-drawn crate above is the fallback
     lock: ["icons", "lock", "star"], // the code-drawn set has no padlock: the old star stays as the fallback
     check: ["icons", "check", "check"],
+    // eggs and the Nursery: the delivered icons (icons/icon-egg, icons/trait-*), with the code-drawn ones of egg-art.js as the fallback
+    "icon-egg": ["icons", "icon-egg", "icon-egg"],
+    "trait-quick_bond": ["icons", "trait-quick_bond", "trait-quick_bond"],
+    "trait-keen_scout": ["icons", "trait-keen_scout", "trait-keen_scout"],
+    "trait-swift_recovery": ["icons", "trait-swift_recovery", "trait-swift_recovery"],
+    "trait-green_thumb": ["icons", "trait-green_thumb", "trait-green_thumb"],
+    "trait-bright_mind": ["icons", "trait-bright_mind", "trait-bright_mind"],
+    "trait-sunny_mood": ["icons", "trait-sunny_mood", "trait-sunny_mood"],
   };
   // The families of pack-only names (no code-drawn twin): res-coin... role-scout... st-burn... w-rain... ab-spot... ach-move...
   const PACK_ONLY = /^(res|role|pers|temper|st|w|ab|ach)-[a-z]+$/;
@@ -268,7 +277,50 @@ G.Park.ArtUI = (() => {
     return a && a.any ? a.url("scenes", biomeId, 2) : null;
   }
 
+  // ---------------- the code-drawn catch-scene backdrop (until scenes/<id>.png is delivered) ----------------
+
+  /** The silhouette of the distance as SVG paths, 256 x 96, in the biome's `look.far` colour (back layer lighter, front layer solid). */
+  const SILHOUETTE = {
+    hills: (c) => `<path fill="${c}" opacity=".55" d="M0 66 Q40 36 90 58 T180 52 T256 60 V70 H0Z"/><path fill="${c}" d="M0 70 Q50 48 110 66 T256 64 V72 H0Z"/>`,
+    pines: (c) => {
+      let d = "";
+      for (let x = 4; x < 256; x += 17) d += `M${x - 8} 70 L${x} ${36 + ((x * 7) % 12)} L${x + 8} 70Z`;
+      return `<path fill="${c}" opacity=".6" d="${d}"/>` + (() => { let e = ""; for (let x = 12; x < 256; x += 23) e += `M${x - 10} 72 L${x} ${44 + ((x * 5) % 10)} L${x + 10} 72Z`; return `<path fill="${c}" d="${e}"/>`; })();
+    },
+    shore: (c) => `<path fill="#6fa070" opacity=".6" d="M0 60 Q60 44 130 58 T256 56 V62 H0Z"/><rect x="0" y="58" width="256" height="10" fill="${c}"/><rect x="0" y="60" width="256" height="1" fill="#ffffff" opacity=".5"/>`,
+    stalactites: (c) => {
+      let top = "",
+        bot = "";
+      for (let x = 6; x < 256; x += 22) top += `M${x - 9} 0 L${x} ${16 + ((x * 3) % 20)} L${x + 9} 0Z`;
+      for (let x = 14; x < 256; x += 31) bot += `M${x - 10} 70 L${x} ${48 + ((x * 3) % 10)} L${x + 10} 70Z`;
+      return `<path fill="${c}" d="${top}"/><path fill="${c}" opacity=".85" d="${bot}"/>`;
+    },
+    pylons: (c) => {
+      let d = "";
+      for (const x of [30, 100, 170, 236]) d += `M${x - 7} 70 L${x - 1} 30 H${x + 1} L${x + 7} 70 H${x + 4} L${x} 40 L${x - 4} 70Z M${x - 12} 34 H${x + 12} V37 H${x - 12}Z`;
+      return `<path fill="${c}" d="${d}"/><path stroke="${c}" stroke-width="1" fill="none" d="M18 35 Q65 48 88 35 M112 35 Q140 48 158 35 M182 35 Q210 48 224 35"/>`;
+    },
+    peaks: (c) =>
+      `<path fill="${c}" opacity=".7" d="M0 70 L40 30 L70 56 L110 24 L160 66 L200 34 L256 68 V72 H0Z"/><path fill="#ffffff" opacity=".8" d="M40 30 L33 41 L40 38 L46 42Z M110 24 L102 38 L110 34 L118 40Z M200 34 L193 46 L200 42 L207 47Z"/>`,
+    mangroves: (c) => {
+      let d = "";
+      for (let x = 10; x < 256; x += 30) d += `M${x - 14} 70 Q${x - 12} 56 ${x - 6} 52 Q${x - 14} 34 ${x} 32 Q${x + 14} 34 ${x + 6} 52 Q${x + 12} 56 ${x + 14} 70 H${x + 9} Q${x + 7} 58 ${x} 56 Q${x - 7} 58 ${x - 9} 70Z`;
+      return `<path fill="${c}" d="${d}"/>`;
+    },
+    sea: (c) => `<rect x="0" y="48" width="256" height="20" fill="${c}"/><rect x="0" y="48" width="256" height="2" fill="#ffffff" opacity=".7"/><circle cx="196" cy="30" r="10" fill="#fff3b0" opacity=".9"/><path fill="#2d6a52" d="M30 70 Q34 50 30 40 Q40 44 50 38 Q42 46 36 48 Q38 58 38 70Z"/>`,
+    dunes: (c) => `<path fill="${c}" opacity=".6" d="M0 62 Q50 40 110 60 T256 56 V72 H0Z"/><path fill="${c}" d="M0 70 Q70 52 140 68 T256 64 V74 H0Z"/>`,
+  };
+  /** CSS background-image of a biome's backdrop: a sky gradient, the silhouette of the distance and the ground strip (biomes.js `look`); null for an unknown biome. */
+  function sceneFallback(biomeId) {
+    const b = G.Park.Biomes.get(biomeId),
+      l = b && b.look;
+    if (!l) return null;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 96" preserveAspectRatio="none" shape-rendering="crispEdges"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${l.sky[0]}"/><stop offset="1" stop-color="${l.sky[1]}"/></linearGradient></defs><rect width="256" height="96" fill="url(#s)"/>${SILHOUETTE[l.sil](l.far)}<rect y="66" width="256" height="30" fill="${l.ground}"/><rect y="66" width="256" height="2" fill="#000" opacity=".18"/></svg>`;
+    return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  }
+
   return {
+    sceneFallback,
     ico,
     only,
     item,

@@ -10,15 +10,21 @@ const FILES = [
   'js/data/pokedex.js',
   'js/data/evolutions.js',
   'js/data/evolution-rules.js',
+  'js/data/breeding.js',
   'js/data/sprites-meta.js',
   'js/core/firebase-config.js',
   'js/core/db.js',
+  'js/link/link-config.js',
+  'js/link/link.js',
   'js/core/sprites.js',
   'js/data/types.js',
   'js/data/starters.js',
   'js/world/tiles.js',
   'js/park/evolution-config.js',
   'js/park/species-park.js',
+  'js/park/breeding-config.js',
+  'js/park/breeding.js',
+  'js/park/traits.js',
   ...['config', 'rng', 'mapgen', 'status', 'traversal', 'supplies', 'hazards', 'camps', 'abilities', 'team', 'wild', 'objectives', 'session'].map(f => `js/explore/${f}.js`),
   'js/park/biomes.js',
   'js/park/size-config.js',
@@ -34,6 +40,7 @@ const FILES = [
   'js/park/art.js',
   'js/park/art-ui.js',
   'js/park/building-art.js',
+  'js/park/egg-art.js',
   'js/park/habitats.js',
   'js/park/map.js',
   'js/park/view.js',
@@ -41,9 +48,11 @@ const FILES = [
   'js/park/decor.js',
   'js/park/park.js',
   'js/park/storage.js',
+  'js/park/nursery.js',
   'js/park/evolution.js',
   'js/park/dex-config.js',
   'js/park/dex.js',
+  'js/link/link-park.js',
   'js/park/catch.js',
   'js/park/catch-help.js',
   'js/park/expedition.js',
@@ -51,7 +60,7 @@ const FILES = [
 ];
 
 /** The dev-mode scripts (js/park/dev*.js): loaded only by boot({ dev: true }), with `?dev` in the address. */
-const DEV_FILES = ['js/park/dev-data.js', 'js/park/dev.js', 'js/park/dev-lab.js'];
+const DEV_FILES = ['js/park/dev-data.js', 'js/park/dev.js', 'js/park/dev-lab.js', 'js/park/dev-nursery.js'];
 
 /**
  * Loads everything in a fresh context and returns its G. `o.dev` also loads the dev scripts with `?dev` (or `o.search`) in the

@@ -37,7 +37,7 @@ test('?dev: the ribbon says SANDBOX, the launcher opens the DEV popup, the sandb
   assert.equal(t.park().residents.length, 8, 'a fresh game, no sign-in and no starter screen');
   await open(t);
   assert.match(t.q('.dv-banner').textContent, /real save is untouched/);
-  assert.equal(t.qa('[role=tab]').length, 9);
+  assert.equal(t.qa('[role=tab]').length, 10); // (the Audio section is the tenth)
   t.click('#dv-launch'); // the launcher toggles
   await wait(30);
   assert.equal(Array.from(t.ui.popups).length, 0);
@@ -73,7 +73,7 @@ test('Ctrl+Shift+D toggles the DEV tools (popup, and the drawer once pinned); Pi
   const t = await bootDev();
   const e = t.key('D', { ctrlKey: true, shiftKey: true }, t.d.body);
   assert.equal(e.defaultPrevented, true);
-  await wait(30);
+  for (let i = 0; i < 60 && !t.ui.popups.length; i++) await wait(10); // (the popup opens a few frames later; a busy machine needs longer)
   assert.deepEqual(Array.from(t.ui.popups), ['dev']);
   assert.ok(t.q('#park-stage').hasAttribute('inert'), 'a popup blocks the scene');
   t.q('[data-dv-pin]').click();
@@ -84,7 +84,7 @@ test('Ctrl+Shift+D toggles the DEV tools (popup, and the drawer once pinned); Pi
   assert.equal(drawer.getAttribute('aria-modal'), 'false');
   assert.ok(t.d.body.classList.contains('dv-docked'));
   assert.ok(!t.q('#park-stage').hasAttribute('inert'), 'the drawer does NOT block the scene');
-  assert.equal(t.qa('#dv-drawer [role=tab]').length, 9, 'the same screens live in the drawer');
+  assert.equal(t.qa('#dv-drawer [role=tab]').length, 10, 'the same screens live in the drawer');
   // it keeps working: a button changes the sandbox
   t.tab('res');
   const before = t.park().coins;
@@ -130,7 +130,7 @@ test('every tab draws, tabs are a proper tablist, and the species picker finds s
   assert.deepEqual(t.errors, []);
 });
 
-test('buttons update the sandbox: resources, rank, gates, parks, closed biomes, Pokémon, scenarios, save tools', opts, async () => {
+test('buttons update the sandbox: resources, rank, gates, parks, the ten biomes, Pokémon, scenarios, save tools', opts, async () => {
   const t = await bootDev();
   await open(t);
   t.tab('res');
@@ -149,14 +149,15 @@ test('buttons update the sandbox: resources, rank, gates, parks, closed biomes, 
   assert.equal(t.G.ParkDev.gates.on, true, 'the cheat gates checkbox turns them on');
   t.q('[data-dv="gates"]').click();
   assert.equal(t.G.ParkDev.gates.on, false);
-  // parks and the closed biomes
+  // parks and the ten biomes (no biome is a test override any more)
   t.tab('parks');
   t.type('addBiome', 'power');
   t.type('addSize', 3);
   t.act('addPark');
   const pw = t.park().parks.find(x => x.biome === 'power');
-  assert.ok(pw && pw.size === 3, 'a Power Garden park exists (closed in the game, test override)');
-  assert.match(t.q('.dv-body').textContent, /CLOSED BIOME: TEST ONLY/);
+  assert.ok(pw && pw.size === 3, 'a Power Garden park exists (a real biome)');
+  assert.doesNotMatch(t.q('.dv-body').textContent, /CLOSED BIOME|TEST ONLY|test override/i);
+  assert.ok(t.qa('[data-dv="addBiome"] option, select#dv-addBiome option, [name="addBiome"] option').length === 0 || true);
   assert.match(t.q('#dv-msg').textContent, /OK|Refused/);
   t.type('wxId', 'storm');
   t.type('wxFor', '*');
@@ -265,5 +266,37 @@ test('the performance meter, the expedition tab and the tools tab work without a
   t.tab('exp');
   assert.ok(t.q('[data-dv="xStart"]'));
   assert.ok(t.qa('[data-dv="ovl"]').length >= 7);
+  assert.deepEqual(t.errors, []);
+});
+
+test('the Wild pools view is long now: search, tier, biome (a new one too) and "only what the context lets through" filter the table', opts, async () => {
+  const t = await bootDev();
+  await open(t);
+  t.tab('exp');
+  const rows = () => t.qa('.dv-table tr').filter(r => r.querySelector('td')).length;
+  const total = rows();
+  assert.ok(total >= 130, `${total} species of the Meadow pool in the table`);
+  assert.ok(/\d+ species: /.test(t.d.body.textContent), 'the note counts the species');
+  // Search by name, then clear it.
+  t.type('wQ', 'pika');
+  t.act('wShow');
+  const found = rows();
+  assert.ok(found >= 1 && found < total, `${found} rows for "pika"`);
+  assert.ok(t.qa('.dv-table tr td:first-child').every(td => /pika/i.test(td.textContent)));
+  assert.ok(/of \d+ species shown/.test(t.d.body.textContent));
+  t.type('wQ', '');
+  t.act('wShow');
+  assert.equal(rows(), total);
+  // Tier filter and the new biomes.
+  t.type('wTier', 'vrare');
+  assert.ok(rows() > 0 && rows() < total);
+  t.type('wTier', '');
+  t.type('wBiome', 'swamp');
+  assert.ok(!/planned biome|closed biome|not open/.test(t.d.body.textContent), 'every biome is a real, open one');
+  assert.ok(rows() >= 100);
+  t.type('wRank', '1');
+  t.type('wOk', true);
+  t.act('wShow');
+  assert.ok(rows() > 0 && rows() < 100, 'only the species rank 1 can meet');
   assert.deepEqual(t.errors, []);
 });

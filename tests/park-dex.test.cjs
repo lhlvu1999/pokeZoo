@@ -115,13 +115,13 @@ test('an expedition records sightings and rescues with the region, and a catch c
 test('hints come from the wild lists of the regions and the evolution data, and say nothing more', () => {
   const p = game();
   // A species a region lists, with no park of that biome yet.
-  const zubat = D.hintOf(p, 41); // Zubat: Echo Tunnels (cave)
-  assert.equal(zubat.kind, 'region');
-  assert.match(zubat.text, /^Found in the Cave region\./);
-  assert.match(zubat.text, /Open a Cave park to explore it\./);
-  // Two regions: both are named.
-  const paras = D.hintOf(p, 46); // Paras: forest and cave
-  assert.match(paras.text, /^Found in the Forest and Cave regions\./);
+  const diglett = D.hintOf(p, 50); // Diglett: the Echo Tunnels (cave) and, since step 2, the Swamp
+  assert.equal(diglett.kind, 'region');
+  assert.match(diglett.text, /^Found in the Cave and Swamp regions\./);
+  assert.match(diglett.text, /Open a Cave or Swamp park to explore them\./);
+  // Three regions: all are named, with a comma and an "and" (Zubat lives in the Forest, the Cave and the Swamp).
+  const paras = D.hintOf(p, 41);
+  assert.match(paras.text, /^Found in the Forest, Cave and Swamp regions\. Open a Forest, Cave or Swamp park to explore them\./);
   // A pre-evolution that is owned: "Evolves from X."
   const raichu = D.hintOf(p, 26);
   assert.deepEqual([raichu.kind, raichu.text], ['evolves', 'Evolves from Pikachu.']);
@@ -131,7 +131,7 @@ test('hints come from the wild lists of the regions and the evolution data, and 
   // A species a pool lists says WHERE and WHEN: its gate (tier, rank) and its weather or time of day, never another species.
   const venu = D.hintOf(p, 3);
   assert.equal(venu.kind, 'region', 'Venusaur: a very rare species of a pool, Ivysaur is still unknown');
-  assert.match(venu.text, /^Found in the \w+ region( at night| by day| in [a-z ]+)? \(very rare, needs rank [34]\)\./);
+  assert.match(venu.text, /^Found in the [\w ]+ region( at night| by day| in [a-z ]+)? \(very rare, needs rank [34]\)( and the [\w ]+ region( at night| by day| in [a-z ]+)? \(very rare, needs rank [34]\))?\./);
   D.seen(p, 2, 'park', NOW);
   assert.deepEqual([D.hintOf(p, 3).kind, D.hintOf(p, 3).text], ['evolves', 'Evolves from Ivysaur.']);
   // A relative in a region's list: Pidgeotto's family has Pidgey (meadow, forest), but Pidgey is owned, so it says so first.
@@ -145,7 +145,7 @@ test('hints come from the wild lists of the regions and the evolution data, and 
   q.rep = 999;
   q.coins = 99999;
   assert.ok(P.unlockPark(q, 'cave', { seed: 5 }).ok);
-  assert.equal(D.hintOf(q, 41).text, 'Found in the Cave region.');
+  assert.equal(D.hintOf(q, 50).text, 'Found in the Cave and Swamp regions.');
   // The hint never names a species the player does not know.
   for (const { dex } of G.DEX) {
     if (D.stateOf(p, dex) !== 'unknown') continue;
@@ -274,20 +274,23 @@ test('the evolution family lists every stage with each edge\'s requirements, hid
 
 // ---------------- research ----------------
 
-test('the milestone table: six steps, small rewards, the evolve step only for species that evolve', () => {
-  assert.deepEqual(clone(C.MILESTONES.map(m => m.id)), ['seen', 'caught', 'friend', 'evolved', 'ko', 'released']);
-  assert.deepEqual(clone(C.MILESTONES.map(m => m.rp)), [1, 2, 3, 3, 1, 2]);
-  assert.deepEqual(clone(C.MILESTONES.map(m => m.rep)), [0, 0, 0.5, 0.5, 0, 0]);
+test('the milestone table: seven steps, small rewards, the evolve step only for species that evolve, the hatched step only for species an egg can hatch as', () => {
+  assert.deepEqual(clone(C.MILESTONES.map(m => m.id)), ['seen', 'caught', 'friend', 'evolved', 'ko', 'released', 'hatched']);
+  assert.deepEqual(clone(C.MILESTONES.map(m => m.rp)), [1, 2, 3, 3, 1, 2, 2]);
+  assert.deepEqual(clone(C.MILESTONES.map(m => m.rep)), [0, 0, 0.5, 0.5, 0, 0, 0.25]);
   assert.equal(C.MILESTONES.find(m => m.id === 'friend').at, 70);
   const p = game();
   D.caught(p, 83, NOW); // Farfetch'd: no evolution
   D.caught(p, 4, NOW);
   assert.equal(D.hasEvolution(83), false);
-  assert.equal(D.progress(p, 83).total, 5);
-  assert.equal(D.progress(p, 4).total, 6);
-  assert.deepEqual(clone(D.progress(p, 83).steps.map(s => s.id)), ['seen', 'caught', 'friend', 'ko', 'released']);
+  assert.equal(D.progress(p, 83).total, 6);
+  assert.equal(D.progress(p, 4).total, 7);
+  assert.deepEqual(clone(D.progress(p, 83).steps.map(s => s.id)), ['seen', 'caught', 'friend', 'ko', 'released', 'hatched']);
+  // Raichu (26) is not the start of its line: no egg hatches as a Raichu, so it has no 'hatched' step
+  D.caught(p, 26, NOW);
+  assert.equal(D.progress(p, 26).steps.some(s => s.id === 'hatched'), false);
   const pr = D.progress(p, 4);
-  assert.deepEqual([pr.done, pr.pct], [2, 33]);
+  assert.deepEqual([pr.done, pr.pct], [2, 29]);
 });
 
 test('milestones pay once: research and reputation, only the first time, and survive a release or an evolution', () => {
@@ -402,7 +405,7 @@ test('sanitize cleans the Pokédex records: unknown species dropped, values clam
   assert.deepEqual(clone(q.dex[7].ms.filter(m => m === 'friend' || m === 'seen').sort()), ['friend', 'seen']);
   assert.equal(q.dex[7].ms.includes('bogus'), false);
   assert.ok(q.dex[7].seen >= 0 && q.dex[7].own >= 0);
-  assert.deepEqual(clone(q.dex[133]), { seen: 0, own: 0, where: '', caught: 0, evolved: 0, bond: 0, ms: [] }, 'a broken record becomes a blank one');
+  assert.deepEqual(clone(q.dex[133]), { seen: 0, own: 0, where: '', caught: 0, evolved: 0, hatched: 0, bond: 0, ms: [] }, 'a broken record becomes a blank one');
   assert.equal(q.seen[150], 1, 'owned implies seen');
   assert.ok(q.dex[150] && q.dex[999] === undefined, 'a species that does not exist is dropped from the flags too');
   assert.equal(D.stateOf(q, 10), 'owned', 'a resident of a species makes it owned');

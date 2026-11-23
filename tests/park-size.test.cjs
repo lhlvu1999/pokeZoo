@@ -18,7 +18,7 @@ const P = G.Park,
 const clone = fx.clone;
 const eq = (a, b, m) => assert.deepStrictEqual(clone(a), clone(b), m);
 const key = (x, y) => x + ',' + y;
-const BIOMES = ['meadow', 'forest', 'lake', 'cave'];
+const BIOMES = ['meadow', 'forest', 'lake', 'cave', 'power', 'cold', 'swamp', 'highland', 'coast', 'desert']; // all ten biomes have size rows
 const SEEDS = [7, 12345, 31337, 99];
 
 /** A seeded random generator (mulberry32): the fuzz tests replay exactly. */
@@ -44,19 +44,20 @@ function fingerprint(s) {
   const props = s.props.map(o => [o.id, o.type, o.tx, o.ty, o.solid].join(':')).join(',');
   return [fnv(t), fnv(props), s.props.length, fnv(JSON.stringify(s.sites)), fnv(JSON.stringify(s.plots)), fnv([...s.reach].sort().join(';')), fnv(JSON.stringify(s.water))];
 }
+// (the terrain / reserved fingerprint [0] and the plots [4] include the Nursery's plot, the fourth anchor; props, sites, reach and water are exactly as before)
 const GOLDEN = {
-  'meadow:7': ['30a9229b', '66c8235b', 19, 'd9511175', '669665ed', '59d226f6', 'bdaf0942'],
-  'meadow:12345': ['8157ebc5', '9ee0c307', 19, '1362d220', 'eab033ba', '98bf64cf', 'af7efd9c'],
-  'meadow:31337': ['182e49f3', 'ecdac1fa', 21, '5b60d567', '4d3ea8b6', '9fc4f395', 'ec88bd35'],
-  'forest:7': ['231d38e5', '2e5431f0', 38, '0bf45111', 'cd6619ca', '8caa32cd', '85ae69be'],
-  'forest:12345': ['e6841155', '69bd5b8c', 37, '2c3094b4', '58973c9f', 'ceb57727', '47fea1c1'],
-  'forest:31337': ['73df9991', 'a2dbf970', 35, 'de73e07a', '10d9daf3', 'd6e9d423', '97c55a6f'],
-  'lake:7': ['db55e0c7', '8d9d8e11', 14, '638d3cf6', 'cfc08883', 'c12be4ea', '7dce72e1'],
-  'lake:12345': ['c832c897', 'c055113a', 13, '3e801d24', '0eee7506', '1d9e5513', '44b28fa4'],
-  'lake:31337': ['3f81e225', '8d183408', 14, 'ebadb677', '2a660495', 'da0a7e10', '39c29501'],
-  'cave:7': ['f187b16b', '1955e56b', 18, '402f1506', '7e93de2d', '85575ada', '9943647f'],
-  'cave:12345': ['c73dc26f', '4ed84a66', 18, 'c6e60f97', 'a518b543', '067da646', '7e9bfdc8'],
-  'cave:31337': ['452c5267', '9ffa4c73', 18, 'ecfe3aa9', 'd0ac3dce', 'b0675391', '6d0cbf23'],
+  'meadow:7': ['c4199b2f', '66c8235b', 19, 'd9511175', '6328f0f2', '59d226f6', 'bdaf0942'],
+  'meadow:12345': ['e182f579', '9ee0c307', 19, '1362d220', '4cedb1ef', '98bf64cf', 'af7efd9c'],
+  'meadow:31337': ['2efa06a7', 'ecdac1fa', 21, '5b60d567', '3f0f0613', '9fc4f395', 'ec88bd35'],
+  'forest:7': ['b4d77859', '2e5431f0', 38, '0bf45111', 'a4f03b94', '8caa32cd', '85ae69be'],
+  'forest:12345': ['114acd09', '69bd5b8c', 37, '2c3094b4', '6ea89d92', 'ceb57727', '47fea1c1'],
+  'forest:31337': ['73df9991', 'a2dbf970', 35, 'de73e07a', '29ca8980', 'd6e9d423', '97c55a6f'],
+  'lake:7': ['5be524eb', '8d9d8e11', 14, '638d3cf6', '6e100d89', 'c12be4ea', '7dce72e1'],
+  'lake:12345': ['585abcbb', 'c055113a', 13, '3e801d24', '68c19bf8', '1d9e5513', '44b28fa4'],
+  'lake:31337': ['e396cc39', '8d183408', 14, 'ebadb677', '7dd2459a', 'da0a7e10', '39c29501'],
+  'cave:7': ['c67c9a2f', '1955e56b', 18, '402f1506', 'df901722', '85575ada', '9943647f'],
+  'cave:12345': ['db47a083', '4ed84a66', 18, 'c6e60f97', '932c34b1', '067da646', '7e9bfdc8'],
+  'cave:31337': ['27758e0b', '9ffa4c73', 18, 'ecfe3aa9', 'c718a9ba', 'b0675391', '6d0cbf23'],
 };
 
 /** A game with rich balances (rank 5) whose first park is `biome`. */
@@ -104,9 +105,9 @@ test('size tables: 7 steps per biome, prices strictly rise, ranks never fall, up
   }
 });
 
-test('caps: the space of each biome at its largest size is 30, 28, 24 and 22: inside 20..30 and all different', () => {
+test('caps: the space of each biome at its largest size: ten different numbers inside 20..30', () => {
   const caps = Object.fromEntries(BIOMES.map(b => [b, SC.capOf(b)]));
-  eq(caps, { meadow: 30, forest: 28, lake: 24, cave: 22 });
+  eq(caps, { meadow: 30, forest: 28, lake: 24, cave: 22, power: 26, cold: 23, swamp: 25, highland: 27, coast: 29, desert: 21 });
   for (const c of Object.values(caps)) assert.ok(c >= 20 && c <= 30);
   assert.equal(new Set(Object.values(caps)).size, BIOMES.length, 'each biome keeps its own character');
   // the cap is the biome's own space plus the steps: the order of the biomes at step 0 is kept (Forest roomier than Meadow at the start)
@@ -129,8 +130,8 @@ test('at(): cumulative values, step 0 is all zero, steps are clamped, a biome wi
   assert.equal(SC.at('meadow', -3).step, 0);
   assert.equal(SC.at('meadow', 'x').step, 0);
   assert.equal(SC.at('meadow', 2.9).step, 2);
-  assert.equal(SC.at('power', 5).step, 0, 'a closed biome has no steps');
-  assert.equal(SC.at('power', 5).max, 0);
+  assert.equal(SC.at('nowhere', 5).step, 0, 'a biome with no table has no steps');
+  assert.equal(SC.at('nowhere', 5).max, 0);
   assert.equal(SC.next('meadow', 7), null);
   assert.equal(SC.next('meadow', 0).price, SC.rowOf('meadow', 1).price);
 });
@@ -221,7 +222,7 @@ test('the old walls become floor and the new walls are at the new edge; the map 
     assert.equal(M.build(b, 7, 99).W, 44, 'a step past the top is the top');
     assert.equal(M.build(b, 7, 0).minTy, 0);
   }
-  assert.equal(M.build('power', 7, 3).step, 0, 'a closed biome stays at step 0');
+  assert.equal(M.build('power', 7, 3).step, 3, 'every biome has size rows now: the Power Garden grows too');
 });
 
 test('every step keeps the park whole: the gate reaches every free tile and every site, and the strips add no pockets', () => {
@@ -479,9 +480,12 @@ test('save version 10: an older save is step 0 and the revision goes up once; un
     t.parks[0].size = raw;
     assert.equal(P.sanitize(t).parks[0].size, want, 'size ' + JSON.stringify(raw));
   }
-  // a closed biome cannot hold a size, whatever the save says
+  // a park of any open biome holds its size; an unknown biome is repaired to a free open one and its size stays inside the steps
   const t = clone(q);
   t.parks[0].biome = 'power';
+  t.parks[0].size = 5;
+  assert.deepEqual([P.sanitize(clone(t)).parks[0].biome, P.sanitize(clone(t)).parks[0].size], ['power', 5], 'the Power Garden keeps its size');
+  t.parks[0].biome = 'nowhere';
   assert.equal(P.sanitize(t).parks[0].size <= 7, true);
 });
 

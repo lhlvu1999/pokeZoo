@@ -184,35 +184,37 @@ test('cheat gates: off by default; ON refills costs and rank after each action s
   assert.equal(P.canExpand(p, p.sel).ok, false);
 });
 
-test('parks and biomes: any biome, closed ones included with a test override, size 0-7, rename, habitat, upkeep, regenerate', () => {
+test('parks and biomes: any of the ten biomes, size 0-7, rename, habitat, upkeep, regenerate', () => {
   const { G, D, P } = dev();
   const p = D.sandbox.park;
   const B = P.Biomes;
-  assert.equal(B.isOpen('power'), false, 'closed in the game');
+  assert.ok(B.LIST.every(b => B.isOpen(b.id)), 'all ten biomes are open: there is no test override any more');
+  assert.equal(D.closed, undefined, 'the closed-biome override is gone');
   assert.equal(D.parks.add('meadow').ok, false, 'one park per biome');
   const f = D.parks.add('forest', { size: 3, name: 'Woods' });
   assert.ok(f.ok);
   assert.equal(f.park.size, 3);
   const pw = D.parks.add('power', { size: 7 });
   assert.ok(pw.ok, pw.why);
-  assert.equal(B.isOpen('power'), true, 'the test override opened it');
-  assert.ok(D.closed.on);
-  assert.equal(pw.park.size, 7, 'a closed biome has size rows through the fallback');
+  assert.equal(pw.park.size, 7, 'the Power Garden has real size rows');
   assert.ok(D.parks.add('lake').ok);
-  const cold = D.parks.add('cold', { size: 2 });
-  assert.equal(cold.ok, false, 'the game keeps its limit of 4 parks');
-  assert.ok(D.parks.remove(f.park.id).ok);
   assert.ok(D.parks.add('cold', { size: 2 }).ok);
-  same(p.parks.map(x => x.biome), ['meadow', 'power', 'lake', 'cold']);
-  // the park tolerates them: health, map, sanitize
-  for (const pk of p.parks.filter(x => ['power', 'cold'].includes(x.biome))) {
+  same(p.parks.map(x => x.biome), ['meadow', 'forest', 'power', 'lake', 'cold']);
+  for (const b of ['swamp', 'highland', 'coast', 'desert']) assert.ok(D.parks.add(b, { size: 1 }).ok, b);
+  assert.equal(p.parks.length, 9);
+  assert.ok(D.parks.add('cave').ok);
+  assert.equal(D.parks.add('cave').ok, false, 'one park per biome (and the limit of ten parks)');
+  assert.ok(D.parks.remove(f.park.id).ok);
+  assert.ok(D.parks.biomes().every(b => b.open && !('closedTest' in b)), 'the list says no biome is a test one');
+  // the park lives in every biome: health, map, sanitize
+  for (const pk of p.parks) {
     assert.ok(P.Habitats.health(p, pk).overall >= 0);
     assert.ok(P.Map.build(pk.biome, pk.seed, pk.size).W > 20);
     assert.equal(B.weatherNow(pk.biome, pk.seed).id.length > 0, true);
   }
   const copy = clone(p);
   P.sanitize(copy);
-  same(copy.parks.map(x => x.biome), ['meadow', 'power', 'lake', 'cold'], 'sanitize keeps them while the override is on');
+  same(copy.parks.map(x => x.biome), p.parks.map(x => x.biome), 'sanitize keeps all of them');
   // size, name, habitat, buildings, upkeep
   assert.equal(D.parks.setSize('p1', 7).size, 7);
   assert.equal(D.parks.setSize('p1', 99).size, 7, 'clamped');
@@ -232,10 +234,6 @@ test('parks and biomes: any biome, closed ones included with a test override, si
   assert.equal(D.parks.regenerate('p1', 424242).seed, 424242);
   assert.notEqual(p.parks[0].seed, seed0);
   assert.equal(P.Map.build('meadow', p.parks[0].seed, 7).W, P.SizeConfig.geometry(7).w);
-  // closing the override again closes the biomes (the game rule is back)
-  D.closed.open(false);
-  assert.equal(B.isOpen('power'), false);
-  assert.ok(D.inspect.validate().changes.some(c => /biome/.test(c.path)), 'a park of a closed biome is repaired when the override is off');
   assert.ok(G);
 });
 
@@ -467,7 +465,6 @@ test('the self-check runs EVERY edge of the data in a scratch copy and they all 
   assert.equal(run.pass, total);
   same(Object.keys(run.byTrigger).sort(), ['expedition_achievement', 'friendship', 'habitat_milestone', 'item', 'level', 'time_or_weather']);
   assert.equal(JSON.stringify(D.sandbox.park), snap, 'the sandbox was not touched');
-  assert.equal(D.sandbox.meta.closed, false, 'the closed biomes are closed again');
   assert.equal(D.clock.offset, 0);
 });
 
@@ -493,7 +490,7 @@ test('every scenario builds a save that loads through sanitize and is valid; the
   const { G, D, P } = dev();
   const E = P.Economy;
   const ids = D.scenarios.list().map(s => s.id);
-  same(ids, ['fresh', 'mid', 'late', 'evo-lab', 'expedition', 'edit-stress', 'box-empty-wait-full', 'balls-low', 'tampered']);
+  same(ids, ['fresh', 'mid', 'late', 'evo-lab', 'nursery-lab', 'expedition', 'edit-stress', 'box-empty-wait-full', 'balls-low', 'tampered']);
   const at = id => {
     const r = D.scenarios.apply(id);
     assert.ok(r.ok, id);
@@ -543,7 +540,7 @@ test('every scenario builds a save that loads through sanitize and is valid; the
   assert.ok(t.r.repairs.length > 100, 'sanitize repaired the tampered save: ' + t.r.repairs.length);
   assert.ok(t.r.repairs.some(c => /coins|size|biome|name/.test(c.path)));
   assert.ok(t.p.coins >= 0 && t.p.parks.every(x => x.size <= 7));
-  assert.equal(P.Biomes.isOpen('power'), false, 'the tampered save has its closed-biome park repaired (the closed biomes are closed)');
+  assert.ok(t.p.parks.every(x => P.Biomes.isOpen(x.biome)) && new Set(t.p.parks.map(x => x.biome)).size === t.p.parks.length, 'the tampered save has its repeated and unknown biomes repaired: one open park per biome');
 });
 
 test('the owner can save, load and delete their own named scenarios', () => {
@@ -616,12 +613,13 @@ test('save inspector: info, search, validate (the real sanitize over a copy) and
 
 // ====================== expedition and catch lab ======================
 
-test('expedition: starts from ANY biome (closed ones too) through the real rule, with the seed, weather, team and region of the setup', () => {
+test('expedition: starts from ANY biome through the real rule, with the seed, weather, team and region of the setup', () => {
   const { G, D, P } = dev();
   const p = D.sandbox.park;
   D.parks.add('cave', {});
   const pw = D.parks.add('power', { size: 2 }).park;
-  for (const pk of [p.parks[0], p.parks[1], pw]) {
+  const sw = D.parks.add('swamp', { size: 1 }).park;
+  for (const pk of [p.parks[0], p.parks[1], pw, sw]) {
     D.sandbox.park.expedition = null;
     const r = D.expedition.start({ park: pk.id, seed: 4242, weather: 'storm', begin: false });
     assert.ok(r.ok, r.why);
@@ -632,14 +630,14 @@ test('expedition: starts from ANY biome (closed ones too) through the real rule,
     assert.equal(exp.team.length, 3);
     same(exp.team.map(id => P.find(p, id).role).sort(), ['Battler', 'Healer', 'Scout']);
     const input = P.ExploreHost.input(p, exp);
-    assert.equal(input.biome, pk.biome, 'the walk plays the biome of the park (a test fallback for the closed ones)');
+    assert.equal(input.biome, pk.biome, 'the walk plays the biome of the park');
     assert.equal(input.rules.weather, 'storm');
     assert.ok(input.rules.wildPool.length >= 4);
     const s = G.Explore.start(Object.assign({}, input, { debug: D.debug, onEncounter() {}, onFinish() {} }));
     assert.equal(s.biome, pk.biome);
     assert.equal(s.weather.id, pk.biome === 'cave' ? 'clear' : 'storm', 'the cave is indoors: the walk keeps it clear');
   }
-  assert.ok(D.expedition.regions().some(r => r.id === 'dev_power_circuit'));
+  assert.ok(D.expedition.regions().some(r => r.id === 'power_circuit') && D.expedition.regions().some(r => r.id === 'bog_walk'), 'the regions of the new biomes are listed');
   // an explicit team and region
   D.sandbox.park.expedition = null;
   const ids = P.residentsIn(p, p.parks[0].id).slice(0, 3).map(r => r.id);

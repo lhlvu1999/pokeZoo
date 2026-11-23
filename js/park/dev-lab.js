@@ -127,7 +127,7 @@
     }
     return ids;
   }
-  /** The biome whose pool a region uses (the open one first: the closed biomes share the Meadow Trail). */
+  /** The biome whose pool a region uses (each of the ten biomes has a region of its own). */
   const biomeOfRegion = (id) => {
     const l = P.Biomes.LIST.filter((b) => b.region === id);
     return (l.find((b) => b.enabled) || l[0] || {}).id;
@@ -163,8 +163,9 @@
     teamDex,
     /**
      * READ-ONLY view of the wild pools (wild.js): the whole pool of a biome with each species' tier, weight, rank gate and condition,
-     * which of them the context { rank, weather, hour, seed } lets through, and the trail it would give. o: { park | biome, rank,
-     * weather (walk id), hour, seed }. Nothing is stored or started.
+     * which of them the context { rank, weather, hour, seed } lets through, and the trail it would give. o: { park | biome (any
+     * profile: closed and planned ones too), rank, weather (walk id), hour, seed, and the list filters q (a name part or a number),
+     * tier, eligible (only what the context lets through) }. Nothing is stored or started. → { ..., total, rows (filtered) }
      */
     wildPools(o = {}, p = park()) {
       const pk = P.parkOf(p, o.park) || P.currentPark(p);
@@ -179,6 +180,7 @@
         clues: p.clues,
       };
       const trail = P.Wild.select(biome, ctx);
+      const text = String(o.q || "").trim().toLowerCase().replace(/^#/, "");
       const rows = pool.entries.map((e) => {
         const m = P.Wild.meets(e, ctx);
         return {
@@ -193,12 +195,18 @@
           onTrail: trail.pool.some((x) => x.dex === e.dex),
           sighting: !!(trail.rare && trail.rare.dex === e.dex),
         };
-      });
+      }).filter(
+        (r) =>
+          (!o.tier || r.tier === o.tier) &&
+          (!o.eligible || r.meets.ok) &&
+          (!text || r.name.toLowerCase().includes(text) || String(r.dex) === text),
+      );
       return ok({
         biome,
         open: pool.open,
         ctx,
         rows,
+        total: pool.entries.length,
         count: pool.count,
         trail: trail.pool,
         rare: trail.rare,
@@ -209,7 +217,7 @@
     /**
      * Starts an expedition from `setup.park` through the real rule. setup: { park, region, seed, weather, team: [ids] | null,
      * roles: [{dex?, role}] (auto team), heal (default true), balls, supplies, begin (default true: the host plays it) }.
-     * The park may be of ANY biome, closed ones included; region / weather / debug options are overridden after the record exists.
+     * The park may be of ANY biome; region / weather / debug options are overridden after the record exists.
      */
     start(setup = {}, p = park()) {
       if (p.expedition)
@@ -218,7 +226,6 @@
         );
       const pk = P.parkOf(p, setup.park) || P.currentPark(p);
       if (!pk) return fail("No such park.");
-      if (!P.Biomes.isOpen(pk.biome)) D.closed.open(true);
       let ids = (setup.team || []).filter((id) => P.find(p, id));
       if (ids.length !== 3) ids = autoTeam(p, pk.id, setup.roles);
       for (const id of ids) {

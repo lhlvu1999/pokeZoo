@@ -130,6 +130,12 @@
         forest: "whispering_woods",
         lake: "lakeside_run",
         cave: "echo_tunnels",
+        power: "power_circuit",
+        cold: "cold_trail",
+        swamp: "bog_walk",
+        highland: "ridge_trail",
+        coast: "tidepool_path",
+        desert: "oasis_road",
       }[$("ex-biome").value],
       team: [0, 1, 2].map((i) => ({
         id: i + 1,

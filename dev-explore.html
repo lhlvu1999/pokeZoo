@@ -41,6 +41,12 @@
               <option value="forest">Forest</option>
               <option value="lake">Lake</option>
               <option value="cave">Cave</option>
+              <option value="power">Power Garden</option>
+              <option value="cold">Cold Reserve</option>
+              <option value="swamp">Swamp</option>
+              <option value="highland">Highland</option>
+              <option value="coast">Coast</option>
+              <option value="desert">Desert</option>
             </select>
           </label>
           <label>Seed
@@ -115,6 +121,8 @@
 
     <noscript><p style="padding:20px">This page needs JavaScript.</p></noscript>
 
+    <!-- the list of the hand-made art: a plain script (also loads from file://), before the scripts -->
+    <script src="assets/park/manifest.js"></script>
     <script defer src="js/core/util.js"></script>
     <script defer src="js/core/settings.js"></script>
     <script defer src="js/data/pokedex.js"></script>
@@ -131,6 +139,7 @@
     <script defer src="js/ui/icons.js"></script>
     <!-- optional: the park's hand-made art (assets/park/); without it the walk keeps its code-drawn art -->
     <script defer src="js/park/decor-config.js"></script>
+    <script defer src="js/park/art-reduce.js"></script>
     <script defer src="js/park/art.js"></script>
     <!-- species data of the park (read-only: only the roster and roles are used) -->
     <script defer src="js/park/species-park.js"></script>
@@ -148,6 +157,7 @@
     <script defer src="js/explore/wild.js"></script>
     <script defer src="js/explore/objectives.js"></script>
     <script defer src="js/explore/session.js"></script>
+    <script defer src="js/explore/markers.js"></script>
     <script defer src="js/explore/hud.js"></script>
     <script defer src="js/explore/render.js"></script>
     <script defer src="js/explore/dev.js"></script>

@@ -40,6 +40,10 @@ const BIOME_NAMES = {
   cave: "Cave",
   power: "Power Garden",
   cold: "Cold Reserve",
+  swamp: "Swamp",
+  highland: "Highland",
+  coast: "Coast",
+  desert: "Desert",
 };
 const SCALE = 8; // "generate at" factor from the doc's section 3 (scene backdrops use 4)
 
@@ -496,6 +500,84 @@ for (const m of need("8").matchAll(/`scenes\/(\w+)\.png`/g)) {
     template: "scene",
     vars: { BIOME: BIOME_NAMES[id] || id },
   });
+}
+
+// 13 New biomes (step 2): emblems and backdrops of the four new biomes, the landmarks, the decoration of one biome each and the new hazards.
+{
+  const [emblems, backdrops, landmarks, decor, singles, hazards] = ["13.2", "13.3", "13.4", "13.5", "13.5", "13.6"].map((k, i) =>
+    tables(need(k))[i === 4 ? 1 : 0],
+  );
+  for (const row of emblems) {
+    const id = backticked(row.id)[0];
+    add({ id, group: "New biomes: emblems", section: "13.2", folder: "biomes", size: [24, 24], subject: row["scene inside the medal"], template: "emblem", vars: { BIOME: BIOME_NAMES[id] || id } });
+    const last = assets[assets.length - 1];
+    last.prompt = last.prompt.replace(/small landscape scene inside it/, `small landscape scene inside it: ${row["scene inside the medal"]}`);
+  }
+  for (const row of backdrops) {
+    const id = backticked(row.id)[0];
+    add({ id, group: "New biomes: backdrops", section: "13.3", folder: "scenes", size: [256, 96], scale: 4, subject: "", template: "scene", vars: { BIOME: BIOME_NAMES[id] || id } });
+    assets[assets.length - 1].prompt += ` The distance and the ground: ${row["distance (two parallax layers) and the ground strip"]}.`;
+  }
+  for (const row of landmarks) {
+    const [base, done] = backticked(row.id);
+    const size = sizeIn(row.size);
+    for (const [id, text, state] of [[base, row.subject.replace(/; done:.*$/, ""), "idle"], [done, `${row.subject.replace(/; done:.*$/, "")}, after the team surveyed it: ${(/; done: (.*)$/.exec(row.subject) || [])[1]}`, "done"]]) {
+      add({
+        id,
+        group: "New biomes: landmarks",
+        section: "13.4",
+        folder: "props",
+        size,
+        subject: `a landmark of a Pokemon sanctuary expedition, a special, slightly mystical place with a small glowing detail: ${text}`,
+        template: "prop",
+        object: base,
+        label: state,
+        cellText: text,
+        note: "Same size and base position as its other state (-done).",
+      });
+    }
+  }
+  for (const row of decor) {
+    const id = backticked(row["id (variants `-a`, `-b`, `-c`)"])[0];
+    const size = sizeIn(row.size);
+    for (const v of ["a", "b", "c"])
+      add({
+        id: `${id}-${v}`,
+        group: "New biomes: decoration",
+        section: "13.5",
+        folder: "props",
+        size,
+        subject: `${row.subject} (variant ${v.toUpperCase()} of three: same palette, but a clearly different silhouette from the other variants), found in: ${row.biome}`,
+        template: "prop",
+        object: id,
+        label: `variant ${v.toUpperCase()}`,
+        cellText: `${row.subject}, found in: ${row.biome}`,
+      });
+  }
+  for (const row of singles) {
+    const cell = Object.values(row)[0];
+    const id = backticked(cell)[0];
+    add({ id, group: "New biomes: furniture and terrain items", section: "13.5", folder: "props", size: sizeIn(cell) || [24, 24], subject: row.subject, template: "prop" });
+  }
+  for (const row of hazards)
+    add({ id: backticked(row.id)[0], group: "New biomes: hazards", section: "13.6", folder: "tiles", size: [16, 16], frames: 4, subject: row.subject, template: "strip" });
+}
+
+// 14 Eggs, the Nursery and traits (step 3): the typed eggs, the mystery egg and its cracks, the hatch flash and the icons.
+{
+  TEMPLATES.egg = codeBlocks(need("14.2"))[0];
+  for (const row of tables(need("14.2"))[0]) {
+    const id = backticked(row.id)[0];
+    add({ id, group: "Eggs: by type", section: "14.2", folder: "props", size: [24, 24], subject: row.subject, template: "egg", vars: { TYPE: id.replace(/^egg-/, "") } });
+  }
+  for (const row of tables(need("14.3"))[0]) {
+    const id = backticked(row.id)[0];
+    add({ id, group: "Eggs: mystery and cracks", section: "14.3", folder: "props", size: [24, 24], subject: row.subject, template: "egg", vars: { TYPE: "neutral" } });
+  }
+  for (const row of tables(need("14.4"))[0])
+    add({ id: backticked(row.id)[0], group: "Eggs: hatch flash", section: "14.4", folder: "fx", size: [32, 32], frames: 8, subject: row.subject, template: "strip" });
+  for (const row of tables(need("14.5"))[0])
+    add({ id: backticked(row.id)[0], group: "Eggs: icons", section: "14.5", folder: "icons", size: [16, 16], subject: row.subject, template: "icon" });
 }
 
 // ---------- output helpers ----------

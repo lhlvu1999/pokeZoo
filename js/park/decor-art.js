@@ -68,13 +68,43 @@ G.Park.DecorArt = (() => {
       water: "#9fd8ff",
     },
   };
+  // The four biomes of step 2 (same shape as above).
+  Object.assign(PAL, {
+    swamp: {
+      leaf: ["#243a24", "#35552d", "#4a7a3a", "#6fa050"],
+      wood: ["#2e2418", "#45341f", "#61492c"],
+      stone: ["#4a4e44", "#666a5a", "#8a8e78"],
+      pink: "#c8a0e8",
+      sun: "#e8e0a0",
+      water: "#3f6a58",
+    },
+    highland: {
+      leaf: ["#1c4438", "#2d6a52", "#3f8a68", "#6fb892"],
+      wood: ["#34281c", "#4d3a2c", "#6a523c"],
+      stone: ["#6a707a", "#8b9099", "#b4bac4"],
+      pink: "#c9a6ff",
+      sun: "#f0c860",
+      water: "#58a2da",
+    },
+    coast: {
+      leaf: ["#2a6a3a", "#3f9a4a", "#5fc060", "#8be07f"],
+      wood: ["#5a4528", "#8a6a40", "#b08a58"],
+      stone: ["#8c7c66", "#bcae9c", "#e6dcc8"],
+      pink: "#ff9ec4",
+      sun: "#ffd23f",
+      water: "#2fa6e0",
+    },
+    desert: {
+      leaf: ["#2f5f2a", "#4f8f3c", "#6fb04e", "#9ad46e"],
+      wood: ["#5a3a22", "#8a5a30", "#b88650"],
+      stone: ["#7a4a2a", "#a2623b", "#d6a26a"],
+      pink: "#ff7a9e",
+      sun: "#ffd23f",
+      water: "#3a9ad0",
+    },
+  });
   const pal = (biome) => PAL[biome] || PAL.meadow;
-  const paletteIdx = (biome) => {
-    const t = G.Park.Biomes.get(biome).map.tiles;
-    return typeof t === "number"
-      ? t
-      : G.Tiles.ARENA + G.Tiles.ARENA_TYPES.indexOf(t);
-  };
+  const paletteIdx = (biome) => G.Tiles.paletteOf(G.Park.Biomes.get(biome).map.tiles);
 
   // ---------------- a tiny painter at art resolution ----------------
   class Paint {
@@ -450,9 +480,314 @@ G.Park.DecorArt = (() => {
       p.px(7, 1, "#ffffff");
       return p.outline();
     },
+    // ---- step 2: the items of one biome (ids and sizes: docs/ART_PROMPTS.md 13.5) ----
+    "tree-palm": (o) => {
+      const p = paint(34, 44),
+        l = o.pal.leaf,
+        w = o.pal.wood;
+      for (let y = 14; y < 42; y++) {
+        const k = (y - 14) / 28,
+          cx = Math.round(18 - k * k * 7 - k * 2);
+        p.rect(cx - 1, y, 3, 1, w[y % 4 === 0 ? 0 : 1]);
+        p.px(cx + 1, y, w[2]);
+      }
+      p.rect(9, 41, 10, 1, w[0]);
+      for (const [dx, dy, len] of [[-1, -0.35, 11], [1, -0.35, 11], [-1, 0.3, 10], [1, 0.3, 10], [0, -1, 7], [-0.5, -0.85, 9], [0.5, -0.85, 9]])
+        for (let i = 0; i <= len; i++) {
+          const t = i / len,
+            x = Math.round(18 + dx * i * 1.15),
+            y = Math.round(14 + dy * i * 0.9 + t * t * 6);
+          p.px(x, y, l[t > 0.6 ? 3 : 2]);
+          p.px(x, y + 1, l[t > 0.5 ? 1 : 0]);
+        }
+      p.blob(18, 14, 2.4, 2.2, w);
+      return p.outline();
+    },
+    "tree-cactus": (o) => {
+      const p = paint(28, 42),
+        l = o.pal.leaf;
+      const col = (x0, x1, y0, y1) => {
+        for (let y = y0; y <= y1; y++)
+          for (let x = x0; x <= x1; x++) {
+            if (y < y0 + 2 && (x === x0 || x === x1)) continue;
+            p.px(x, y, l[x === x0 ? 3 : x === x1 ? 0 : x === x0 + Math.floor((x1 - x0) / 2) ? 2 : 1]);
+          }
+      };
+      col(11, 17, 4, 39);
+      col(3, 6, 12, 23);
+      col(4, 10, 21, 25);
+      col(21, 24, 14, 27);
+      col(18, 24, 25, 29);
+      for (const [x, y] of [[12, 11], [16, 17], [13, 26], [15, 33], [4, 15], [22, 19]]) p.px(x, y, "#f4f0c8");
+      p.px(14, 3, o.pal.pink);
+      return p.outline();
+    },
+    "tree-mangrove": (o) => {
+      const p = paint(38, 42),
+        l = o.pal.leaf,
+        w = o.pal.wood;
+      for (const [bx, by, br] of [[19, 11, 9], [11, 14, 6], [27, 14, 6], [19, 6, 6]]) p.blob(bx, by, br, br * 0.9, l);
+      p.rect(18, 15, 3, 14, w[1]);
+      p.rect(18, 15, 1, 14, w[2]);
+      for (const dir of [-1, 1, -0.55, 0.55])
+        for (let i = 0; i <= 22; i++) {
+          const t = i / 22,
+            x = Math.round(19 + dir * 15 * Math.sqrt(t)),
+            y = Math.round(22 + t * 17);
+          p.px(x, y, w[2]);
+          p.px(x + 1, y, w[0]);
+        }
+      return p.outline();
+    },
+    "bush-cactus": (o) => {
+      const l = o.pal.leaf,
+        p = paint(16, 16);
+      p.blob(8, 9, 6, 6.5, l);
+      for (const x of [5, 8, 11]) p.rect(x, 4, 1, 10, l[0]);
+      for (const [x, y] of [[4, 7], [10, 6], [7, 11], [12, 10]]) p.px(x, y, "#f4f0c8");
+      p.blob(8, 3, 2, 1.4, [o.pal.pink, o.pal.pink, "#fff0f8"]);
+      return p.outline();
+    },
+    "bush-fern": (o) => {
+      const l = o.pal.leaf,
+        p = paint(22, 16);
+      for (let k = -4; k <= 4; k++) {
+        const len = 10 - Math.abs(k);
+        for (let i = 0; i <= len; i++) {
+          const t = i / len;
+          p.px(Math.round(11 + k * t * 2.2), Math.round(14 - t * (len - 1) + t * t * 3), l[t > 0.5 ? 3 : 2]);
+          if (i % 2) p.px(Math.round(11 + k * t * 2.2) + 1, Math.round(14 - t * (len - 1) + t * t * 3), l[1]);
+        }
+      }
+      return p.outline();
+    },
+    "rock-pillar": (o) => spirePillar(o, 20, 40, [4, 8], 7, false),
+    "rock-sandstone": (o) => spirePillar(o, 20, 40, [4, 7], 8, true),
+    "rock-cairn": (o) => {
+      const s = o.pal.stone,
+        p = paint(16, 24);
+      let y = 22;
+      for (const [rx, ry] of [[6.5, 3.6], [5.2, 3.2], [4, 2.8], [2.8, 2.4]]) {
+        p.blob(8, y - ry, rx, ry, s);
+        y -= ry * 1.8;
+      }
+      p.px(7, 2, "#ffffff");
+      return p.outline();
+    },
+    "flower-alpine": (o) => flowers(o, ["#c9a6ff", "#f4eaff"]),
+    shells: (o) => {
+      const p = paint(16, 10);
+      for (const [x, y, c] of [[4, 6, "#ffd3e0"], [10, 5, "#fff0c8"], [13, 7, "#e8c8ff"]]) {
+        p.blob(x, y, 3, 2.4, [o.pal.stone[0], o.pal.stone[1], c]);
+        p.rect(x - 1, y - 2, 1, 3, o.pal.stone[0]);
+        p.rect(x + 1, y - 2, 1, 3, o.pal.stone[0]);
+      }
+      return p.outline();
+    },
+    driftwood: (o) => {
+      const w = o.pal.wood,
+        p = paint(26, 14);
+      p.rect(2, 7, 22, 4, w[1]);
+      p.rect(2, 7, 22, 1, w[2]);
+      p.rect(2, 10, 22, 1, w[0]);
+      p.rect(8, 3, 2, 5, w[1]);
+      p.rect(16, 4, 2, 4, w[1]);
+      p.px(3, 9, w[0]);
+      p.px(20, 8, w[0]);
+      return p.outline();
+    },
+    "beach-umbrella": (o) => {
+      const p = paint(26, 32);
+      p.rect(12, 8, 2, 22, "#d6d0c0");
+      for (let y = 0; y < 9; y++) {
+        const hw = Math.round(Math.sqrt(1 - ((8 - y) / 9) ** 2 * 0.0 - ((y - 8) / 9) ** 2) * 12);
+        for (let x = 13 - hw; x <= 13 + hw; x++) p.px(x, y + 1, Math.floor((x + 40) / 4) % 2 ? "#ff5f6d" : "#fff4e0");
+      }
+      p.px(13, 0, "#ffd23f");
+      p.rect(4, 9, 18, 1, "#c23a4b");
+      return p.outline();
+    },
+    "tide-pool": (o) => {
+      const p = paint(34, 28),
+        s = o.pal.stone;
+      p.blob(17, 15, 16, 12, s);
+      p.blob(17, 15, 13, 9, [o.pal.water, o.pal.water, "#9fe0ff"]);
+      for (const [x, y, c] of [[11, 13, "#ff9a3d"], [21, 17, "#ff6a8a"]]) {
+        p.rect(x - 1, y, 3, 1, c);
+        p.rect(x, y - 1, 1, 3, c);
+      }
+      p.rect(15, 11, 3, 1, "#ffffff");
+      return p.outline();
+    },
+    beacon: (o) => {
+      const p = paint(14, 40);
+      for (let y = 0; y < 28; y++) p.rect(3 + Math.floor(y * 0.12), 12 + y, 8 - Math.floor(y * 0.24), 1, Math.floor(y / 5) % 2 ? "#ff5f6d" : "#f4f0e8");
+      p.rect(2, 8, 10, 4, "#3c3a4e");
+      p.rect(4, 4, 6, 5, "#fff3b0");
+      p.rect(5, 5, 2, 2, "#ffffff");
+      p.rect(3, 2, 8, 2, "#c23a4b");
+      return p.outline();
+    },
+    bones: (o) => {
+      const p = paint(18, 10);
+      p.blob(5, 5, 3.4, 2.8, ["#bdb59a", "#e0d9bf", "#f6f0dc"]);
+      p.px(4, 4, "#2a2238");
+      p.px(6, 4, "#2a2238");
+      for (const x of [9, 11, 13, 15]) {
+        p.rect(x, 3, 1, 5, "#e0d9bf");
+        p.px(x + 1, 3, "#bdb59a");
+      }
+      p.rect(9, 7, 7, 1, "#bdb59a");
+      return p.outline();
+    },
+    tumbleweed: (o) => {
+      const w = o.pal.wood,
+        p = paint(16, 16);
+      p.blob(8, 8, 6.5, 6.5, [w[0], w[1], w[2]]);
+      for (let k = 0; k < 7; k++) {
+        p.px(2 + k * 2, 4 + (k % 3) * 3, w[0]);
+        p.px(3 + k, 12 - (k % 4) * 2, w[2]);
+      }
+      p.rect(3, 7, 10, 1, w[0]);
+      p.rect(7, 3, 1, 10, w[0]);
+      return p.outline();
+    },
+    "shade-awning": (o) => {
+      const w = o.pal.wood,
+        p = paint(34, 28);
+      p.rect(3, 12, 2, 14, w[1]);
+      p.rect(29, 12, 2, 14, w[1]);
+      for (let y = 0; y < 11; y++)
+        for (let x = 1 + Math.floor(y * 0.4); x < 33 - Math.floor(y * 0.4); x++) p.px(x, 2 + y, Math.floor(x / 4) % 2 ? "#f4e2b4" : "#e8923d");
+      p.rect(1, 13, 32, 1, w[0]);
+      p.rect(6, 22, 22, 3, "rgba(0,0,0,.25)");
+      return p.outline();
+    },
+    "mangrove-root": (o) => {
+      const w = o.pal.wood,
+        p = paint(26, 18);
+      for (const [x0, dir] of [[4, 1], [10, -1], [16, 1], [21, -1]])
+        for (let i = 0; i <= 14; i++) {
+          const t = i / 14,
+            x = Math.round(x0 + dir * 4 * Math.sin(t * 3.14 * 0.9)),
+            y = Math.round(16 - Math.sin(t * 3.14) * 12 * 0.9 - (1 - t) * 0);
+          p.px(x, Math.max(1, y), w[1]);
+          p.px(x + 1, Math.max(1, y), w[2]);
+        }
+      p.rect(2, 16, 22, 1, w[0]);
+      return p.outline();
+    },
+    "reed-cattail": (o) => P.reed(o),
+    "lamp-bog": (o) => {
+      const p = paint(12, 26);
+      p.rect(5, 8, 2, 16, o.pal.wood[1]);
+      p.rect(3, 23, 6, 2, o.pal.wood[0]);
+      p.blob(6, 5, 3.6, 4, ["#4a9a7a", "#8fe8b4", "#e6fff0"]);
+      p.px(5, 3, "#ffffff");
+      p.rect(3, 9, 6, 1, o.pal.wood[0]);
+      return p.outline();
+    },
+    "mud-wallow": (o) => {
+      const p = paint(34, 22);
+      p.blob(17, 12, 16, 9, ["#3a2a1c", "#5a4128", "#7a5a38"]);
+      p.blob(17, 12, 12, 6, ["#2e2014", "#46321f", "#5a4128"]);
+      for (const [x, y] of [[11, 10], [20, 14], [24, 9], [15, 15]]) {
+        p.px(x, y, "#9a7a52");
+        p.px(x + 1, y, "#caa878");
+      }
+      return p.outline();
+    },
+    "hot-spring": (o) => {
+      const p = paint(34, 28),
+        s = o.pal.stone;
+      p.blob(17, 16, 16, 11, s);
+      p.blob(17, 16, 13, 8, ["#3aa8b8", "#6fe8d8", "#c8fff4"]);
+      for (const [x, y] of [[13, 7], [14, 5], [21, 6], [22, 3], [18, 4]]) p.px(x, y, "rgba(255,255,255,.8)");
+      p.rect(14, 14, 3, 1, "#ffffff");
+      return p.outline();
+    },
+    "climbing-wall": (o) => {
+      const s = o.pal.stone,
+        w = o.pal.wood,
+        p = paint(32, 24);
+      p.rect(2, 3, 28, 19, s[1]);
+      p.rect(2, 3, 28, 1, s[2]);
+      p.rect(2, 21, 28, 1, s[0]);
+      p.rect(1, 2, 30, 2, w[2]);
+      p.rect(1, 2, 2, 21, w[1]);
+      p.rect(29, 2, 2, 21, w[1]);
+      for (const [x, y, c] of [[7, 8, "#ff5f6d"], [13, 13, "#ffd23f"], [19, 7, "#4fb4ff"], [24, 15, "#5fe08a"], [10, 18, "#c9a6ff"], [21, 19, "#ff9a3d"]]) p.rect(x, y, 3, 2, c);
+      return p.outline();
+    },
+    "wind-banner": (o) => {
+      const p = paint(16, 32);
+      p.rect(3, 2, 2, 28, o.pal.wood[1]);
+      for (let x = 0; x < 10; x++) p.rect(5 + x, 3 + Math.round(Math.sin(x * 0.7) * 1.2), 1, 9, x % 5 < 3 ? o.pal.pink : "#fff4e0");
+      p.px(3, 1, "#ffd23f");
+      p.rect(1, 29, 6, 2, o.pal.wood[0]);
+      return p.outline();
+    },
+    "tesla-coil": (o) => {
+      const p = paint(22, 40);
+      p.rect(3, 30, 16, 8, "#566078");
+      p.rect(3, 30, 16, 1, "#7d8aa8");
+      p.rect(3, 36, 16, 2, "#3b4256");
+      for (let i = 0; i < 6; i++) p.rect(7 - (i < 3 ? 0 : 0) + Math.round(i * 0.4), 27 - i * 4, 8 - Math.round(i * 0.8), 3, i % 2 ? "#a8b4d0" : "#7d8aa8");
+      p.blob(11, 4, 4.6, 4.2, ["#2a6fb0", "#4fb4ff", "#e6f4ff"]);
+      for (const [x, y] of [[3, 2], [5, 0], [17, 3], [19, 1], [2, 8]]) p.px(x, y, "#fff3b0");
+      return p.outline();
+    },
+    pylon: (o) => {
+      const p = paint(26, 48);
+      for (let i = 0; i < 42; i++) {
+        const hw = Math.round(8 - i * 0.14);
+        p.rect(13 - hw, 44 - i, 2, 1, "#566078");
+        p.rect(13 + hw - 1, 44 - i, 2, 1, "#566078");
+        if (i % 9 === 8) p.rect(13 - hw, 44 - i, hw * 2 + 1, 1, "#3b4256");
+        else if (i % 9 < 8) p.px(13 - hw + 1 + Math.round(((i % 9) / 8) * (hw * 2 - 2)), 44 - i, "#7d8aa8");
+      }
+      p.rect(2, 2, 22, 2, "#7d8aa8");
+      for (const x of [4, 12, 20]) p.rect(x, 0, 2, 3, "#4fb4ff");
+      p.rect(3, 44, 20, 2, "#3b4256");
+      return p.outline();
+    },
+    "ice-pillar": (o) => {
+      const p = paint(22, 40);
+      p.spire(11, 1, 37, 7, ["#5b83d6", "#9fd8ff", "#e6f4ff", "#ffffff"]);
+      p.rect(3, 36, 16, 2, "#9fd8ff");
+      p.px(9, 10, "#ffffff");
+      p.px(10, 11, "#ffffff");
+      p.rect(8, 22, 1, 6, "#5b83d6");
+      return p.outline();
+    },
+    igloo: (o) => {
+      const p = paint(34, 24);
+      p.blob(17, 16, 15, 14, ["#9fb8d8", "#c9d6ff", "#e6f4ff", "#ffffff"]);
+      p.rect(0, 16, 34, 7, "rgba(0,0,0,0)");
+      for (let y = 6; y < 22; y += 5) p.rect(3, y, 28, 1, "#9fb8d8");
+      for (const x of [9, 17, 25]) p.rect(x, 4, 1, 17, "#b8cfe0");
+      p.blob(17, 21, 5, 6, ["#1b2a48", "#1b2a48", "#27406a"]);
+      p.rect(0, 22, 34, 2, "#e6f4ff");
+      return p.outline();
+    },
   };
   // Fences are drawn straight on the canvas (they join their neighbours), see drawFence.
 
+  /** A tall stone pillar of `h` rows: narrow at the top, strata lines, a wider cap on a mesa (sandstone). */
+  function spirePillar(o, w, h, [topHw, botHw], rows, cap) {
+    const s = o.pal.stone,
+      p = paint(w, h),
+      cx = w / 2;
+    for (let y = 1; y < h - 1; y++) {
+      const hw = Math.round(topHw + ((botHw - topHw) * y) / h) + (cap && y < 5 ? 2 : 0);
+      for (let x = Math.round(cx - hw); x < Math.round(cx + hw); x++) {
+        const lit = x < cx - hw * 0.3 ? 2 : x > cx + hw * 0.4 ? 0 : 1;
+        p.px(x, y, y % rows === rows - 1 ? s[0] : s[lit]);
+      }
+    }
+    p.rect(Math.round(cx - botHw) - 1, h - 2, botHw * 2 + 2, 1, s[0]);
+    return p.outline();
+  }
   /** A layered pine; `snow` caps each layer with white (the frosted pine). */
   function pine(o, snow) {
     const p = paint(26, 42);
@@ -519,14 +854,17 @@ G.Park.DecorArt = (() => {
   }
   /** The sprite a seeded prop has always had, untouched: the shared painter and no variant. */
   const legacyFor = (kind, biome) => {
-    const make = {
+    const make = (kind === "tree-pine" && G.Tiles.BIOMES[paletteIdx(biome)].prop === "pine" ? { "tree-pine": "tree" } : {
       "tree-oak": "tree",
       "tree-berry": "tree",
       "tree-dead": "tree",
+      "tree-palm": "tree", // the park-only palettes' own trees (tiles.js PARK_PROPS)
+      "tree-cactus": "tree",
+      "tree-mangrove": "tree",
       "rock-crystal": "tree",
       "rock-large": "rock",
       "grass-tuft": "grass",
-    }[kind];
+    })[kind];
     return make ? G.Tiles.propSprite(paletteIdx(biome), make, 0) : null;
   };
 

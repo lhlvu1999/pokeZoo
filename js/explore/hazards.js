@@ -101,6 +101,7 @@ G.Explore.Hazards = (() => {
         const s = w.strike;
         w.strike = null;
         sess.fx({ t: "bolt", x: s.x, y: s.y });
+        C.sound("lightning");
         let hit = false;
         for (const m of sess.members) {
           if (Math.hypot(m.x - s.x, m.y - s.y) > d.strikeR * TS) continue;

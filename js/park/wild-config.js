@@ -1,31 +1,47 @@
 /* ============ wild-config.js — Pokemon Park: which wild Pokémon live where (design doc 9.1 / 17.4) ============
- * DATA + GENERATOR. Nobody types 300 species by hand: every biome's pool is generated, once, from RULES plus a few OVERRIDE
- * tables, and is the same on every machine (no randomness, only a fixed hash). The selection of a trip (js/park/wild.js) reads it.
+ * DATA + GENERATOR. Nobody types 600 species by hand: every biome's pool is generated, once, from ONE table of biome PROFILES
+ * (PROFILES, below) and a few shared tables, and is the same on every machine (no randomness, only a fixed hash). The selection of
+ * a trip (js/park/wild.js) reads the pools.
  *
- *   1. who is eligible   each biome gives every type an AFFINITY (AFF); a species scores its two types
- *                        (best + half of the other). Score >= 1.5 is a habitat of the species; a score of 1 to 1.5
- *                        is an EDGE habitat: only with a condition (EDGE, e.g. a Fire-type in the Meadow by day).
- *                        Legendary / mythical (`leg`), Ultra Beasts and Paradox species are NEVER pooled (EXCLUDED).
+ * A BIOME IS PURE DATA. A profile says: is it open (`open`), which weather its park produces (`weather`), whether it is indoors
+ * (`indoor`: no day / night), the type scores (`aff`), the edge habitats with their mandatory condition (`edge`), single-theme
+ * types that may fill a tier (`theme`), how far a type may exceed its share of the type scores in a tier (`slack`), how many poor
+ * habitats it takes (`poor`),
+ * its taste in evolution stages (`stage`), its own condition rules (`when`, over the shared WHEN table), the size of each tier
+ * (`quota`), the species that always live there (`pin`) and the starter types that fall back to it (`starter`).
+ * A NEW BIOME NEEDS ONLY: a profile here, a region and a map entry in biomes.js and explore/config.js, art, and `open: true`.
+ * All ten biomes are open: Meadow, Forest, Lake and Cave (`group: 1`), Power Garden and Cold Reserve (`group: 2`), Swamp, Highland,
+ * Coast and Desert (`group: 3`). `group` is only the order the species are PLACED in (below), it does not change who can play what.
+ *
+ *   1. who is eligible   each biome gives every type an AFFINITY; a species scores its two types (best + half of the other).
+ *                        Score >= 1.5 is a habitat of the species; a score of 1 to 1.5 is an EDGE habitat: only with the
+ *                        condition of the profile's `edge` (a Fire-type in the Meadow by day), or `{}` = any time, but rarer.
+ *                        Legendary / mythical (`leg`), Ultra Beasts and Paradox species are NEVER pooled (excludedWhy).
  *   2. which tier        by evolution stage and Pokédex rarity (tierOf): first stages and plain species are common or
  *                        uncommon, middle stages uncommon, FINAL evolutions are rare, the strongest are very rare.
- *   3. quotas            each tier of a biome has a size (TIER.quota). A species goes to its best biome with room (or to
- *                        another that suits it at least SPILL as well); a full tier pushes it one tier up (a crowd of base forms
- *                        becomes uncommon). Variety guards: no type takes more than TYPE_SHARE of a tier (single-theme biomes
- *                        are exempt: THEME), and the poor habitats (Fire in the Meadow, Ghost in the Forest...) get up to
- *                        POOR_MAX places first. Hand-made lists keep their place (HOME), starters are always placed.
+ *   3. placing           waves in order (`group` 1, 2, 3: the starter four, then Power Garden and Cold Reserve, then the four new
+ *                        biomes; each later wave goes first for species nobody can obtain yet, so a new biome adds new Pokémon, not repeats).
+ *                        A) every species goes to its best biome with room (or one that suits it at least SPILL as well);
+ *                        a full tier pushes it one tier up (a crowd of base forms becomes uncommon); a type takes at most its
+ *                        share of the biome's type scores (times `slack`) of a tier, except a theme; each tier keeps
+ *                        1 - PRIMARY of its quota for the second homes; B) the species with no room go to any biome that has any
+ *                        habitat for them; C) the rest of every quota is filled with SECOND homes (a Water / Normal
+ *                        species in the Lake and in the Meadow: a common one is uncommon in the second, a very rare one rare), up to MAX_HOMES biomes.
  *   4. rank gate         common and uncommon: rank 1; rare: 2; very rare: 3 (+1 for a rarity-5 species).
- *   5. conditions        a part of the non-common species needs a weather (rain / fog / chill / storm) or the time of day
- *                        (night / day), by their type (whenFor). Only weathers the biome really has are used (WEATHERS).
+ *   5. conditions        a part of the non-common species needs a weather (rain / fog / chill / storm / heat) or the time of day
+ *                        (night / day), by their type (the WHEN tables). Only weathers the biome's park really has are used.
  *   6. temperament       temperFor: derived from types, stats and size, with a short table of iconic exceptions (TEMPER_OVERRIDE).
  *
- * Tiers, weights, slots, level ranges and the clue bonus are the tables TIER / LEVEL / CLUES: change a number here and the rest follows
- * (tests/park-wild.test.cjs checks the invariants). The four open biomes get about 70 species each, the two closed ones (Power Garden,
- * Cold Reserve) about 30 each: data only, ready for the day they open.
+ * Who lives where in the OPEN biomes (the owner's question "where is my Fire / Ghost / Dragon..."):
+ *   Fire      Meadow by day, Cave (any time, rarer)           Psychic  Meadow and Forest at night, Lake in fog, Cave
+ *   Fighting  Cave, Meadow and Forest by day                  Ghost    Forest in fog, Lake in fog, Cave (any time)
+ *   Dragon    Lake in rain, Cave                              Steel    Cave
+ *   Fairy     Meadow, Forest, Lake, Cave (rarer)              Dark     Cave, Forest and Meadow at night, Lake at night
+ * (the rest follows the type scores: Normal and Electric in the Meadow, Grass and Bug in the Forest, Water in the Lake, Rock, Ground
+ * and Poison in the Cave...). Tiers, weights, slots, level ranges and the clue bonus are the tables TIER / LEVEL / SELECT.
  */
 G.Park = G.Park || {};
 G.Park.WildConfig = (() => {
-  const OPEN = ["meadow", "forest", "lake", "cave"];
-  const CLOSED = ["power", "cold"];
   const TIERS = ["common", "uncommon", "rare", "vrare"];
 
   /**
@@ -36,54 +52,14 @@ G.Park.WildConfig = (() => {
    *   rank    reputation rank needed (+1 more for a rarity-5 species)
    *   sight   weight to be THE rare sighting of a trip (the one shy Pokémon of the remote clearing); 0 = never. With no rare or very rare
    *           species open to the player's rank (rank 1), the sighting is an uncommon one.
-   *   quota   species per tier in an open biome; `quotaClosed` in a closed one
    *   lvl     levels added to the rank's range (a rarer species is met a little stronger)
+   * (How many species a tier holds per biome is the profile's `quota`.)
    */
   const TIER = {
-    common: {
-      label: "common",
-      w: 10,
-      slots: 8,
-      appear: 1,
-      rank: 1,
-      sight: 0,
-      quota: 14,
-      quotaClosed: 6,
-      lvl: 0,
-    },
-    uncommon: {
-      label: "uncommon",
-      w: 5,
-      slots: 6,
-      appear: 1,
-      rank: 1,
-      sight: 0,
-      quota: 26,
-      quotaClosed: 10,
-      lvl: 1,
-    },
-    rare: {
-      label: "rare",
-      w: 1.5,
-      slots: 2,
-      appear: 0.75,
-      rank: 2,
-      sight: 8,
-      quota: 20,
-      quotaClosed: 10,
-      lvl: 2,
-    },
-    vrare: {
-      label: "very rare",
-      w: 0.4,
-      slots: 1,
-      appear: 0.35,
-      rank: 3,
-      sight: 2,
-      quota: 8,
-      quotaClosed: 4,
-      lvl: 4,
-    },
+    common: { label: "common", w: 10, slots: 8, appear: 1, rank: 1, sight: 0, lvl: 0 },
+    uncommon: { label: "uncommon", w: 5, slots: 6, appear: 1, rank: 1, sight: 0, lvl: 1 },
+    rare: { label: "rare", w: 1.5, slots: 2, appear: 0.4, rank: 2, sight: 8, lvl: 2 },
+    vrare: { label: "very rare", w: 0.4, slots: 1, appear: 0.25, rank: 3, sight: 2, lvl: 4 },
   };
 
   /** Level of a wild Pokémon: the range of the player's reputation rank (index = rank - 1) plus the tier's bonus. */
@@ -107,104 +83,218 @@ G.Park.WildConfig = (() => {
   /** Night = the local park clock from `from` o'clock until `to` o'clock; the rest is day. Captured once, at departure. */
   const NIGHT = { from: 20, to: 6 };
 
-  /** The walk's weather ids a biome can really produce (js/park/biomes.js + explore-host.js): conditions use only these. */
-  const WEATHERS = {
-    meadow: ["rain"],
-    forest: ["rain", "fog"],
-    lake: ["rain", "fog"],
-    cave: ["chill"],
-    power: ["storm"],
-    cold: ["chill"],
-  };
+  // ---------------- the shared rule tables ----------------
 
-  // ---------------- the rules ----------------
-
-  /** Type affinity per biome (0-3). Single-type species need a score of 1.5; below that a species needs an EDGE rule. */
-  const AFF = {
-    meadow: {
-      normal: 3,
-      grass: 2,
-      bug: 2,
-      electric: 2,
-      flying: 2,
-      fairy: 2,
-      fire: 1,
-      psychic: 1,
-    },
-    forest: {
-      grass: 3,
-      bug: 3,
-      flying: 2,
-      poison: 2,
-      fairy: 2,
-      normal: 1.5,
-      ghost: 1,
-      dark: 1,
-      psychic: 1,
-    },
-    lake: {
-      water: 3,
-      ice: 0.5,
-      ground: 0.5,
-      electric: 0.5,
-      fairy: 0.5,
-      bug: 0.5,
-      flying: 0.5,
-      dragon: 1,
-    },
-    cave: {
-      rock: 3,
-      ground: 3,
-      steel: 2.5,
-      poison: 2,
-      dark: 2,
-      fighting: 2,
-      ghost: 1.5,
-      flying: 1,
-      ice: 1,
-      fire: 1,
-      dragon: 1,
-      psychic: 1,
-    },
-    power: { electric: 3, steel: 3, normal: 1, fire: 1, ground: 1, psychic: 1 },
-    cold: {
-      ice: 3,
-      water: 1.5,
-      steel: 1.5,
-      rock: 1.5,
-      flying: 1,
-      normal: 1,
-      fairy: 1,
-    },
-  };
-  /** Edge habitats (score 1-1.5): the species of that primary type live there only under this condition. */
-  const EDGE = {
-    meadow: { fire: { time: "day" }, psychic: { time: "night" } },
-    forest: {
-      ghost: { weather: "fog" },
-      dark: { time: "night" },
-      psychic: { time: "night" },
-    },
-    lake: { dragon: { weather: "rain" } },
-    cave: {
-      ice: { weather: "chill" },
-      fire: {},
-      dragon: {},
-      psychic: {},
-      flying: null,
-    },
-    power: { fire: {}, ground: {}, psychic: {}, normal: {} },
-    cold: { flying: {}, normal: {}, fairy: {} },
-  };
-
-  /** The most a single type may take of one tier of a biome (a share of its quota, at least 2). */
-  const TYPE_SHARE = 0.3;
-  /** Single-theme biomes may be all one type (a Lake of Water Pokémon): the cap does not apply to these. */
-  const THEME = { lake: ["water"], power: ["electric", "steel"], cold: ["ice"] };
   /** A species that cannot fit its best biome goes to another one only when that suits it at least this share as well. */
   const SPILL = 0.7;
-  /** Species whose habitat here is a poor one (an edge type or a score under 2) may take at most this many places of an open biome. */
-  const POOR_MAX = 12;
+  /** A second or third home must suit the species at least this share of its best habitat (and be a habitat at all). */
+  const SECOND = 0.6;
+  /** The most biomes of one group a species may live in. */
+  const MAX_HOMES = 3;
+  /** Each tier keeps this share of its quota for the species that live in the biome FIRST; the rest goes to second homes (multi-biome species). */
+  const PRIMARY = 0.85;
+
+  /**
+   * Conditions by type, shared by every profile (a profile's own `when` replaces single entries). `c` = [condition, chance] in order,
+   * each chance a share of one fixed hash of (species, biome): the first range the hash falls in wins; a condition the biome cannot
+   * have (a weather its park never makes, a time of day indoors) is skipped. Everyday (common) species have none, unless `all`
+   * (Ghost and Dark are night creatures: they only ever go by time). `skip` = types that cancel the rule (a flying Poison species).
+   */
+  const WHEN = {
+    ghost: { all: true, c: [["fog", 0.4], ["night", 0.6]] },
+    dark: { all: true, c: [["fog", 0.4], ["night", 0.6]] },
+    ice: { c: [["chill", 1]] },
+    electric: { c: [["storm", 1]] },
+    fire: { c: [["day", 0.8]] },
+    water: { c: [["rain", 0.3]] },
+    bug: { c: [["rain", 0.22], ["night", 0.18]] },
+    fairy: { c: [["night", 0.3]] },
+    psychic: { c: [["night", 0.5]] },
+    flying: { c: [["day", 0.3]], skip: ["poison"] },
+    grass: { c: [["day", 0.15]] },
+  };
+
+  /** Shorthand of a profile's `quota`: species of common / uncommon / rare / very rare. */
+  const q = (common, uncommon, rare, vrare) => ({ common, uncommon, rare, vrare });
+
+  /**
+   * THE BIOME TABLE. Scores are 0-3 (see 1. above); `edge` conditions are { weather } or { time } objects, `{}` = no condition.
+   * `stage` is a small preference (added to the score when sorting) for first / mid / final / single (no family) species.
+   * Quotas: the starter four hold about 146 species, the others what their types supply (a later wave only takes
+   * species nobody can obtain yet, then fills with the rest).
+   */
+  const PROFILES = {
+    meadow: {
+      open: true,
+      group: 1,
+      no: 1,
+      weather: ["rain"],
+      aff: { normal: 3, grass: 2, bug: 2, electric: 2, flying: 2, fairy: 2, fire: 1, psychic: 1, fighting: 1.4, dark: 1 },
+      edge: { fire: { time: "day" }, psychic: { time: "night" }, fighting: { time: "day" }, dark: { time: "night" } },
+      theme: [],
+      slack: 1.2,
+      poor: 34,
+      stage: { first: 0.4, mid: 0, final: -0.3, single: 0.2 },
+      quota: q(40, 68, 34, 11),
+      pin: [25, 133, 19, 16, 21, 10, 52],
+      starter: ["fire", "psychic"],
+    },
+    forest: {
+      open: true,
+      group: 1,
+      no: 2,
+      weather: ["rain", "fog"],
+      aff: { grass: 3, bug: 3, flying: 2, poison: 2, fairy: 2, normal: 1.5, ghost: 1, dark: 1, psychic: 1, fighting: 1.4 },
+      edge: { ghost: { weather: "fog" }, dark: { time: "night" }, psychic: { time: "night" }, fighting: { time: "day" } },
+      when: { poison: { c: [["night", 0.2]] } },
+      theme: [],
+      slack: 1.2,
+      poor: 34,
+      stage: { first: 0.3, mid: 0, final: -0.2, single: 0 },
+      quota: q(40, 68, 34, 11),
+      pin: [25, 133, 19, 16, 21, 10, 43, 46],
+      starter: [],
+    },
+    lake: {
+      open: true,
+      group: 1,
+      no: 3,
+      weather: ["rain", "fog"],
+      aff: { water: 3, ice: 1, electric: 1.5, ground: 1.5, fairy: 1.5, bug: 1.5, flying: 1.5, dragon: 1, psychic: 1, ghost: 1, dark: 1, normal: 1 },
+      edge: { ice: {}, dragon: { weather: "rain" }, psychic: { weather: "fog" }, ghost: { weather: "fog" }, dark: { time: "night" }, normal: {} },
+      theme: ["water"],
+      slack: 1.2,
+      poor: 34,
+      stage: { first: 0, mid: 0, final: 0, single: 0 },
+      quota: q(42, 68, 34, 11),
+      pin: [21, 54, 60, 183],
+      starter: ["dragon"],
+    },
+    cave: {
+      open: true,
+      group: 1,
+      no: 4,
+      indoor: true,
+      weather: ["chill"],
+      aff: { rock: 3, ground: 3, steel: 2.5, fighting: 2.5, poison: 2, dark: 2, ghost: 1.5, flying: 1, ice: 1, fire: 1, dragon: 1, psychic: 1, fairy: 1, normal: 1 },
+      edge: { ice: { weather: "chill" }, fire: {}, dragon: {}, psychic: {}, fairy: {}, normal: {} },
+      theme: [],
+      slack: 1.2,
+      poor: 34,
+      stage: { first: -0.3, mid: 0, final: 0.4, single: 0 },
+      quota: q(40, 68, 34, 11),
+      pin: [46, 41, 74, 50, 66],
+      starter: ["ice"],
+    },
+    // ---- group 2: Power Garden and Cold Reserve (open since step 2) ----
+    power: {
+      open: true,
+      group: 2,
+      no: 5,
+      weather: ["storm"],
+      aff: { electric: 3, steel: 3, normal: 1, fire: 1, ground: 1, psychic: 1 },
+      edge: { fire: {}, ground: {}, psychic: {}, normal: {} },
+      theme: ["electric", "steel"],
+      slack: 1.2,
+      poor: 30,
+      stage: { first: 0, mid: 0, final: 0.2, single: 0 },
+      quota: q(26, 44, 24, 8),
+      pin: [],
+      starter: [],
+    },
+    cold: {
+      open: true,
+      group: 2,
+      no: 6,
+      weather: ["chill"],
+      aff: { ice: 3, water: 1.5, steel: 1.5, rock: 1.5, flying: 1, normal: 1, fairy: 1, psychic: 1 },
+      edge: { flying: {}, normal: {}, fairy: {}, psychic: {} },
+      theme: ["ice"],
+      slack: 1.2,
+      poor: 30,
+      stage: { first: 0, mid: 0, final: 0.2, single: 0 },
+      quota: q(26, 44, 24, 8),
+      pin: [],
+      starter: [],
+    },
+    // ---- group 3: the four new biomes of step 2 ----
+    swamp: {
+      open: true,
+      group: 3,
+      no: 7,
+      weather: ["rain", "fog"],
+      aff: { poison: 3, water: 2, ground: 2.5, bug: 2, grass: 2, ghost: 2, dark: 1.5, fairy: 1, electric: 1, normal: 1, psychic: 1, dragon: 1 },
+      edge: { fairy: { time: "night" }, electric: { weather: "rain" }, normal: {}, psychic: { weather: "fog" }, dragon: {} },
+      theme: ["poison"],
+      slack: 1.2,
+      poor: 34,
+      stage: { first: 0.3, mid: 0, final: 0, single: 0 },
+      quota: q(32, 56, 30, 10),
+      pin: [],
+      starter: [],
+    },
+    highland: {
+      open: true,
+      group: 3,
+      no: 8,
+      weather: ["chill", "fog", "storm"],
+      aff: { rock: 3, fighting: 2.5, flying: 2.5, steel: 2, ice: 1.5, dragon: 2, ground: 2, fire: 1.5, electric: 1.5, psychic: 1, normal: 1, fairy: 1, dark: 1 },
+      edge: { psychic: { time: "night" }, normal: {}, fairy: {}, dark: { time: "night" } },
+      theme: [],
+      slack: 1.2,
+      poor: 34,
+      stage: { first: -0.2, mid: 0, final: 0.4, single: 0 },
+      quota: q(32, 56, 30, 10),
+      pin: [],
+      starter: [],
+    },
+    coast: {
+      open: true,
+      group: 3,
+      no: 9,
+      weather: ["rain", "fog", "storm"],
+      aff: { water: 3, flying: 2.5, normal: 2, ground: 1.5, rock: 1.5, electric: 1.5, fairy: 1.5, steel: 1, bug: 1, fire: 1, dragon: 1, psychic: 1, ice: 1, dark: 1 },
+      edge: { steel: {}, bug: {}, fire: { time: "day" }, dragon: { weather: "storm" }, psychic: {}, ice: {}, dark: { time: "night" } },
+      theme: ["water"],
+      slack: 1.2,
+      poor: 34,
+      stage: { first: 0.2, mid: 0, final: 0, single: 0 },
+      quota: q(34, 58, 30, 10),
+      pin: [],
+      starter: [],
+    },
+    desert: {
+      open: true,
+      group: 3,
+      no: 10,
+      weather: ["heat", "storm"],
+      aff: { ground: 3, fire: 2.5, rock: 2, dark: 2, bug: 1.5, poison: 1.5, steel: 1.5, normal: 1.5, fighting: 1.5, dragon: 1.5, psychic: 1.5, grass: 1.5, ghost: 1, electric: 1, flying: 1 },
+      edge: { ghost: { time: "night" }, electric: { weather: "storm" }, flying: {} },
+      when: { fire: { c: [["heat", 0.5], ["day", 0.4]] } },
+      theme: [],
+      slack: 1.2,
+      poor: 34,
+      stage: { first: 0, mid: 0, final: 0.2, single: 0 },
+      quota: q(32, 56, 30, 10),
+      pin: [],
+      starter: [],
+    },
+  };
+
+  /** Biome ids by group, in the order the generator places them (the order of the table). */
+  const ALL = Object.keys(PROFILES);
+  const OPEN = ALL.filter((b) => PROFILES[b].open);
+  /** Placement waves (`group` 1..3: the starter four, then Power Garden and Cold Reserve, then the four new biomes). Opening a
+   *  biome never reshuffles an earlier wave: a later wave only takes species nobody can obtain yet, then fills with the rest. */
+  const WAVES = [1, 2, 3].map((g) => ALL.filter((b) => PROFILES[b].group === g));
+  /** Biomes that exist as data but are not offered (none now: every profile is open; kept so a future biome can be staged). */
+  const CLOSED = ALL.filter((b) => !PROFILES[b].open && !PROFILES[b].planned);
+  const PLANNED = ALL.filter((b) => PROFILES[b].planned);
+  /** Derived views of the table: the weather each park makes, and species -> the biomes that pin them (the first version's lists). */
+  const WEATHERS = Object.fromEntries(ALL.map((b) => [b, PROFILES[b].weather]));
+  const HOME = {};
+  for (const b of ALL) for (const dex of PROFILES[b].pin) (HOME[dex] = HOME[dex] || []).push(b);
+  const quotaOf = (biome, tier) => PROFILES[biome].quota[tier];
 
   /** Never pooled: legendary and mythical (`leg`: the rifts own them), Ultra Beasts, Paradox species. */
   const ULTRA_BEASTS = [793, 794, 795, 796, 797, 798, 799, 803, 804, 805, 806];
@@ -220,33 +310,6 @@ G.Park.WildConfig = (() => {
         : PARADOX.includes(d.dex)
           ? "paradox"
           : "";
-
-  /** The hand-made lists of the first version keep their place: species -> the biomes it was listed in. */
-  const HOME = {
-    25: ["meadow", "forest"],
-    133: ["meadow", "forest"],
-    19: ["meadow", "forest"],
-    16: ["meadow", "forest"],
-    21: ["meadow", "forest", "lake"],
-    10: ["meadow", "forest"],
-    52: ["meadow"],
-    43: ["forest"],
-    46: ["forest", "cave"],
-    54: ["lake"],
-    60: ["lake"],
-    183: ["lake"],
-    41: ["cave"],
-    74: ["cave"],
-    50: ["cave"],
-    66: ["cave"],
-  };
-  /** Starters (`starter` in the Pokédex) are always pooled somewhere: this is where a type without a natural home sends them. */
-  const STARTER_HOME = {
-    fire: ["meadow", "cave"],
-    psychic: ["meadow"],
-    dragon: ["lake"],
-    ice: ["cave"],
-  };
 
   /** Temperament of the iconic species, over the derived one. The walk's tempers: timid, curious, calm, aggressive, territorial. */
   const TEMPER_OVERRIDE = {
@@ -300,41 +363,40 @@ G.Park.WildConfig = (() => {
     220: "curious",
     238: "timid",
   };
+// ---------------- small helpers ----------------
 
-  // ---------------- small helpers ----------------
-
-  /** A fixed 32-bit mix of a few integers -> [0, 1). Never changes: pools must be identical on every machine and every version. */
-  function mix(...n) {
-    let h = 2166136261;
-    for (const x of n) {
-      h ^= Math.floor(x) | 0;
-      h = Math.imul(h, 16777619);
-      h ^= h >>> 13;
-    }
-    h = Math.imul(h ^ (h >>> 15), 2246822519);
+/** A fixed 32-bit mix of a few integers -> [0, 1). Never changes: pools must be identical on every machine and every version. */
+function mix(...n) {
+  let h = 2166136261;
+  for (const x of n) {
+    h ^= Math.floor(x) | 0;
+    h = Math.imul(h, 16777619);
     h ^= h >>> 13;
-    return (h >>> 0) / 4294967296;
   }
-  const BIOME_NO = {
-    meadow: 1,
-    forest: 2,
-    lake: 3,
-    cave: 4,
-    power: 5,
-    cold: 6,
-  };
+  h = Math.imul(h ^ (h >>> 15), 2246822519);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+}
 
-  const familySize = (dex) => {
-    const f = G.Evolution && G.Evolution.familyOf(dex);
-    return f ? f.members.length : 1;
-  };
-  const evolves = (dex) =>
-    !!(G.EVOLUTIONS && G.EVOLUTIONS[dex] && G.EVOLUTIONS[dex].length);
-  const stageOf = (dex) =>
-    G.EVOLUTION_FAMILIES && G.EVOLUTION_FAMILIES[dex]
-      ? G.EVOLUTION_FAMILIES[dex][1]
-      : 0;
-
+const familySize = (dex) => {
+  const f = G.Evolution && G.Evolution.familyOf(dex);
+  return f ? f.members.length : 1;
+};
+const evolves = (dex) =>
+  !!(G.EVOLUTIONS && G.EVOLUTIONS[dex] && G.EVOLUTIONS[dex].length);
+const stageOf = (dex) =>
+  G.EVOLUTION_FAMILIES && G.EVOLUTION_FAMILIES[dex]
+    ? G.EVOLUTION_FAMILIES[dex][1]
+    : 0;
+/** 'single' (no family), 'first', 'mid' or 'final': the key of a profile's `stage` preference. */
+const stageClass = (dex) =>
+  familySize(dex) < 2
+    ? "single"
+    : !evolves(dex)
+      ? "final"
+      : stageOf(dex) === 0
+        ? "first"
+        : "mid";
   // ---------------- temperament ----------------
 
   /**
@@ -404,215 +466,266 @@ G.Park.WildConfig = (() => {
   }
   const rankOf = (tier, d) =>
     Math.min(5, TIER[tier].rank + ((d.rarity || 1) >= 5 ? 1 : 0));
-  const tierUp = (t) => TIERS[Math.min(TIERS.length - 1, TIERS.indexOf(t) + 1)];
+
+  /** Is the time of day / weather condition `c` something this biome can have? (indoors there is no day or night) */
+  const canHave = (biome, c) =>
+    c === "day" || c === "night"
+      ? !PROFILES[biome].indoor
+      : WEATHERS[biome].includes(c);
+  const asWhen = (c) => (c === "day" || c === "night" ? { time: c } : { weather: c });
 
   /** The condition of a species in a biome (null = always there). `edge` is the mandatory one of an edge habitat. */
   function whenFor(biome, d, tier, edge) {
     if (edge) return edge.weather || edge.time ? Object.assign({}, edge) : null;
-    const has = (t) => d.types.includes(t),
-      h = mix(d.dex, BIOME_NO[biome], 77),
-      wx = WEATHERS[biome];
-    const indoors = biome === "cave";
-    if (has("ghost") || has("dark")) {
-      if (indoors) return null;
-      if (wx.includes("fog") && h < 0.4 && tier !== "common")
-        return { weather: "fog" };
-      return { time: "night" };
+    const P = PROFILES[biome],
+      h = mix(d.dex, P.no, 77);
+    for (const t of d.types) {
+      const rule = (P.when && P.when[t]) || WHEN[t];
+      if (!rule || (rule.skip || []).some((s) => d.types.includes(s))) continue;
+      if (tier === "common" && !rule.all) continue; // the everyday species are always there
+      let acc = 0;
+      for (const [c, p] of rule.c) {
+        // A common species only ever goes by the clock (a weather would close it on most trips).
+        if (!canHave(biome, c) || (tier === "common" && c !== "night" && c !== "day"))
+          continue;
+        acc += p;
+        if (h < acc) return asWhen(c);
+      }
     }
-    if (tier === "common") return null; // the everyday species are always there
-    if (has("ice") && wx.includes("chill")) return { weather: "chill" };
-    if (has("electric") && wx.includes("storm")) return { weather: "storm" };
-    if (has("fire") && !indoors && h < 0.8) return { time: "day" };
-    if (has("water") && wx.includes("rain") && h < 0.3)
-      return { weather: "rain" };
-    if (has("bug") && !indoors)
-      return h < 0.22 && wx.includes("rain")
-        ? { weather: "rain" }
-        : h < 0.4
-          ? { time: "night" }
-          : null;
-    if (has("fairy") && !indoors && h < 0.3) return { time: "night" };
-    if (has("psychic") && !indoors && h < 0.5) return { time: "night" };
-    if (has("flying") && !has("poison") && !indoors && h < 0.3)
-      return { time: "day" };
-    if (has("grass") && !indoors && h < 0.15) return { time: "day" };
-    if (has("poison") && biome === "forest" && h < 0.2)
-      return { time: "night" };
     return null;
   }
 
   // ---------------- the generator ----------------
 
-  /** Score of a species in a biome and its edge rule: { score, edge } (edge = the condition object, or undefined). */
+  /** Score of a species in a biome and its edge rule: { score, edge, prim } (edge = the condition object, or undefined). */
   function scoreIn(biome, d) {
-    const a = AFF[biome];
+    const a = PROFILES[biome].aff;
     const x = a[d.types[0]] || 0,
       y = d.types[1] ? a[d.types[1]] || 0 : 0;
     const score = Math.max(x, y) + 0.5 * Math.min(x, y);
     const prim = x >= y ? d.types[0] : d.types[1]; // the type that makes it at home here
     if (score >= 1.5) return { score, prim };
-    const rule = score >= 1 && EDGE[biome] ? EDGE[biome][prim] : null;
+    const rule = score >= 1 ? PROFILES[biome].edge[prim] : null;
     return rule ? { score, edge: rule, prim } : { score: 0 };
   }
 
-  /** The sort key of a species' best habitat: its score, +5 when that habitat is a poor one (below 2: it goes first, see POOR_MAX). */
+  /** The sort key of a species' best habitat: its score, +5 when that habitat is a poor one (below 2: it goes first, see `poor`). */
   const best = (sc) => {
     const m = Math.max(0, ...sc.map((x) => x.score));
     return m > 0 && m < 2 ? m + 5 : m;
   };
+  /** Every species reachable from `seed` (a Set of dex numbers) by evolving, the seed included. */
+  function spread(seed) {
+    const got = new Set(seed);
+    const todo = [...seed];
+    while (todo.length) {
+      const d = todo.pop();
+      for (const edge of (G.EVOLUTIONS && G.EVOLUTIONS[d]) || [])
+        if (!got.has(edge.to)) (got.add(edge.to), todo.push(edge.to));
+    }
+    return got;
+  }
 
   let POOLS = null;
   function generate() {
+    const species = (G.DEX || []).filter((d) => !excludedWhy(d));
     const pools = {};
-    const dex = (G.DEX || []).filter((d) => !excludedWhy(d));
-    const place = (biome, d, tier, score, edge, prim) => {
-      const pool = pools[biome];
+    for (const b of ALL)
+      pools[b] = {
+        biome: b,
+        open: PROFILES[b].open,
+        planned: !!PROFILES[b].planned,
+        entries: [],
+        count: { common: 0, uncommon: 0, rare: 0, vrare: 0 },
+        byType: {}, // tier + type -> species placed (the variety cap)
+        poor: 0, // species placed in a poor habitat (`poor`)
+        has: new Set(),
+      };
+    // The most one type may take of a tier: its share of the biome's type scores (a Forest's Grass 3 of 17), times the profile's slack.
+    const weight = Object.fromEntries(
+      ALL.map((b) => [b, Object.values(PROFILES[b].aff).reduce((a, x) => a + x, 0)]),
+    );
+    const capOf = (b, tier, type) =>
+      Math.max(
+        2,
+        Math.ceil(
+          (PROFILES[b].slack * quotaOf(b, tier) * (PROFILES[b].aff[type] || 1)) /
+            weight[b],
+        ),
+      );
+    const homes = {}; // dex -> the biomes (of every group) it is placed in
+    const place = (b, d, tier, sc, poor) => {
+      const pool = pools[b];
       pool.count[tier]++;
-      if (prim) pool.byType[tier + prim] = (pool.byType[tier + prim] || 0) + 1;
+      if (sc.prim) pool.byType[tier + sc.prim] = (pool.byType[tier + sc.prim] || 0) + 1;
+      if (poor) pool.poor++;
+      pool.has.add(d.dex);
+      (homes[d.dex] = homes[d.dex] || []).push(b);
       pool.entries.push({
         dex: d.dex,
         tier,
         rank: rankOf(tier, d),
         temper: temperFor(d.dex),
-        when: whenFor(biome, d, tier, edge),
-        edge: !!edge,
-        score,
+        when: whenFor(b, d, tier, sc.edge),
+        edge: !!sc.edge,
+        score: sc.score,
       });
     };
-    // No single type fills more than TYPE_SHARE of a tier (a Cave of only Rock and Ground, a Meadow of only Normal): the variety cap.
-    const typeCap = (biome, tier) =>
-      Math.max(2, Math.ceil(TYPE_SHARE * quotaOf(biome, tier)));
-    const quotaOf = (biome, tier) =>
-      TIER[tier][OPEN.includes(biome) ? "quota" : "quotaClosed"];
-    for (const b of [...OPEN, ...CLOSED])
-      pools[b] = {
-        biome: b,
-        open: OPEN.includes(b),
-        entries: [],
-        count: { common: 0, uncommon: 0, rare: 0, vrare: 0 },
-        byType: {}, // tier + type -> species placed (the variety cap below)
-        poor: 0, // species placed in a poor habitat (POOR_MAX)
-      };
-    const taken = {}; // dex -> the biomes of the same group (open / closed) it is already placed in
+    /**
+     * The tier `d` takes in `b` when it starts at `from`, or null when there is no room. A full tier pushes it ONE tier up (a crowd
+     * of base forms becomes uncommon; an uncommon species with no evolution may become rare); a very rare one may come down to rare.
+     * `relax` ignores the type cap (the last resort of the second pass); a theme type never meets the cap.
+     */
+    const fit = (b, d, from, prim, relax) => {
+      const seq = [from];
+      if (from === "common") seq.push("uncommon");
+      else if (from === "uncommon" && !evolves(d.dex)) seq.push("rare");
+      else if (from === "vrare") seq.push("rare");
+      return seq.find(
+        (t) =>
+          pools[b].count[t] < Math.ceil(PRIMARY * quotaOf(b, t)) &&
+          (relax ||
+            PROFILES[b].theme.includes(prim) ||
+            (pools[b].byType[t + prim] || 0) < capOf(b, t, prim)),
+      ) || null;
+    };
+    const placedHere = (dex, group) => group.some((b) => pools[b].has.has(dex));
+    const isPoor = (sc) => !!sc.edge || sc.score < 2;
+    const bias = (b, d) => PROFILES[b].stage[stageClass(d.dex)] || 0;
+    const groupSpots = (group, d) =>
+      group
+        .map((b) => ({ b, ...scoreIn(b, d) }))
+        .filter((x) => x.score > 0);
 
-    for (const group of [OPEN, CLOSED]) {
-      // Most at home first; the closed group prefers species the open biomes did not take (so opening one adds variety).
-      const rows = dex.map((d) => {
-        const sc = group
-          .map((b) => ({ b, ...scoreIn(b, d) }))
-          .filter((x) => x.score > 0);
-        const home = (HOME[d.dex] || []).filter((b) => group.includes(b));
-        const free = group === CLOSED && !(taken[d.dex] || []).length ? 1 : 0;
-        return {
+    let obtainable = new Set(); // species a player can get from the groups placed so far (placed ones and what they evolve into)
+    for (const group of [...WAVES, CLOSED, PLANNED].filter((g) => g.length)) {
+      // The species of this group, those nobody can obtain yet first, then the ones most at home in a poor habitat, then the best fit.
+      const rows = [];
+      for (const d of species) {
+        const sc = groupSpots(group, d);
+        const pins = group.filter((b) => PROFILES[b].pin.includes(d.dex));
+        if (!sc.length && !pins.length) continue;
+        rows.push({
           d,
           sc,
-          home,
           top: Math.max(0, ...sc.map((x) => x.score)),
-          // Most at home first, but the poorer habitats (edge and 1.5-2 scores: a pure Ghost in the Forest, a Fire-type in the Meadow) are
-          // given a head start over the ordinary 2s, or the crowd of everyday species would take every place and no Psychic, Ghost,
-          // Dark, Fire or Dragon species would ever be wild.
+          tier: tierOf(d),
           key:
             best(sc) +
-            (home.length ? 10 : 0) +
-            free * 0.25 -
-            (group === CLOSED && !free ? 5 : 0),
-        };
-      });
-      rows.sort((a, b) => b.key - a.key || mix(a.d.dex, 5) - mix(b.d.dex, 5));
-      for (const r of rows) {
-        const d = r.d;
-        const tier = tierOf(d);
-        const spots = r.home.length
-          ? r.home.map((b) => ({
-              b,
-              ...(r.sc.find((x) => x.b === b) || { score: 1.5 }),
-            }))
-          : r.sc
-              .slice()
-              .sort(
-                (a, b) =>
-                  b.score - a.score ||
-                  pools[a.b].entries.length - pools[b.b].entries.length,
-              );
-        let placed = 0;
-        for (const s of spots) {
-          // A second biome only for hand-made homes and a few true generalists (a fixed 15% of the species with a high score in both).
-          if (
-            placed &&
-            !(r.home.length || (s.score >= 2.5 && mix(d.dex, 9) < 0.15))
-          )
-            break;
-          if (placed >= Math.max(2, r.home.length)) break;
-          // A species only spills over into a biome that suits it at least SPILL of its best (an Ivysaur is not a cave dweller).
-          if (!r.home.length && s.score < SPILL * r.top) continue;
-          let t = tier;
-          const poor = !!s.edge || s.score < 2;
-          if (poor && !r.home.length && pools[s.b].poor >= POOR_MAX) continue;
-          if (poor) t = TIERS[Math.max(TIERS.indexOf(t), 1)]; // a poorer habitat is never "common"
-          const start = TIERS.indexOf(t);
-          let fit = null;
-          // A full tier pushes a species ONE tier up at most (a crowd of base forms becomes uncommon); never from rare to very rare.
-          for (let i = start; i <= (start <= 1 ? start + 1 : start); i++)
-            if (
-              pools[s.b].count[TIERS[i]] < quotaOf(s.b, TIERS[i]) &&
-              ((THEME[s.b] || []).includes(s.prim) ||
-                (pools[s.b].byType[TIERS[i] + s.prim] || 0) <
-                  typeCap(s.b, TIERS[i]))
-            ) {
-              fit = TIERS[i];
-              break;
-            }
-          if (!fit && r.home.length) fit = t; // a hand-made home is kept even when the tier is full
-          if (!fit && d.starter && !placed && group === OPEN) fit = "uncommon";
-          if (!fit) continue;
-          place(s.b, d, fit, s.score, s.edge, s.prim);
-          if (poor) pools[s.b].poor++;
-          (taken[d.dex] = taken[d.dex] || []).push(s.b);
-          placed++;
+            (pins.length ? 10 : 0) +
+            (obtainable.has(d.dex) ? 0 : 20) +
+            mix(d.dex, 5) * 0.01,
+        });
+      }
+      rows.sort((a, b) => b.key - a.key || a.d.dex - b.d.dex);
+
+      // 0) the hand-made lists of the first version keep their place, whatever the quota says.
+      for (const r of rows)
+        for (const b of group.filter((x) => PROFILES[x].pin.includes(r.d.dex))) {
+          const sc = r.sc.find((x) => x.b === b) || { score: 1.5 };
+          place(b, r.d, r.tier, sc, false);
         }
-        // Starters are always somewhere (a type with no natural home goes to its STARTER_HOME).
-        if (d.starter && !placed && group === OPEN) {
-          const b = (STARTER_HOME[d.types[0]] || [group[0]]).filter((x) =>
-            group.includes(x),
-          )[0];
-          if (b) {
-            place(b, d, "uncommon", 1.5, null);
-            (taken[d.dex] = taken[d.dex] || []).push(b);
+
+      // A) the best biome with room; then B) any habitat at all, for what found no room.
+      for (const pass of ["best", "any"])
+        for (const r of rows) {
+          if (placedHere(r.d.dex, group)) continue;
+          const spots = r.sc
+            .slice()
+            .sort(
+              (a, b) =>
+                b.score + bias(b.b, r.d) - (a.score + bias(a.b, r.d)) ||
+                pools[a.b].entries.length - pools[b.b].entries.length,
+            );
+          for (const s of spots) {
+            if (pass === "best" && s.score < SPILL * r.top) continue;
+            const poor = isPoor(s);
+            if (poor && pools[s.b].poor >= PROFILES[s.b].poor) continue;
+            const from = poor && r.tier === "common" ? "uncommon" : r.tier; // a poorer habitat is never "common"
+            const t = fit(s.b, r.d, from, s.prim, pass === "any");
+            if (!t) continue;
+            place(s.b, r.d, t, s, poor);
+            break;
           }
         }
+
+      // Starters are always somewhere (a type with no natural home goes to a biome that names it).
+      if (group === WAVES[0])
+        for (const d of species) {
+          if (!d.starter || (homes[d.dex] || []).length) continue;
+          // The biome that suits it best, else the one that names its type (`starter`), else the first.
+          const sc = groupSpots(WAVES[0], d).sort((a, c) => c.score - a.score)[0];
+          const b = sc
+            ? sc.b
+            : WAVES[0].find((x) => PROFILES[x].starter.includes(d.types[0])) || WAVES[0][0];
+          place(b, d, "uncommon", sc ? { ...sc, edge: undefined } : { score: 1.5 }, false);
+        }
+
+      // C) fill what is left of each quota with SECOND homes: round 1 gives a second biome, round 2 a third (a common one is uncommon there).
+      for (let homesNow = 1; homesNow < MAX_HOMES; homesNow++) {
+        const pairs = [];
+        for (const r of rows)
+          for (const s of r.sc)
+            if (s.score >= SECOND * r.top)
+              pairs.push({ r, s, key: s.score + bias(s.b, r.d) + mix(r.d.dex, s.b.length, 8) * 0.01 });
+        pairs.sort((a, b) => b.key - a.key || a.r.d.dex - b.r.d.dex);
+        for (const { r, s } of pairs) {
+          const mine = (homes[r.d.dex] || []).filter((x) => group.includes(x));
+          if (mine.length !== homesNow || pools[s.b].has.has(r.d.dex)) continue;
+          const poor = isPoor(s);
+          if (poor && pools[s.b].poor >= PROFILES[s.b].poor) continue;
+          const from = r.tier === "common" ? "uncommon" : r.tier === "vrare" ? "rare" : r.tier;
+          // Here a full tier does not push up: the second home only takes what its own tier has room for.
+          if (
+            pools[s.b].count[from] >= quotaOf(s.b, from) ||
+            !(
+              PROFILES[s.b].theme.includes(s.prim) ||
+              (pools[s.b].byType[from + s.prim] || 0) < capOf(s.b, from, s.prim)
+            )
+          )
+            continue;
+          place(s.b, r.d, from, s, poor);
+        }
       }
+      obtainable = spread(new Set(Object.keys(homes).map(Number)));
     }
-    for (const b of Object.keys(pools))
+    for (const b of ALL) {
       pools[b].entries.sort(
         (a, c) =>
           TIERS.indexOf(a.tier) - TIERS.indexOf(c.tier) || a.dex - c.dex,
       );
+      delete pools[b].has;
+    }
     return pools;
   }
-
-  /** The pools { biome: { biome, open, entries: [{ dex, tier, rank, temper, when, edge, score }], count } } (built once). */
+  /** The pools { biome: { biome, open, planned, entries: [{ dex, tier, rank, temper, when, edge, score }], count } } (built once). */
   const pools = () => POOLS || (POOLS = generate());
   const poolOf = (biome) => pools()[biome] || null;
 
   return {
     OPEN,
+    WAVES,
     CLOSED,
+    PLANNED,
+    ALL,
     TIERS,
     TIER,
     LEVEL,
     SELECT,
     NIGHT,
     WEATHERS,
-    AFF,
-    EDGE,
+    PROFILES,
+    WHEN,
     HOME,
     TEMPER_OVERRIDE,
-    TYPE_SHARE,
+    quotaOf,
     mix,
     excludedWhy,
     temperFor,
     deriveTemper,
     tierOf,
+    stageClass,
+    spread,
     pools,
     poolOf,
   };

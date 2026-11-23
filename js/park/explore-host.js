@@ -22,15 +22,21 @@
  *   forest  sunbeams -> clear mist -> fog         rain -> rain
  *   lake    clear -> clear    rain -> rain        fog -> fog
  *   cave    still -> clear    drip -> clear       draft -> chill     (the cave is indoors: the walk keeps it clear)
- *   power   clear -> clear    storm -> storm      static -> clear    (closed biome, mapped for when it opens)
- *   cold    snow -> chill     flurry -> chill     blizzard -> chill  (closed biome)
- * Anything unknown plays as clear. The map's LOOK follows the biome (meadow, forest, lake, cave); a closed biome plays as meadow.
+ *   power   clear -> clear    storm -> storm      static -> clear
+ *   cold    snow -> chill     flurry -> chill     blizzard -> chill
+ *   swamp   fog -> fog        rain -> rain        still -> clear
+ *   highland clear -> clear   draft -> chill      mist -> fog         storm -> storm
+ *   coast   breeze -> clear   rain -> rain        fog -> fog          storm -> storm
+ *   desert  heat -> heat      clear -> clear      storm -> storm
+ * Anything unknown plays as clear. The map's LOOK follows the biome: each of the ten parks has a walk biome of its own
+ * (explore/config.js BIOMES); an id the walk does not know plays as the meadow.
  */
 G.Park = G.Park || {};
 G.Park.ExploreHost = (() => {
   const P = () => G.Park;
   const S = () => G.Park.Species;
   const X = () => G.Explore;
+  const A = () => G.Park.Audio; // the park's sound director (js/park/audio.js): optional, every call is guarded
 
   const WEATHER = {
     sun: "clear",
@@ -49,6 +55,7 @@ G.Park.ExploreHost = (() => {
     snow: "chill",
     flurry: "chill",
     blizzard: "chill",
+    heat: "heat",
   };
   const AUTOSAVE_S = 10; // seconds of play between saves of the walk
   const OUTCOME = {
@@ -67,7 +74,7 @@ G.Park.ExploreHost = (() => {
   /** The walk's weather for a park weather id (see the table above). */
   const weatherFor = (id) =>
     WEATHER[id] || (X() && X().Config.weatherFrom(id)) || "clear";
-  /** The walk's biome for a park biome (the four open ones; a closed biome plays as meadow). */
+  /** The walk's biome for a park biome (all ten have one of their own; an unknown id plays as the meadow). */
   const biomeFor = (id) => (X() && X().Config.BIOMES[id] ? id : "meadow");
 
   /**
@@ -82,6 +89,7 @@ G.Park.ExploreHost = (() => {
       return {
         weather: weatherFor(exp.weather),
         wildPool: w.wildPool,
+        ...(w.wildSpread ? { wildSpread: true } : {}),
         ...(w.rarePool.length ? { rarePool: w.rarePool } : {}),
       };
     return {
@@ -110,6 +118,8 @@ G.Park.ExploreHost = (() => {
           level: r.lvl,
           friendship: r.friend,
           stamina: r.stamina,
+          cdMul: P().Traits.cdMul(r), // inherited traits (traits.js): keen scout cools abilities faster...
+          restMul: P().Traits.restMul(r), // ...swift recovery rests better at camps
           types: S().types(r.dex),
           name: P().nameOf(r),
         };
@@ -199,6 +209,7 @@ G.Park.ExploreHost = (() => {
         <p class="sub center">The trail waits for you.</p>
         <div class="col" style="display:flex;flex-direction:column;gap:8px">
           <button class="btn gold" data-pkx="resume" type="button">Resume</button>
+          <button class="btn" data-pkx="sound" data-snd-label type="button">Sound: on</button>
           <button class="btn" data-pkx="save" type="button">Save and continue later</button>
           <button class="btn ghost" data-pkx="retreat" type="button">Retreat</button></div>
         <p class="note center" id="pkx-pause-note">Saving keeps the whole trip. Retreating brings the team home with everything gathered.</p></div>`,
@@ -221,8 +232,11 @@ G.Park.ExploreHost = (() => {
       const b = e.target.closest("[data-pkx]");
       if (!b || !session) return;
       const a = b.dataset.pkx;
+      if (A() && (a === "save" || a === "retreat")) A().onEvent(a === "save" ? "ui.confirm" : "ui.click");
       if (a === "resume") setPaused(false);
-      else if (a === "save") leave();
+      else if (a === "sound") {
+        if (A()) A().mute();
+      } else if (a === "save") leave();
       else if (a === "retreat") {
         // Two steps, like the R key: the first press asks.
         if (!retreatAsk) {
@@ -239,6 +253,7 @@ G.Park.ExploreHost = (() => {
       () => document.hidden && save(),
     );
     window.addEventListener("pagehide", () => save());
+    if (A()) A().refreshUi(); // the pause menu's Sound button shows the current state
     return dom;
   }
 
@@ -326,8 +341,14 @@ G.Park.ExploreHost = (() => {
     return {
       debug: debugOpts || undefined,
       // Announced from inside start / resume / update: the frame loop opens the scene (the session is not assigned yet).
-      onEncounter: (e) => (pendingEnc = e),
-      onFinish: (r) => (pendingResult = r),
+      onEncounter: (e) => {
+        pendingEnc = e;
+        if (A() && e.ambushed) A().onEvent("walk.encounter"); // an ambush is a warning; a meeting is announced by the scene's own sound
+      },
+      onFinish: (r) => {
+        pendingResult = r;
+        if (A()) A().onEvent("walk.finish", { outcome: r.outcome }); // returned, retreated or exhausted
+      },
     };
   }
 
@@ -360,6 +381,8 @@ G.Park.ExploreHost = (() => {
     show(dom.loading, true);
     resize();
     const cfg = input(p, e);
+    // The walk's music and weather bed start with the loading (the park theme crossfades out).
+    if (A()) A().walkStart(null, { biome: cfg.biome, weather: cfg.rules.weather });
     // Sprites of the team and of the wild Pokémon, so nothing pops in.
     await G.Sprites.preload(
       [
@@ -404,6 +427,10 @@ G.Park.ExploreHost = (() => {
   function setPaused(on) {
     if (!session || encOpen || pendingResult) return;
     paused = on;
+    if (A()) {
+      A().setPaused(on);
+      A().onEvent(on ? "ui.open" : "ui.close");
+    }
     if (on) save();
     setPauseText();
     show(dom.pause, on);
@@ -423,6 +450,10 @@ G.Park.ExploreHost = (() => {
     freeSession(s);
     if (G.FX) G.FX.clear();
     giveBack();
+    if (A()) {
+      A().walkEnd();
+      A().setScene("park"); // the park theme comes back
+    }
     ui.resume(); // the park scene is rebuilt clean
   }
 
@@ -513,6 +544,10 @@ G.Park.ExploreHost = (() => {
     }
     dom.box.innerHTML = "";
     show(dom.catchEl, true);
+    if (A()) {
+      A().setScene("catch"); // the catch music crossfades in over the walk's
+      A().onEvent("catch.start", { dex: e.dex }); // and the species calls (only a species the player has met)
+    }
     ui.openCatch(dom.box, sceneDone);
   }
 
@@ -527,6 +562,7 @@ G.Park.ExploreHost = (() => {
     encOpen = false;
     show(dom.catchEl, false);
     ui.closeCatch();
+    if (A()) A().setScene("walk");
     session.resolveEncounter(res);
     save();
   }
@@ -555,6 +591,7 @@ G.Park.ExploreHost = (() => {
         if (saveT >= AUTOSAVE_S && session.mode === "explore") save();
       }
       session.draw(c);
+      if (A()) A().walkTick(session); // footsteps, sprint, camp and rest
       if (pendingResult) {
         const r = pendingResult;
         pendingResult = null;
@@ -604,6 +641,8 @@ G.Park.ExploreHost = (() => {
   // The walk draws the park's hand-made art when it was delivered (js/park/art.js). The module does not depend on it:
   // it only receives this source, and every picture falls back to its code-drawn version.
   if (G.Park.Art && X().Config && X().Config.setArt) X().Config.setArt(G.Park.Art.forExplore);
+  // The walk's sound the same way: the module only announces what happened (config.js setAudio), the director plays it ("walk.<name>").
+  if (X().Config && X().Config.setAudio) X().Config.setAudio((name, data) => A() && A().onEvent("walk." + name, data));
 
   return {
     WEATHER,

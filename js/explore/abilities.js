@@ -16,6 +16,7 @@ G.Explore.Abilities = (() => {
     1 + m.level / C.POWER.level + m.friendship / C.POWER.friendship;
   const cooldownOf = (m) =>
     defOf(m).cd *
+    (m.cdMul || 1) * // optional: a trait that cools abilities down faster (the host passes it; 1 = none)
     (1 - Math.min(0.5, m.friendship / C.POWER.friendship)) *
     (Status.has(m, "tired") ? C.TIRED_CD : 1);
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -193,6 +194,7 @@ G.Explore.Abilities = (() => {
     }
     m.cd = free ? 0 : cooldownOf(m);
     sess.stats.abilities++;
+    C.sound("ability", { role: m.role });
     if (msg) sess.say(msg, "good");
     return { ok: true, msg };
   }

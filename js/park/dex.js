@@ -40,6 +40,7 @@ G.Park.Dex = (() => {
     where: "",
     caught: 0,
     evolved: 0,
+    hatched: 0,
     bond: 0,
     ms: [],
   });
@@ -68,6 +69,12 @@ G.Park.Dex = (() => {
     own(p, dex, now, where);
     const r = rec(p, dex);
     r.caught = Math.min(999, r.caught + 1);
+  }
+  /** A Pokémon of the species hatched from an egg (the Nursery): owned and counted as welcomed, and as hatched (the 'hatched' step). */
+  function hatched(p, dex, now = Date.now(), where = "") {
+    caught(p, dex, now, where || C().WHERE_PARK);
+    const r = rec(p, dex);
+    r.hatched = Math.min(999, r.hatched + 1);
   }
   /** `from` evolved into `to`: the new form is owned, the old one stays discovered, the evolution is counted. */
   function evolved(p, from, to, now = Date.now()) {
@@ -99,6 +106,7 @@ G.Park.Dex = (() => {
     return {
       caught: r.caught,
       evolved: r.evolved,
+      hatched: r.hatched,
       ko: p.ko[dex] || 0,
       released: p.conserve.species[dex] || 0,
     };
@@ -114,7 +122,7 @@ G.Park.Dex = (() => {
   const regionsOf = (dex) => [
     ...new Set(G.Park.Wild.where(dex).map((x) => x.region)),
   ];
-  /** The biome whose park connects to a region: the first one that is open (the Power Garden and the Cold Reserve share a region). */
+  /** The biome whose park connects to a region (each of the ten biomes has a region of its own). */
   const biomeOf = (regionId) =>
     Bi().LIST.find((b) => b.enabled && b.region === regionId) ||
     Bi().LIST.find((b) => b.region === regionId);
@@ -123,6 +131,9 @@ G.Park.Dex = (() => {
     names.length < 2
       ? names[0]
       : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+  /** "Forest", "Forest or Cave", "Forest, Cave or Swamp". */
+  const orText = (names) =>
+    names.length < 2 ? names[0] : names.slice(0, -1).join(", ") + " or " + names[names.length - 1];
   const regionsText = (ids) => {
     const n = biomeNames(ids);
     return `the ${listText(n)} ${n.length > 1 ? "regions" : "region"}`;
@@ -153,6 +164,7 @@ G.Park.Dex = (() => {
    *   region   a pool lists it: "Found in the Forest region." (with its weather, time of day, tier and rank when it has any:
    *            "Found in the Forest region at night (rare, needs rank 3).", plus "Open a Forest park..." when no park of the player has it)
    *   family   a relative is in a pool: "A relative of this Pokémon is found in the Meadow region."
+   *   later    only a biome that is not open lists it (none now: all ten are open; kept for a future biome): "Not found in the open regions yet."
    *   none     "Not found in any region yet." (legendary and mythical species, and the ones no region lists)
    * → { kind, text, from?, regions?, biomes? }
    */
@@ -170,7 +182,7 @@ G.Park.Dex = (() => {
       const have = new Set(p.parks.map((pk) => Bi().get(pk.biome).name));
       const open = names.some((n) => have.has(n))
         ? ""
-        : ` Open a ${names.length > 1 ? names.join(" or ") : names[0]} park to explore ${names.length > 1 ? "them" : "it"}.`;
+        : ` Open a ${orText(names)} park to explore ${names.length > 1 ? "them" : "it"}.`;
       return {
         kind: "region",
         regions: regs.slice(),
@@ -193,6 +205,8 @@ G.Park.Dex = (() => {
           text: `A relative of this Pokémon is found in ${regionsText(rel)}.`,
         };
     }
+    if (G.Park.Wild.later(dex))
+      return { kind: "later", text: "Not found in the open regions yet." };
     return { kind: "none", text: "Not found in any region yet." };
   }
 
@@ -261,7 +275,7 @@ G.Park.Dex = (() => {
       if (ready && !ready.has(d.dex)) continue;
       if (
         f.hint &&
-        !(st === "unknown" && hintOf(p, d.dex, live).kind !== "none")
+        !(st === "unknown" && !["none", "later"].includes(hintOf(p, d.dex, live).kind))
       )
         continue;
       if (text) {
@@ -376,7 +390,9 @@ G.Park.Dex = (() => {
 
   // ---------------- research progress ----------------
 
-  const applies = (m, dex) => m.needs !== "evolution" || hasEvolution(dex);
+  // `needs`: 'evolution' = species that evolve; 'egg' = species an egg can hatch as (Breeding.hatchable).
+  const applies = (m, dex) =>
+    m.needs === "evolution" ? hasEvolution(dex) : m.needs === "egg" ? G.Park.Breeding.hatchable(dex) : true;
   /** Has the player met this step for this species? (The milestone table says what it asks for; `live` as in stateOf.) */
   function met(p, dex, m, live) {
     const r = p.dex[dex] || blank();
@@ -393,6 +409,8 @@ G.Park.Dex = (() => {
         return (p.ko[dex] || 0) >= 1;
       case "released":
         return (p.conserve.species[dex] || 0) >= 1;
+      case "hatched":
+        return r.hatched >= 1;
       default:
         return false;
     }
@@ -511,6 +529,7 @@ G.Park.Dex = (() => {
         where: validWhere(s.where) ? s.where : "",
         caught: Math.floor(num(s.caught, 0, 999)),
         evolved: Math.floor(num(s.evolved, 0, 999)),
+        hatched: Math.floor(num(s.hatched, 0, 999)),
         bond: Math.floor(num(s.bond, 0, 100)),
         ms: (Array.isArray(s.ms) ? s.ms : []).filter(
           (id, i, a) => ids.includes(id) && a.indexOf(id) === i,
@@ -525,6 +544,7 @@ G.Park.Dex = (() => {
     seen,
     own,
     caught,
+    hatched,
     evolved,
     liveSet,
     stateOf,

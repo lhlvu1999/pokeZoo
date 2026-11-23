@@ -302,6 +302,43 @@ G.Explore.Config = (() => {
         immune: ["ice", "fire"],
         color: "#bff3ff",
       },
+      // The four of step 2 (new biomes), appended after the original ones so a saved map keeps its hazard numbers.
+      static_field: {
+        name: "Static field",
+        apply: "slow",
+        applyDur: 6,
+        drain: 0.6,
+        speed: 0.88,
+        immune: ["electric", "ground", "steel"],
+        color: "#ffe45c",
+      },
+      hot_sand: {
+        name: "Scorching sand",
+        apply: "burn",
+        applyDur: 5,
+        drain: 0.55,
+        speed: 0.9,
+        immune: ["fire", "ground", "rock", "flying"],
+        color: "#f0b24a",
+      },
+      thin_air: {
+        name: "Thin air",
+        apply: "slow",
+        applyDur: 6,
+        drain: 0.5,
+        speed: 0.9,
+        immune: ["flying", "dragon", "fighting", "rock"],
+        color: "#d6e8f8",
+      },
+      surf: {
+        name: "Crashing surf",
+        apply: "soaked",
+        applyDur: 8,
+        drain: 0.4,
+        speed: 0.85,
+        immune: ["water", "flying", "ice"],
+        color: "#7fd0ff",
+      },
     },
 
     // Weather (5.6.7). soak = seconds outdoors until Soaked; notice = wild awareness scale.
@@ -431,6 +468,7 @@ G.Explore.Config = (() => {
       sightingRange: 8, // tiles: observe a rare Pokemon from this far
       sightingTime: 4, // seconds without being noticed
       sightingMaxCount: 3,
+      repeat: 0.1, // weight left to a species for each copy already placed on the map (only with rules.wildSpread)
     },
 
     CAMP: {
@@ -586,6 +624,224 @@ G.Explore.Config = (() => {
         ],
         rare: [{ dex: 50, temper: "timid" }],
       },
+      // ---- step 2: the other six biomes. Each has its own SHAPE of map (the knobs are in mapgen.js), not just another palette. ----
+      // power: a walled industrial yard: small, clean-edged clearings, a grid of aisles with many powered gates, storm strikes, charged ground.
+      power: {
+        name: "Power Garden",
+        tile: { arena: "electric" },
+        nodeR: [4.5, 6.5],
+        corridor: 3,
+        openness: 0.2,
+        blob: 0.9,
+        density: { tree: 0.012, rock: 0.022, grass: 0 },
+        ponds: 1,
+        hazards: { static_field: 4, poison_marsh: 1, lava_edge: 1 },
+        resources: { ore: 3, cache: 3, herbs: 1, wood: 1 },
+        obstacles: {
+          gate: 5,
+          block: 2,
+          boulder: 2,
+          gap: 2,
+          bramble: 1,
+          deepwater: 1,
+          dirtwall: 1,
+        },
+        loops: [6, 7],
+        loopKinds: { open: 20, ford: 2, gated: 78 },
+        camps: 3,
+        weather: { clear: 4, storm: 3, fog: 1 },
+        landmark: "Storm Pylon",
+        lm: "pylon",
+        wild: [
+          { dex: 25, temper: "curious", w: 3 },
+          { dex: 81, temper: "calm", w: 3 },
+          { dex: 100, temper: "aggressive", w: 2 },
+          { dex: 135, temper: "timid", w: 1 },
+          { dex: 179, temper: "timid", w: 2 },
+        ],
+        rare: [{ dex: 239, temper: "timid" }],
+      },
+      // cold: snowfields cut by frozen lakes: wide ice, cold wind, ice blocks and chasms; four camps to warm up at.
+      cold: {
+        name: "Cold Reserve",
+        tile: { arena: "ice" },
+        nodeR: [6, 9],
+        corridor: 4,
+        openness: 0.4,
+        blob: 2.8,
+        density: { tree: 0.045, rock: 0.015, grass: 0 },
+        ponds: 4,
+        pondR: [2.6, 4.6],
+        hazards: { cold_wind: 5, thorns: 1 },
+        resources: { herbs: 2, ore: 3, cache: 2, berries: 1 },
+        obstacles: {
+          deepwater: 4,
+          boulder: 3,
+          block: 2,
+          gap: 1,
+          gate: 1,
+          bramble: 1,
+        },
+        loopKinds: { open: 20, ford: 35, gated: 45 },
+        camps: 4,
+        weather: { chill: 5, clear: 2, fog: 1 },
+        landmark: "Frost Obelisk",
+        lm: "obelisk",
+        wild: [
+          { dex: 86, temper: "calm", w: 3 },
+          { dex: 124, temper: "curious", w: 2 },
+          { dex: 220, temper: "timid", w: 3 },
+          { dex: 225, temper: "curious", w: 2 },
+          { dex: 215, temper: "aggressive", w: 1 },
+        ],
+        rare: [{ dex: 144, temper: "timid" }],
+      },
+      // swamp: a drowned maze: ragged clearings, bog water everywhere (the most water of all), poison marsh, vines and mud walls.
+      swamp: {
+        name: "Swamp",
+        tile: { park: "swamp" },
+        nodeR: [4.5, 7.5],
+        corridor: 3,
+        openness: 0.5,
+        blob: 3.8,
+        density: { tree: 0.07, rock: 0.003, grass: 0.12 },
+        ponds: 9,
+        pondR: [3.4, 6],
+        hazards: { poison_marsh: 5, thorns: 2 },
+        hazN: [4, 6],
+        hazR: [2.6, 4.4],
+        resources: { berries: 4, herbs: 4, wood: 2, cache: 1 },
+        obstacles: {
+          vines: 4,
+          deepwater: 3,
+          dirtwall: 2,
+          bramble: 2,
+          block: 1,
+          boulder: 1,
+        },
+        loops: [5, 6],
+        loopKinds: { open: 15, ford: 42, gated: 43 },
+        camps: 2,
+        weather: { fog: 3, rain: 3, clear: 2 },
+        landmark: "Heart Mangrove",
+        lm: "heart_mangrove",
+        wild: [
+          { dex: 43, temper: "timid", w: 3 },
+          { dex: 194, temper: "calm", w: 3 },
+          { dex: 48, temper: "curious", w: 2 },
+          { dex: 88, temper: "aggressive", w: 2 },
+          { dex: 114, temper: "curious", w: 1 },
+        ],
+        rare: [{ dex: 200, temper: "timid" }],
+      },
+      // highland: terraces joined by narrow ledges: small flat clearings, sharp cliffs (little open rock), many gated shortcuts,
+      // chasms and boulders, thin air and cold wind.
+      highland: {
+        name: "Highland",
+        tile: { park: "highland" },
+        nodeR: [4, 6.5],
+        corridor: 2,
+        openness: 0.16,
+        blob: 1.4,
+        aspect: [1.4, 0.8],
+        density: { tree: 0.02, rock: 0.028, grass: 0.05 },
+        ponds: 1,
+        pondR: [1.8, 2.6],
+        hazards: { thin_air: 4, cold_wind: 3 },
+        resources: { ore: 4, herbs: 2, cache: 2, wood: 1 },
+        obstacles: {
+          gap: 4,
+          boulder: 4,
+          block: 2,
+          gate: 2,
+          dirtwall: 1,
+          deepwater: 1,
+        },
+        pockets: [3, 4],
+        loops: [4, 6],
+        loopKinds: { open: 14, ford: 4, gated: 82 },
+        camps: 3,
+        weather: { clear: 2, chill: 3, fog: 2, storm: 1 },
+        landmark: "Sky Cairn",
+        lm: "sky_cairn",
+        wild: [
+          { dex: 66, temper: "territorial", w: 3 },
+          { dex: 74, temper: "territorial", w: 3 },
+          { dex: 21, temper: "aggressive", w: 2 },
+          { dex: 179, temper: "timid", w: 2 },
+          { dex: 147, temper: "timid", w: 1 },
+        ],
+        rare: [{ dex: 148, temper: "timid" }],
+      },
+      // coast: big open beaches, wide paths and shallow crossings between them; crashing surf, deep channels, palms and driftwood.
+      coast: {
+        name: "Coast",
+        tile: { park: "coast" },
+        nodeR: [7, 10.5],
+        corridor: 5,
+        openness: 0.8,
+        blob: 3,
+        density: { tree: 0.018, rock: 0.012, grass: 0.09 },
+        ponds: 7,
+        pondR: [3.6, 6.4],
+        hazards: { surf: 5, thorns: 1 },
+        resources: { wood: 3, berries: 2, herbs: 2, cache: 2 },
+        obstacles: {
+          deepwater: 4,
+          boulder: 2,
+          vines: 1,
+          bramble: 1,
+          gap: 1,
+          block: 1,
+          gate: 1,
+        },
+        pockets: [2, 2],
+        loops: [5, 6],
+        loopKinds: { open: 20, ford: 50, gated: 30 },
+        camps: 3,
+        weather: { clear: 4, rain: 2, fog: 1, storm: 1 },
+        landmark: "Tide Arch",
+        lm: "tide_arch",
+        wild: [
+          { dex: 278, temper: "curious", w: 3 },
+          { dex: 90, temper: "calm", w: 3 },
+          { dex: 98, temper: "aggressive", w: 2 },
+          { dex: 183, temper: "calm", w: 2 },
+          { dex: 35, temper: "timid", w: 1 },
+        ],
+        rare: [{ dex: 131, temper: "timid" }],
+      },
+      // desert: huge dune clearings joined by wide sand roads; sand walls and boulders, large scorched zones, almost no water
+      // (one oasis) and only two camps: long, exposed distances.
+      desert: {
+        name: "Desert",
+        tile: { park: "desert" },
+        nodeR: [7.5, 11],
+        corridor: 5,
+        openness: 0.7,
+        blob: 3.4,
+        density: { tree: 0.012, rock: 0.022, grass: 0.02 },
+        ponds: 1,
+        pondR: [2.2, 3.2],
+        hazards: { hot_sand: 5, lava_edge: 1 },
+        hazN: [4, 6],
+        hazR: [3, 5.2],
+        resources: { cache: 3, ore: 2, herbs: 1, wood: 1, berries: 1 },
+        obstacles: { dirtwall: 4, boulder: 3, gap: 2, bramble: 2, block: 1 },
+        loopKinds: { open: 50, ford: 5, gated: 45 },
+        camps: 2,
+        weather: { heat: 4, clear: 3, storm: 1 },
+        landmark: "Sun Ruin",
+        lm: "sun_ruin",
+        wild: [
+          { dex: 27, temper: "curious", w: 3 },
+          { dex: 328, temper: "calm", w: 3 },
+          { dex: 322, temper: "calm", w: 2 },
+          { dex: 551, temper: "aggressive", w: 2 },
+          { dex: 261, temper: "curious", w: 1 },
+        ],
+        rare: [{ dex: 332, temper: "timid" }],
+      },
     },
 
     // Resource sites and hidden items: yield ranges [min, max] per kind.
@@ -626,12 +882,12 @@ G.Explore.Config = (() => {
     // leader: WORLD px (it rides over the leader's head); the rest: screen px.
     size: {
       leader: 16,
-      injured: 30,
-      rescued: 34,
-      sighting: 28,
-      objective: 26,
-      badge: 15,
-      edge: 30,
+      injured: 32,
+      rescued: 36,
+      sighting: 30,
+      objective: 30,
+      badge: 16,
+      edge: 32,
       row: 16,
     },
     compact: 0.8, // factor on phones (a width under 700 or a height under 460, like the HUD)
@@ -664,6 +920,24 @@ G.Explore.Config = (() => {
       return artFn(group, id, res) || null;
     } catch (e) {
       return null;
+    }
+  };
+
+  // ---- optional sound ----
+  // Same idea as the art: the module makes no sound itself, it only announces what happened and a page that has sound plugs a handler in:
+  //   G.Explore.Config.setAudio((name, data) => {})
+  // Names (data): ability ({ role }), obstacle ({ kind, method }), status ({ id }), notice ({ dex, temper }), hidden, rescue ({ how }),
+  // lightning, warn. Pages without a handler (dev-explore.html alone) are silent; a handler that throws is ignored.
+  let audioFn = null;
+  C.setAudio = (f) => {
+    audioFn = typeof f === "function" ? f : null;
+  };
+  C.sound = (name, data) => {
+    if (!audioFn) return;
+    try {
+      audioFn(name, data || {});
+    } catch (e) {
+      /* a sound never breaks the walk */
     }
   };
 

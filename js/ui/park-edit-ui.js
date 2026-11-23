@@ -29,6 +29,7 @@ G.ParkEditUI = (() => {
   const R = () => G.Park.Residents;
   const $ = (id) => document.getElementById(id);
   const key = (x, y) => x + "," + y;
+  const snd = (name) => G.Park.Audio && G.Park.Audio.onEvent(name); // the park's sound (js/park/audio.js), optional
 
   let X = null; // what park-ui.js lends us: { park(), cur(), esc, ico, toast, popups, render, commit, host, canvas, view }
   let on = false;
@@ -96,6 +97,7 @@ G.ParkEditUI = (() => {
       for (let tx = 1; tx < sc.W - 1; tx++)
         if (sc.reserved(tx, ty)) reservedMap.set(key(tx, ty), sc.reserved(tx, ty));
     $("park-app").classList.add("editing");
+    snd("edit.enter");
     say(
       "Pick something in the Shop, or select an object to move, turn or remove it.",
     );
@@ -119,6 +121,7 @@ G.ParkEditUI = (() => {
     armed = selId = cursor = ghostCache = down = null;
     reservedMap = null;
     $("park-app").classList.remove("editing");
+    snd("edit.exit");
     $("park-edit-panel").classList.add("hidden");
     $("park-edit-status").classList.add("hidden");
     R().revalidate();
@@ -476,7 +479,10 @@ G.ParkEditUI = (() => {
 
   // ---------------- doing things ----------------
 
-  const failToast = (c) => X.toast(c.why, 2600);
+  const failToast = (c) => {
+    snd("edit.invalid"); // a refused spot or action: the buzz
+    return X.toast(c.why, 2600);
+  };
 
   function select(id) {
     selId = id;
@@ -541,6 +547,7 @@ G.ParkEditUI = (() => {
       g.it.variants.includes(armed.variant) ? armed.variant : undefined,
     );
     if (!r.ok) return (failToast(r), false);
+    snd("edit.place");
     say(
       `Placed ${g.it.name} (${coinsText(Object.fromEntries(Object.entries(r.op.d).map(([k, v]) => [k, -v])))}).`,
     );
@@ -557,6 +564,7 @@ G.ParkEditUI = (() => {
     const r = ses.move(rec.id, g.x, g.y, g.rot);
     if (!r.ok) return (failToast(r), false);
     tool = "select";
+    snd("edit.place");
     say(`Moved ${rec.it.name}.`);
     refresh();
     return true;
@@ -568,6 +576,7 @@ G.ParkEditUI = (() => {
     if (!r.ok) return (failToast(r), false);
     selId = null;
     tool = "select";
+    snd("edit.remove");
     say(
       `Removed ${rec.it.name}${r.refund.coins ? ": +" + r.refund.coins + " coins back" : ""}.`,
     );
@@ -581,6 +590,7 @@ G.ParkEditUI = (() => {
       armed.rot = (armed.rot + 1) % D().rotCount(it);
       armed.manual = true;
       ghostCache = null;
+      snd("edit.rotate");
       return;
     }
     if (tool === "move" && selRec()) {
@@ -588,13 +598,17 @@ G.ParkEditUI = (() => {
       if (!rec.it.rot) return;
       moveRot = (moveRot + 1) % D().rotCount(rec.it);
       ghostCache = null;
+      snd("edit.rotate");
       return;
     }
     const rec = selRec();
     if (!rec) return;
     const r = ses.rotate(rec.id);
     if (!r.ok) failToast(r);
-    else say(`Turned ${rec.it.name}.`);
+    else {
+      snd("edit.rotate");
+      say(`Turned ${rec.it.name}.`);
+    }
   }
   function startMove() {
     const rec = selRec();

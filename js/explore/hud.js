@@ -134,6 +134,12 @@ G.Explore.Hud = (() => {
     if (!(iconOnly && art)) ctx.fillText(tag, x + 4 + (art ? h - 2 : 0), yMid + 4);
     return w;
   }
+  const Mk = () => G.Explore.Markers; // optional (markers.js): the pictures over the world and in the objective list
+  // The rectangles the HUD took this frame (flat x, y, w, h numbers, in rs.zones): the compass markers keep clear of them.
+  let Z = [];
+  const zn = (x, y, w, h) => Z.push(x, y, w, h);
+  const NOSA = { top: 0, right: 0, bottom: 0, left: 0 };
+  const safeArea = () => (G.Touch && G.Touch.safeArea ? G.Touch.safeArea() : NOSA);
   const press = (name, i) => G.Explore.Team.press(name, i);
   const addBtn = (x, y, w, h, fn, pad = 4) =>
     G.Touch && G.Touch.addButton && G.Touch.addButton(x, y, w, h, fn, pad);
@@ -234,6 +240,15 @@ G.Explore.Hud = (() => {
       const x = sx(t.x),
         y = sy(t.y);
       if (!on(x, y)) continue;
+      if (t.bare) {
+        // a marker with no tag (the "rescued" moment): over the point itself, fading out
+        if (Mk()) {
+          ctx.globalAlpha = t.alpha == null ? 1 : t.alpha;
+          Mk().drawLabelMark(ctx, t.mark, x, y, Mk().scaleOf(rs.w, rs.h), sess.viewT, 0, false);
+          ctx.globalAlpha = 1;
+        }
+        continue;
+      }
       ctx.font = F(700, 12);
       const w1 = ctx.measureText(t.text).width;
       ctx.font = F(600, 11);
@@ -262,6 +277,8 @@ G.Explore.Hud = (() => {
           ctx.textAlign = "center";
         } else ctx.fillText(t.sub, x, y - 5);
       }
+      // injured / sighting / objective marker over the tag
+      if (t.mark && Mk()) Mk().drawLabelMark(ctx, t.mark, x, y - h, Mk().scaleOf(rs.w, rs.h), sess.viewT, t.prog || 0, !!t.flag && t.mark !== "objective");
     }
     // status tags over the team
     for (const m of sess.members) {
@@ -389,6 +406,8 @@ G.Explore.Hud = (() => {
         ? G.Touch.safeArea()
         : { top: 0, right: 0, bottom: 0, left: 0 };
     if (G.Touch && G.Touch.clearButtons) G.Touch.clearButtons();
+    Z = rs.zones || (rs.zones = []);
+    Z.length = 0;
     ctx.save();
     ctx.textBaseline = "alphabetic";
     ctx.textAlign = "left";
@@ -469,6 +488,8 @@ G.Explore.Hud = (() => {
         drawAbilityButton(ctx, sess, i, x + cw - 56, y + 6, 48, false);
     });
 
+    zn(cx0, cy0, cw, sess.members.length * (ch + 6) - 6);
+
     // ---------- energy bar ----------
     const mmSize = compact ? 84 : 128;
     const ex = cx0 + cw + 12,
@@ -478,6 +499,7 @@ G.Explore.Hud = (() => {
       by = M + sa.top;
     const frac = sess.pool / sess.poolMax,
       low = frac <= C.STAMINA.lowFrac;
+    zn(bx - 8, by - 2, bw + 16, compact ? 38 : 46);
     panel(
       ctx,
       bx - 8,
@@ -548,6 +570,7 @@ G.Explore.Hud = (() => {
     const mx = w - M - sa.right - mmSize,
       my = M + sa.top + 3 + topOff;
     drawMinimap(ctx, mx, my, mmSize, sess, rs);
+    zn(mx - 3, my - 3, mmSize + 6, mmSize + 6);
     let ry = my + mmSize + 14;
     const objs = G.Explore.Objectives.list(sess);
     if (!compact && rs.showObj) {
@@ -555,15 +578,18 @@ G.Explore.Hud = (() => {
       const ow = 240,
         ox = w - M - sa.right - ow;
       panel(ctx, ox, ry - 6, ow, 22 + objs.length * 36, "rgba(160,190,255,.3)");
+      zn(ox, ry - 6, ow, 22 + objs.length * 36);
       ctx.fillStyle = "#cfe2ff";
       ctx.fillText("OBJECTIVES", ox + 10, ry + 10);
       objs.forEach((o, i) => {
         const oy = ry + 28 + i * 36;
         ctx.fillStyle = o.done ? "#5fe08a" : o.optional ? "#c9b0ff" : "#ffd23f";
         ctx.font = F(700, 12);
+        // the picture of the row (markers.js) replaces the circle; a done row keeps its tick in words (never the picture alone)
+        const ic = Mk() && Mk().rowIcon(ctx, o, ox + 10, oy - 12, 16);
         ctx.fillText(
-          `${o.done ? "✓" : "○"} ${o.title}${o.optional ? "" : ""}`,
-          ox + 10,
+          `${ic ? (o.done && o.id !== "rescue" ? "✓ " : "") : o.done ? "✓ " : "○ "}${o.title}`,
+          ox + 10 + (ic ? 20 : 0),
           oy,
         );
         ctx.fillStyle = "#a9bde8";
@@ -577,7 +603,8 @@ G.Explore.Hud = (() => {
       addBtn(ox, my + mmSize + 8, ow, 18, () => (rs.showObj = !rs.showObj), 0);
     } else if (compact) {
       const o = objs[0];
-      pill(
+      zn(mx, ry - 11, mmSize, 22);
+      const pw = pill(
         ctx,
         mx + mmSize / 2,
         ry,
@@ -585,12 +612,14 @@ G.Explore.Hud = (() => {
         o.done ? "#5fe08a" : "#ffd23f",
         11,
       );
+      if (Mk()) Mk().rowIcon(ctx, objs[0], mx + mmSize / 2 - pw / 2 - 9, ry - 8, 16); // the objective flag on the pill's corner
       ry += 22;
     }
     // retreat + pause
     const armed = (sess.retreatAskUntil || 0) > sess.viewT;
     const bh = compact ? 30 : 28;
     const rw = compact ? mmSize : 112;
+    zn(w - M - sa.right - rw, ry, rw, bh * 2 + 6);
     rr(ctx, w - M - sa.right - rw, ry, rw, bh, 8);
     ctx.fillStyle = armed ? "rgba(160,40,40,.92)" : "rgba(10,18,38,.74)";
     ctx.fill();
@@ -686,6 +715,7 @@ G.Explore.Hud = (() => {
       const ph = 16 + labLines.length * 18 + subLines.length * 15;
       const px = compact ? M + sa.left + 4 : (w - pw) / 2,
         py = h - sa.bottom - ph - (compact ? M + 6 : 58);
+      zn(px, py, pw, ph);
       rr(ctx, px, py, pw, ph, 12);
       ctx.fillStyle = f.ok ? "rgba(30,50,20,.9)" : "rgba(60,30,20,.9)";
       ctx.fill();
@@ -771,6 +801,7 @@ G.Explore.Hud = (() => {
     const art = SUPPLY_ART[id],
       iw = art && has(art[0], art[1]) ? h - 8 + 4 : 0; // room for the picture
     const w = Math.max(wmin, ctx.measureText(label).width + (key ? 30 : 16) + iw);
+    zn(x, y, w, h);
     const clickable = ["berries", "medicine", "bait"].includes(id) && n > 0;
     rr(ctx, x, y, w, h, 8);
     ctx.fillStyle = n > 0 ? "rgba(10,18,38,.8)" : "rgba(10,18,38,.45)";
@@ -796,6 +827,7 @@ G.Explore.Hud = (() => {
   }
 
   function drawSprintButton(ctx, sess, x, y, s) {
+    zn(x, y, s, s);
     const on = sess.sprintOn;
     ctx.beginPath();
     ctx.arc(x + s / 2, y + s / 2, s / 2, 0, 6.2832);
@@ -815,6 +847,7 @@ G.Explore.Hud = (() => {
   }
 
   function drawAbilityButton(ctx, sess, i, x, y, s, round) {
+    zn(x, y, s, s);
     const m = sess.members[i],
       def = G.Explore.Abilities.defOf(m);
     if (!def) return;
@@ -875,5 +908,5 @@ G.Explore.Hud = (() => {
     addBtn(x, y, s, round ? s : s - 4, () => press("ability", i), 3);
   }
 
-  return { draw, drawWorldLabels, typeIcon, panel, pill };
+  return { draw, drawWorldLabels, typeIcon, panel, pill, safeArea };
 })();

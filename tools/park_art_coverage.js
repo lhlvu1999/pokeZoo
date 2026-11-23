@@ -227,7 +227,63 @@ function report() {
   return r;
 }
 
-module.exports = { pack, delivered, report };
+/**
+ * STEP 2 (docs/ART_PROMPTS.md section 13): the art of the six biomes opened or added by step 2 that is NOT delivered yet. It is kept apart
+ * from `report().missing` on purpose: every one of these has a code-drawn fallback (emblem = the type glyph, backdrop = a gradient with
+ * silhouettes, landmark and decoration = code-drawn pictures), so a missing file is a to-do, never a gap. Power Garden and Cold Reserve
+ * already have their emblem and backdrop (`report()` checks those); what they lack is listed here too.
+ * → { group: [{ id, cell }] } of what is not on disk, and `total` of all the asked ids.
+ */
+function pending() {
+  const have = delivered(),
+    out = {},
+    all = { biomes: [], scenes: [], props: [] };
+  const NEW = words("swamp highland coast desert");
+  for (const b of NEW) {
+    all.biomes.push({ id: b, cell: [24, 24] });
+    all.scenes.push({ id: b, cell: [256, 96] });
+  }
+  // the landmarks of the six biomes (two states each; sizes of section 13.4)
+  const LM = { pylon: [32, 48], obelisk: [32, 48], heart_mangrove: [48, 64], sky_cairn: [32, 48], tide_arch: [48, 48], sun_ruin: [48, 48] };
+  for (const [id, cell] of Object.entries(LM)) all.props.push({ id: `lm-${id}`, cell }, { id: `lm-${id}-done`, cell });
+  // the decoration of one biome (section 13.5): [id, cell, variants?]
+  const DECOR = [
+    ["tesla-coil", [24, 40]], ["pylon", [24, 48]], ["ice-pillar", [24, 40]], ["igloo", [32, 32]],
+    ["tree-mangrove", [32, 48], 1], ["mangrove-root", [24, 20], 1], ["reed-cattail", [16, 24], 1], ["bush-fern", [20, 16], 1], ["lamp-bog", [24, 24]], ["mud-wallow", [32, 32]],
+    ["rock-pillar", [24, 40], 1], ["rock-cairn", [16, 24], 1], ["flower-alpine", [16, 16], 1], ["climbing-wall", [32, 24]], ["wind-banner", [16, 32]], ["hot-spring", [32, 32]],
+    ["tree-palm", [32, 48], 1], ["driftwood", [24, 16], 1], ["shells", [16, 16], 1], ["beach-umbrella", [24, 32]], ["tide-pool", [32, 32]], ["beacon", [16, 40]],
+    ["tree-cactus", [32, 48], 1], ["bush-cactus", [24, 24], 1], ["rock-sandstone", [24, 40], 1], ["bones", [16, 16], 1], ["tumbleweed", [16, 16], 1], ["shade-awning", [32, 32]],
+  ];
+  for (const [id, cell, v] of DECOR) for (const n of v ? abc(id) : [id]) all.props.push({ id: n, cell });
+  let total = 0;
+  for (const g of Object.keys(all)) {
+    out[g] = all[g].filter((e) => !(have[g] && have[g][e.id]));
+    total += all[g].length;
+  }
+  out.total = total;
+  return out;
+}
+
+/**
+ * STEP 3 (docs/ART_PROMPTS.md section 14): the art of the eggs, the hatch flash and the trait icons that is NOT delivered yet. Every one has a
+ * code-drawn fallback (js/park/egg-art.js), so a missing file is a to-do, never a gap. → { group: [{ id, cell }] } of what is not on disk, and `total`.
+ */
+function eggs() {
+  const have = delivered(),
+    all = { props: [], fx: [{ id: "fx-hatch", cell: [256, 32] }], icons: [] };
+  const TYPES = words("normal fire water grass electric ice fighting poison ground flying psychic bug rock ghost dragon dark steel fairy");
+  for (const t of TYPES) all.props.push({ id: `egg-${t}`, cell: [24, 24] });
+  for (const id of ["egg-mystery", "egg-crack-1", "egg-crack-2", "egg-crack-3"]) all.props.push({ id, cell: [24, 24] });
+  for (const id of ["icon-egg", ...words("quick_bond keen_scout swift_recovery green_thumb bright_mind sunny_mood").map((t) => "trait-" + t)]) all.icons.push({ id, cell: [16, 16] });
+  const out = { total: 0 };
+  for (const g of Object.keys(all)) {
+    out[g] = all[g].filter((e) => !(have[g] && have[g][e.id]));
+    out.total += all[g].length;
+  }
+  return out;
+}
+
+module.exports = { pack, delivered, report, pending, eggs };
 if (require.main === module) {
   const r = report();
   if (process.argv.includes("--json")) console.log(JSON.stringify(r, null, 1));
@@ -250,6 +306,15 @@ if (require.main === module) {
     );
     console.log(
       "not in the pack at all: the fx group (docs/ART_PROMPTS.md section 8) and the hazard animations (7.2) have no files yet.",
+    );
+    const eg = eggs();
+    console.log(
+      `step 3 art (eggs) not delivered yet (code-drawn until then; docs/ART_PROMPTS.md section 14): ${Object.keys(eg).filter((g) => g !== "total").reduce((n, g) => n + eg[g].length, 0)} of ${eg.total} ids`,
+    );
+    const pe = pending();
+    console.log(
+      `step 2 art not delivered yet (code-drawn until then; docs/ART_PROMPTS.md section 13): ${Object.keys(pe).filter((g) => g !== "total").reduce((n, g) => n + pe[g].length, 0)} of ${pe.total} ids: ` +
+        Object.keys(pe).filter((g) => g !== "total").map((g) => `${g} ${pe[g].length}`).join(", "),
     );
   }
 }

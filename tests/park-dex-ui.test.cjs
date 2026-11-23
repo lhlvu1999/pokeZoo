@@ -288,7 +288,7 @@ test('an unknown entry shows its number, a silhouette and a hint, and never its 
   assert.match(pop.querySelector('h2').textContent, /^\s*#074 \?\?\?/);
   const text = pop.textContent.replace(/\s+/g, ' ');
   assert.match(text, /Unknown/);
-  assert.match(text, /Hint: Found in the Cave region\. Open a Cave park to explore it\./);
+  assert.match(text, /Hint: Found in the Cave and Desert regions\. Open a Cave or Desert park to explore them\./);
   assert.match(text, /Nothing else is known about it/);
   const html = pop.outerHTML;
   for (const secret of ['Geodude', 'Rock', 'Ground', 'rock', 'Rarity', 'Prefers', 'Evolution', 'Research']) assert.ok(!html.includes(secret), `the entry leaks "${secret}"`);
@@ -319,7 +319,7 @@ test('a seen entry: name, types, preferred habitats, rarity and where it was see
   assert.match(text, /Prefers: .*Forest/);
   assert.match(text, /Rarity 2 of 5/);
   assert.match(text, /First seen in Green Valley: Whispering Woods/);
-  assert.match(text, /Where to look: Found in the Forest region/);
+  assert.match(text, /Where to look: Found in the Forest and Swamp regions/);
   assert.match(text, /Not owned yet/);
   for (const hidden of ['Evolution family', 'In the park', 'Research', 'Your Oddish']) assert.ok(!text.includes(hidden), `a seen entry has no "${hidden}"`);
   assert.deepEqual(t.errors, []);
@@ -347,7 +347,7 @@ test('an owned entry: park skill, evolution family with every requirement, resea
   assert.match(text, /Becomes \?\?\? #134/, 'a stage the player has not met is a number and "???"');
   assert.ok(!/Vaporeon|Jolteon|Flareon|Espeon|Umbreon/.test(pop.outerHTML), 'the names of unknown evolutions are not in the page');
   assert.match(text, /Research/);
-  assert.match(text, /2\/6/);
+  assert.match(text, /2\/7/);
   assert.match(text, /Welcome one to a park \(\+2 research, paid\)/);
   assert.match(text, /Done Spot it in the wild \(\+1 research, paid\)/);
   assert.match(text, /Welcomed 1 · evolved 0 · knocked out 0 · released 0/);

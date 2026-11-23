@@ -27,14 +27,15 @@ function ready(starter = 7) {
   return { p, park: p.parks[0], team: [p.residents[0].id, byDex(p, 16).id, byDex(p, 25).id] };
 }
 function openPark(p, biome, seed = 99) {
-  p.rep = Math.max(p.rep, E.RANKS[E.PARK_UNLOCKS[p.parks.length].rank - 1][0]);
-  p.coins = Math.max(p.coins, E.PARK_UNLOCKS[p.parks.length].cost);
+  const need = E.nextPark(p, biome); // the park slot's rank and fee plus the biome's own
+  p.rep = Math.max(p.rep, E.RANKS[need.rank - 1][0]);
+  p.coins = Math.max(p.coins, need.cost);
   const r = P.unlockPark(p, biome, { seed });
   assert.ok(r.ok, r.why);
   return r.park;
 }
 /** A park whose three residents are natives of `biome`'s park (id `parkId` is returned), ready to depart. */
-const NATIVES = { forest: [43, 46, 10], lake: [54, 60, 183], cave: [74, 41, 50] };
+const NATIVES = { forest: [43, 46, 10], lake: [54, 60, 183], cave: [74, 41, 50], power: [25, 81, 100], cold: [86, 124, 220], swamp: [43, 194, 48], highland: [66, 74, 21], coast: [278, 90, 98], desert: [27, 328, 322] };
 function parkGame(biome) {
   const p = P.create(7, 'Calm');
   if (biome === 'meadow') return { p, park: p.parks[0], team: [p.residents[0].id, byDex(p, 16).id, byDex(p, 25).id] };
@@ -70,7 +71,7 @@ function leaveByReturnGate(s, berries = 8) {
 
 test('adapter input: every open biome plays its own map, region, wild pool and weather; the team is mapped from the residents', () => {
   const walks = {};
-  for (const biome of ['meadow', 'forest', 'lake', 'cave']) {
+  for (const biome of ['meadow', 'forest', 'lake', 'cave', 'power', 'cold', 'swamp', 'highland', 'coast', 'desert']) {
     const g = parkGame(biome);
     P.find(g.p, g.team[0]).friend = 55;
     P.find(g.p, g.team[0]).stamina = 7.5;
@@ -89,7 +90,7 @@ test('adapter input: every open biome plays its own map, region, wild pool and w
     // Team: id, dex, role, level, friendship, stamina, types and name come from the resident.
     assert.equal(inp.team.length, 3);
     const r0 = P.find(g.p, g.team[0]);
-    assert.deepEqual(clone(inp.team[0]), { id: r0.id, dex: r0.dex, role: r0.role, level: r0.lvl, friendship: 55, stamina: 7.5, types: clone(P.Species.types(r0.dex)), name: P.nameOf(r0) });
+    assert.deepEqual(clone(inp.team[0]), { id: r0.id, dex: r0.dex, role: r0.role, level: r0.lvl, friendship: 55, stamina: 7.5, cdMul: 1, restMul: 1, types: clone(P.Species.types(r0.dex)), name: P.nameOf(r0) }); // (cdMul and restMul: the inherited-trait multipliers, 1 without a trait)
     assert.deepEqual(clone(inp.team.map(m => m.id)), g.team);
     // Supplies: packed from the stock (capped), plus the free field kit.
     assert.deepEqual(clone(inp.supplies), { berries: Math.min(X.PACK.berries, 24), balls: 4, medicine: 1, bait: 1, tools: 1 });
@@ -108,8 +109,9 @@ test('adapter input: every open biome plays its own map, region, wild pool and w
   g.p.balls = P.Balls.fresh(0);
   X.start(g.p, g.team, 'p1', 5);
   assert.deepEqual(clone(Host.input(g.p, g.p.expedition).supplies), { berries: 3, balls: 0, medicine: 1, bait: 1, tools: 1 });
-  // A closed biome plays as the meadow rather than failing.
-  assert.equal(Host.biomeFor('power'), 'meadow');
+  // Every one of the ten biomes plays its own walk; an unknown id plays as the meadow rather than failing.
+  for (const b of Ex.Config.BIOMES ? Object.keys(Ex.Config.BIOMES) : []) assert.equal(Host.biomeFor(b), b);
+  assert.equal(Host.biomeFor('nowhere'), 'meadow');
 });
 
 test('weather table: every park weather id of every biome maps to a walk weather (the document table in explore-host.js)', () => {

@@ -20,6 +20,7 @@ G.Explore.Wild = (() => {
   const TS = C.TS,
     W = C.WILD;
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const alerted = new WeakSet(); // wild Pokémon whose noticing was already announced to the optional sound (config.js setAudio)
   const dexOf = (dex) =>
     (G.DEX_BY && G.DEX_BY[dex]) || { name: "#" + dex, types: ["normal"] };
 
@@ -224,6 +225,11 @@ G.Explore.Wild = (() => {
     switch (w.state) {
       case "wander":
         if (notice) {
+          // announced once per noticing (a calm Pokémon keeps wandering while it sees the team: no repeat until it loses sight)
+          if (!alerted.has(w)) {
+            alerted.add(w);
+            C.sound("notice", { dex: w.dex, temper: w.temper });
+          }
           if (w.temper === "timid" && hostileOK) w.state = "flee";
           else if (w.temper === "curious") w.state = "approach";
           else if (w.temper === "aggressive" && hostileOK) {
@@ -242,6 +248,7 @@ G.Explore.Wild = (() => {
             sess.say(`${nameOf(w)} is warning you off its territory!`, "warn");
           }
         }
+        if (!notice) alerted.delete(w);
         if (w.state === "wander") wander(sess, w, T, dt);
         break;
       case "flee":

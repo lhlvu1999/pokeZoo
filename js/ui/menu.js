@@ -10,7 +10,7 @@ G.MenuUI = (() => {
   const SORTS = [['num', 'No.'], ['name', 'Name'], ['rar', 'Rarity'], ['new', 'Recently caught'], ['used', 'Most played']];
 
   function init() {
-    const ICON = { play: 'ball', dex: 'book', upgrades: 'up', gacha: 'ball4', goals: 'medal3', friends: 'friends', rank: 'trophy', settings: 'gear' };
+    const ICON = { play: 'ball', dex: 'book', upgrades: 'up', gacha: 'ball4', goals: 'medal3', friends: 'friends', sanctuary: 'heart', rank: 'trophy', settings: 'gear' };
     document.querySelectorAll('#scr-menu [data-go]').forEach(b => {
       b.insertAdjacentHTML('afterbegin', `<span class="mi-ico">${G.Icons.html(ICON[b.dataset.go], 26)}</span>`);
       b.dataset.sfx = b.dataset.go === 'play' ? 'confirm' : 'click';
@@ -22,6 +22,7 @@ G.MenuUI = (() => {
         else if (go === 'gacha') G.GachaUI.open();
         else if (go === 'goals') G.GoalsUI.open();
         else if (go === 'friends') G.FriendsUI.open();
+        else if (go === 'sanctuary') G.LinkUI.openPark();
         else if (go === 'rank') G.RankingUI.open();
         else if (go === 'settings') G.SettingsUI.open();
       };
@@ -87,6 +88,7 @@ G.MenuUI = (() => {
       });
     }
     G.InvitePop.refresh();
+    G.LinkUI.menu();          // Sanctuary button, weekly gift and partner notices (js/ui/link-ui.js)
   }
 
   /** Text under "Friends" and "Play": who is online, requests, lobby. */
@@ -251,6 +253,7 @@ G.MenuUI = (() => {
     cell.dataset.pad = '1';
     cell.insertAdjacentHTML('beforeend', `<span class="no">${String(p.dex).padStart(3, '0')}${G.DB.isFav(p.dex) ? ' ' + G.Icons.html('star', 10) : ''}</span>`);
     if (p.dex === s.partner) cell.insertAdjacentHTML('beforeend', `<span class="badge-r" title="Partner">${G.Icons.html('crown', 14)}</span>`);
+    else if (own && s.owned[p.dex].from === 'park') cell.insertAdjacentHTML('beforeend', `<span class="badge-r" title="${G.T('Joined from your Pokémon Park')}">${G.Icons.html('heart', 12)}</span>`);
     else if (sh) cell.insertAdjacentHTML('beforeend', `<span class="badge-r" title="You have its shiny">${G.Icons.html('shiny', 12)}</span>`);
     const useShiny = sh && p.dex === s.partner && s.partnerShiny;
     cell.appendChild(G.UI.spriteCanvas(p.dex, 92, 80, { scale: 2, silhouette: !own, shadow: own, shiny: useShiny }));
@@ -293,6 +296,7 @@ G.MenuUI = (() => {
         <h3>${own ? p.name : '???'}</h3>
         ${own ? `<button id="dex-fav" class="chip${G.DB.isFav(dex) ? ' on' : ''}" type="button">${G.Icons.html(G.DB.isFav(dex) ? 'star' : 'starDim', 12)} ${G.DB.isFav(dex) ? 'Favorite' : 'Mark as favorite'}</button>` : ''}
         <div style="color:${G.Gacha.RARITY_COLOR[p.rarity]}">${G.UI.stars(p.rarity, 24)} ${G.Gacha.RARITY_NAME[p.rarity]}</div>
+        ${own && s.owned[dex].from === 'park' ? `<div class="sub">${G.Icons.html('heart', 12)} ${G.T('Joined from your Pokémon Park')}</div>` : ''}
         <div style="margin:6px 0">${own ? G.UI.typeChips(p.types) : ''}</div>
       </div>
       ${own ? `

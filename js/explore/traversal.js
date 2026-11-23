@@ -117,6 +117,7 @@ G.Explore.Traversal = (() => {
       sess.fx({ t: "ring", x: px, y: py, r: 60, color: "#ffb347" });
     }
     sess.stats.cleared++;
+    C.sound("obstacle", { kind: o.kind, method });
     sess.say(line, "good");
     return line;
   }

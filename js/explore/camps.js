@@ -48,7 +48,7 @@ G.Explore.Camps = (() => {
       m.wet = 0;
       m.stamina = Math.min(
         sess.staminaCap(m),
-        m.stamina + C.CAMP.stamina * mul * scale,
+        m.stamina + C.CAMP.stamina * mul * scale * (m.restMul || 1), // optional: a trait that rests better at camps
       );
     }
     sess.stats.rests++;

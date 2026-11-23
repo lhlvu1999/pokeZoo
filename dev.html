@@ -8,6 +8,9 @@
      inside text...) gets executed even if it slipped through. See js/boot.js. -->
 <meta http-equiv="Content-Security-Policy" content="script-src 'self' file: https://www.gstatic.com https://apis.google.com https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'self'">
 <meta name="robots" content="noindex">
+<!-- Entry to the Pokémon Park page (the Sanctuary button of the menu). It appears only when this hint is present: the builds of the
+     published game leave it out until the park page is published (tools/build.js removes it from index.html). -->
+<meta name="ps-park" content="dev-park.html">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PokéSurvivor – Free online Pokémon survival game (Survivor.io style)</title>
 <meta name="description" content="Survive hordes of Pokémon with your partner in this free fan game for browser and mobile: 967 Pokémon, shinies, legendaries and online co-op with friends. No downloads, no ads.">
@@ -190,10 +193,12 @@
         <button class="menu-item" data-go="gacha">Gacha<small>9 regions · Pokémon and shinies</small></button>
         <button class="menu-item" data-go="goals">Missions<small id="menu-goals-sub">Missions, achievements and profile</small></button>
         <button class="menu-item" data-go="friends">Friends<small id="menu-friends-sub">Play in a group, up to 4</small></button>
+        <button class="menu-item hidden" data-go="sanctuary">Sanctuary<small>Your Pokémon Park</small></button>
         <button class="menu-item" data-go="rank">Leaderboard<small>Who survives longest</small></button>
         <button class="menu-item" data-go="settings">Settings<small>Sound, graphics, controls and account</small></button>
       </div>
     </div>
+    <div class="box hidden" id="menu-link-note" style="padding:12px 18px"></div>
     <div class="box" style="padding:14px 18px">
       <div id="menu-stats" style="font-size:14px;color:var(--muted)"></div>
     </div>
@@ -566,6 +571,8 @@
 <!-- core -->
 <script defer src="js/core/firebase-config.js"></script>
 <script defer src="js/core/db.js"></script>
+<script defer src="js/link/link-config.js"></script>
+<script defer src="js/link/link.js"></script>
 <script defer src="js/core/audio.js"></script>
 <script defer src="js/core/input.js"></script>
 <script defer src="js/core/touch.js"></script>
@@ -622,6 +629,7 @@
 <script defer src="js/ui/menu.js"></script>
 <script defer src="js/ui/slots.js"></script>
 <script defer src="js/ui/gacha-ui.js"></script>
+<script defer src="js/ui/link-ui.js"></script>
 <script defer src="js/ui/run-ui.js"></script>
 <script defer src="js/ui/social-ui.js"></script>
 <script defer src="js/ui/ranking-ui.js"></script>

@@ -25,7 +25,9 @@
  *
  * Why these caps (the space of the biome plus all its steps): the Meadow is the flexible open land: 10 -> 30. The Forest is
  * roomy but dense: 12 -> 28. The Lake keeps a large share of its land under water: 8 -> 24. The Cave is solid but cramped and
- * costly to keep lit: 8 -> 22. All four stay inside the 20..30 the owner asked for, and no two are alike.
+ * costly to keep lit: 8 -> 22. Power Garden is industrial and roomy: 8 -> 26. Cold Reserve is compact: 8 -> 23. The Swamp is
+ * berry-rich and wet: 9 -> 25. The Highland has the biggest dry land after the Meadow: 7 -> 27. The Coast is the most open: 9 -> 29.
+ * The Desert is the smallest and hardest: 7 -> 21. All ten stay inside the 20..30 the owner asked for, and no two are alike.
  */
 G.Park = G.Park || {};
 G.Park.SizeConfig = (() => {
@@ -79,6 +81,66 @@ G.Park.SizeConfig = (() => {
       [2, 0, 0, 0, 8, 1950, 5, 0.25, 0.08],
       [2, 0, 1, 0, 8, 2860, 5, 0.25, 0.08],
     ],
+    // Power Garden: industrial and roomy (8 -> 26), pricey to extend, a second pair of hands every few steps.
+    power: [
+      [3, 0, 0, 0, 9, 150, 2, 0.3, 0.03],
+      [3, 0, 1, 1, 9, 300, 2, 0.3, 0.03],
+      [2, 1, 0, 0, 9, 500, 3, 0.3, 0.03],
+      [3, 0, 0, 1, 9, 800, 3, 0.3, 0.03],
+      [3, 0, 1, 0, 9, 1250, 4, 0.3, 0.03],
+      [2, 1, 0, 0, 9, 1850, 4, 0.3, 0.03],
+      [2, 0, 1, 0, 9, 2700, 5, 0.3, 0.03],
+    ],
+    // Cold Reserve: compact and costly to keep cool (8 -> 23): small steps, few extra guests.
+    cold: [
+      [2, 0, 0, 0, 8, 160, 2, 0.35, 0.06],
+      [2, 0, 0, 0, 8, 320, 2, 0.35, 0.06],
+      [2, 0, 1, 1, 8, 520, 3, 0.35, 0.06],
+      [2, 1, 0, 0, 8, 850, 3, 0.35, 0.06],
+      [2, 0, 0, 0, 8, 1300, 4, 0.35, 0.06],
+      [3, 0, 1, 1, 8, 1950, 5, 0.35, 0.06],
+      [2, 0, 0, 0, 8, 2850, 5, 0.35, 0.06],
+    ],
+    // Swamp: berry-rich and wet (9 -> 25): many guests move in, little dry land to build on.
+    swamp: [
+      [2, 0, 0, 0, 9, 140, 2, 0.25, 0.08],
+      [2, 0, 0, 1, 9, 280, 2, 0.25, 0.08],
+      [2, 0, 1, 0, 9, 460, 3, 0.25, 0.08],
+      [2, 1, 0, 0, 9, 750, 3, 0.25, 0.08],
+      [2, 0, 0, 1, 9, 1150, 4, 0.25, 0.08],
+      [3, 0, 1, 0, 9, 1700, 4, 0.25, 0.08],
+      [3, 0, 0, 1, 9, 2500, 5, 0.25, 0.08],
+    ],
+    // Highland: the biggest dry land after the Meadow (7 -> 27): big steps, steep ledges, a long climb to buy them all.
+    highland: [
+      [3, 0, 0, 0, 8, 170, 2, 0.3, 0.05],
+      [3, 1, 0, 0, 8, 340, 3, 0.3, 0.05],
+      [3, 0, 1, 1, 8, 560, 3, 0.3, 0.05],
+      [3, 0, 0, 0, 8, 900, 4, 0.3, 0.05],
+      [3, 1, 1, 0, 8, 1400, 4, 0.3, 0.05],
+      [3, 0, 0, 1, 8, 2100, 5, 0.3, 0.05],
+      [2, 0, 1, 0, 8, 3100, 5, 0.3, 0.05],
+    ],
+    // Coast: the most open land (9 -> 29) and the most guests: wide, cheerful and cheap to run.
+    coast: [
+      [3, 0, 0, 1, 10, 150, 1, 0.2, 0.03],
+      [3, 0, 1, 0, 10, 300, 2, 0.2, 0.03],
+      [3, 1, 0, 1, 10, 500, 2, 0.2, 0.03],
+      [3, 0, 0, 0, 10, 800, 3, 0.2, 0.03],
+      [3, 0, 1, 1, 10, 1250, 4, 0.2, 0.03],
+      [3, 1, 0, 0, 10, 1850, 4, 0.2, 0.03],
+      [2, 0, 0, 1, 10, 2700, 5, 0.2, 0.03],
+    ],
+    // Desert: the smallest and hardest park (7 -> 21): slow to grow, water and food are shipped in.
+    desert: [
+      [2, 0, 0, 0, 8, 180, 2, 0.35, 0.1],
+      [2, 0, 0, 1, 8, 360, 3, 0.35, 0.1],
+      [2, 0, 0, 0, 8, 600, 3, 0.35, 0.1],
+      [2, 0, 1, 0, 8, 960, 4, 0.35, 0.1],
+      [2, 1, 0, 1, 8, 1500, 4, 0.35, 0.1],
+      [2, 0, 0, 0, 8, 2250, 5, 0.35, 0.1],
+      [2, 0, 1, 0, 8, 3300, 5, 0.35, 0.1],
+    ],
   };
 
   // Multipliers of the biome's density (trees, rocks, pillars, grass), and a small pond per strip: [rx, ry] in tiles or null.
@@ -87,6 +149,12 @@ G.Park.SizeConfig = (() => {
     forest: { trees: 1.1, rocks: 1, pillars: 0, grass: 1, pond: [[1.8, 1.1], [1.1, 1.1]] },
     lake: { trees: 0.8, rocks: 1, pillars: 0, grass: 1, pond: [[2.6, 1.1], [1.8, 1.1], [1.1, 1.1]] },
     cave: { trees: 0.8, rocks: 1.1, pillars: 1, grass: 1, pond: [[1.8, 1.1], [1.1, 1.1]] },
+    power: { trees: 0.7, rocks: 1.1, pillars: 1, grass: 0.8, pond: [[1.8, 1.1], [1.1, 1.1]] },
+    cold: { trees: 1, rocks: 1, pillars: 0.8, grass: 0.6, pond: [[2.6, 1.1], [1.8, 1.1]] }, // frozen ponds
+    swamp: { trees: 1.2, rocks: 0.4, pillars: 0, grass: 1.1, pond: [[2.6, 1.8], [1.8, 1.1], [1.1, 1.1]] }, // a bog in every strip
+    highland: { trees: 0.8, rocks: 1.3, pillars: 1.2, grass: 0.9, pond: [[1.1, 1.1]] },
+    coast: { trees: 0.7, rocks: 0.9, pillars: 0, grass: 0.7, pond: [[2.6, 1.1], [1.8, 1.1], [1.1, 1.1]] },
+    desert: { trees: 0.8, rocks: 1, pillars: 0.9, grass: 0.5, pond: null }, // one oasis only
   };
 
   const COLS = [
@@ -125,7 +193,7 @@ G.Park.SizeConfig = (() => {
 
   /**
    * What the steps up to `step` add together, for a biome: { step, max, w, h, space, land, duty, guests, decor, upkeep: { coins,
-   * berries } } (all zero at step 0). A biome with no table (a closed one) counts as one that cannot grow: max 0.
+   * berries } } (all zero at step 0). A biome with no table counts as one that cannot grow: max 0.
    */
   function at(biome, step) {
     const max = ROWS[biome] ? MAX_STEP : 0;

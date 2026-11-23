@@ -4,13 +4,15 @@
  * change it:
  *
  *   forDeparture(p, pk, weather, seed)  ->  { v, hour, rank, weather, pool: [[dex, temper, w, tier]], rare: [dex, tier] | null }
+ *   (`v` 2 = the walk spreads the species over the map, see rules(); `v` 1 is a trip of the first wild pools: it plays as it was drawn)
  *
  *   inputs   the park's biome, the player's reputation RANK, the expedition's WEATHER (walk id), the park clock HOUR captured at
  *            departure (night = 20:00-05:59) and the trip's seed; the clues of the park (p.clues) raise the chance of a species.
  *   pool     the roaming wild Pokémon handed to the walk as rules.wildPool: per tier (common 8 slots, uncommon 6, rare 2, very rare 1) a
  *            seeded draw from the species whose rank gate, weather and time of day are met; a rare or very rare slot is often closed
  *            (`appear`). Each keeps its tier's spawn weight, so a trip is mostly common species with a few uncommon ones and
- *            sometimes a rare one. The walk places ~10 of them and never rolls during play.
+ *            sometimes a rare one. The walk places ~10 of them (a species already placed counts for far less, C.WILD.repeat, so a trip meets ~10
+ *            kinds) and never rolls during play.
  *   rare     THE rare sighting of the trip (rules.rarePool, the shy Pokémon of the remote clearing): one rare or very rare species of
  *            the eligible ones, weighted by the sight table and the clues (an uncommon one while the rank has none).
  *   The seed makes everything deterministic: the same seed, rank, weather and hour give the same trail.
@@ -23,6 +25,8 @@ G.Park.Wild = (() => {
   const C = () => G.Park.WildConfig;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const WALK_WEATHERS = ["clear", "rain", "fog", "storm", "heat", "chill"];
+  /** Version of the `wild` record: 1 = the first wild pools, 2 = the walk spreads the species over the map (rules.wildSpread). */
+  const RECORD_V = 2;
 
   // ---------------- clock and weather ----------------
 
@@ -156,7 +160,7 @@ G.Park.Wild = (() => {
     const s = select(biome, ctx);
     if (s.pool.length < 3) return null;
     return {
-      v: 1,
+      v: RECORD_V,
       hour: ctx.hour,
       rank: ctx.rank,
       weather: ctx.weather,
@@ -179,10 +183,15 @@ G.Park.Wild = (() => {
     return exp.wild;
   }
 
-  /** What the walk is given: { wildPool, rarePool } (rarePool is empty for an old record). */
+  /**
+   * What the walk is given: { wildPool, rarePool, wildSpread } (rarePool is empty for an old record). `wildSpread` is only for a
+   * record of version 2: the map then places a different species each time while it can, so a trip meets ~10 kinds instead of ~8;
+   * a version-1 trip (a walk saved before) is rebuilt exactly as it was.
+   */
   function rules(w) {
     if (!w) return null;
     return {
+      wildSpread: w.v >= 2,
       wildPool: w.pool.map(([dex, temper, wt, tier]) => ({
         dex,
         temper,
@@ -197,7 +206,7 @@ G.Park.Wild = (() => {
 
   /** The `wild` field read from a save: every part checked, or null (the trip then plays with the region's list). */
   function clean(w) {
-    if (!w || typeof w !== "object" || w.v !== 1 || !Array.isArray(w.pool))
+    if (!w || typeof w !== "object" || (w.v !== 1 && w.v !== 2) || !Array.isArray(w.pool))
       return null;
     const ok = (dex) =>
       Number.isInteger(dex) && G.DEX_BY[dex] && !C().excludedWhy(G.DEX_BY[dex]);
@@ -224,7 +233,7 @@ G.Park.Wild = (() => {
         ? [w.rare[0], w.rare[1]]
         : null;
     return {
-      v: 1,
+      v: w.v,
       hour: clamp(Math.floor(+w.hour) || 0, 0, 23),
       rank: clamp(Math.floor(+w.rank) || 1, 1, 5),
       weather: WALK_WEATHERS.includes(w.weather) ? w.weather : "clear",
@@ -290,12 +299,40 @@ G.Park.Wild = (() => {
     };
   }
 
+  // ---------------- closed and planned biomes (what a Pokédex entry may say about them) ----------------
+
+  let LATER = null;
+  /** Species listed by a biome that is not open yet (a closed one or a planned one): dex -> true (read once). */
+  function laterSet() {
+    if (LATER) return LATER;
+    LATER = new Set();
+    for (const b of C().ALL)
+      if (!C().PROFILES[b].open || !G.Park.Biomes.isOpen(b))
+        for (const e of C().poolOf(b).entries) LATER.add(e.dex);
+    return LATER;
+  }
+  /**
+   * True when no open biome lists the species but a closed or planned one lists it or a relative of its family:
+   * "Not found in the open regions yet." (a relative in an open region is the Pokédex's own "A relative is found in...").
+   */
+  function later(dex) {
+    if (where(dex).length) return false;
+    const fam = G.Evolution.familyOf(dex);
+    return [dex, ...(fam ? fam.members : [])].some((m) => laterSet().has(m));
+  }
+
   // ---------------- coverage: what can be caught, what can only be evolved into, what is out of reach ----------------
 
   /**
-   * For every species of G.DEX: 'direct' (in the pool of an open biome), 'evolution' (a species it evolves from, at any distance, is
-   * direct), 'closed' (only in a closed biome's pool, or evolved from one), or 'none' with the reason (legendary, ultra-beast,
-   * paradox, or simply not pooled). → { rows: [{ dex, name, status, why, biomes }], count: { direct, evolution, closed, none } }
+   * For every species of G.DEX:
+   *   direct     in the pool of an OPEN biome
+   *   evolution  a species it evolves from, at any distance, is direct (`blocked`: every way there needs an achievement the park
+   *              cannot give yet, EvoConfig.DEFERRED)
+   *   closed     only in the pool of a closed biome (a region entry that is not offered yet), or evolved from one
+   *   planned    only in the pool of a planned biome (a profile with no region yet), or evolved from one
+   *   excluded   legendary, ultra-beast or paradox: never pooled on purpose (`why`)
+   *   none       an ordinary species no pool lists and no pooled species evolves into (`why: "not pooled"`)
+   * → { rows: [{ dex, name, status, why, blocked, biomes }], count: { direct, evolution, closed, planned, excluded, none } }
    */
   function coverage() {
     const inPool = (group) => {
@@ -305,35 +342,47 @@ G.Park.Wild = (() => {
           (m[e.dex] = m[e.dex] || []).push(b);
       return m;
     };
-    const open = inPool(C().OPEN),
-      closed = inPool(C().CLOSED);
-    const spread = (seed) => {
+    const stuck = (edge) =>
+      (edge.when || []).some(
+        (c) => c.k === "ach" && G.Park.EvoConfig && G.Park.EvoConfig.DEFERRED[c.v],
+      );
+    // Species reachable by evolving; `free` = through edges the park can satisfy today.
+    const reach = (seed, free) => {
       const got = new Set(seed);
       const todo = [...seed];
       while (todo.length) {
         const d = todo.pop();
         for (const edge of (G.EVOLUTIONS && G.EVOLUTIONS[d]) || [])
-          if (!got.has(edge.to)) (got.add(edge.to), todo.push(edge.to));
+          if (!got.has(edge.to) && !(free && stuck(edge)))
+            (got.add(edge.to), todo.push(edge.to));
       }
       return got;
     };
-    const viaOpen = spread(Object.keys(open).map(Number)),
-      viaClosed = spread(Object.keys(closed).map(Number));
-    const count = { direct: 0, evolution: 0, closed: 0, none: 0 };
+    const open = inPool(C().OPEN),
+      closed = inPool(C().CLOSED),
+      planned = inPool(C().PLANNED);
+    const keys = (m) => Object.keys(m).map(Number);
+    const viaOpen = reach(keys(open)),
+      freeOpen = reach(keys(open), true),
+      viaClosed = reach(keys(closed)),
+      viaPlanned = reach(keys(planned));
+    const count = { direct: 0, evolution: 0, closed: 0, planned: 0, excluded: 0, none: 0 };
     const rows = G.DEX.map((d) => {
       const why = C().excludedWhy(d);
       let status = "none";
-      if (open[d.dex]) status = "direct";
-      else if (viaOpen.has(d.dex) && !why) status = "evolution";
-      else if ((closed[d.dex] || viaClosed.has(d.dex)) && !why)
-        status = "closed";
+      if (why) status = "excluded";
+      else if (open[d.dex]) status = "direct";
+      else if (viaOpen.has(d.dex)) status = "evolution";
+      else if (closed[d.dex] || viaClosed.has(d.dex)) status = "closed";
+      else if (planned[d.dex] || viaPlanned.has(d.dex)) status = "planned";
       count[status]++;
       return {
         dex: d.dex,
         name: d.name,
         status,
-        why: status === "none" ? why || "not pooled" : "",
-        biomes: (open[d.dex] || []).concat(closed[d.dex] || []),
+        why: status === "excluded" ? why : status === "none" ? "not pooled" : "",
+        blocked: status === "evolution" && !freeOpen.has(d.dex),
+        biomes: [open, closed, planned].flatMap((m) => m[d.dex] || []),
       };
     });
     return { rows, count };
@@ -356,6 +405,7 @@ G.Park.Wild = (() => {
     tierIn,
     level,
     where,
+    later,
     summary,
     coverage,
   };

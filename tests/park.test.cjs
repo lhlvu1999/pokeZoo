@@ -25,8 +25,9 @@ function readyPark(starter = 7) {
 }
 /** Opens a park in `biome` the way the player would (rank and coins are granted first). */
 function openPark(p, biome, seed = 99) {
-  p.rep = Math.max(p.rep, E.RANKS[E.PARK_UNLOCKS[p.parks.length].rank - 1][0]);
-  p.coins = Math.max(p.coins, E.PARK_UNLOCKS[p.parks.length].cost);
+  const need = E.nextPark(p, biome); // the park slot's rank and fee plus the biome's own
+  p.rep = Math.max(p.rep, E.RANKS[need.rank - 1][0]);
+  p.coins = Math.max(p.coins, need.cost);
   const r = P.unlockPark(p, biome, { seed });
   assert.ok(r.ok, r.why);
   return r.park;
@@ -353,10 +354,11 @@ function v1Save() {
   return old;
 }
 
-test('biome data is complete: four open biomes, two defined for later, regions and species line up', () => {
+test('biome data is complete: all ten biomes are open, with regions and species lined up', () => {
   const open = B.open().map(b => b.id);
   for (const id of ['meadow', 'forest', 'lake', 'cave']) assert.ok(open.includes(id), id + ' is open');
-  for (const id of ['power', 'cold']) assert.ok(B.has(id) && !B.isOpen(id), id + ' is defined but not offered yet');
+  for (const id of ['power', 'cold', 'swamp', 'highland', 'coast', 'desert']) assert.ok(B.has(id) && B.isOpen(id), id + ' is open');
+  assert.equal(open.length, 10, 'ten open biomes');
   assert.ok(open.length >= E.MAX_PARKS, 'enough open biomes to fill every park slot');
   for (const b of B.LIST) {
     assert.ok(b.habitat.capacity > 0 && b.habitat.dutySlots > 0 && b.land >= 2 && b.guests >= 0, b.id);
@@ -368,7 +370,7 @@ test('biome data is complete: four open biomes, two defined for later, regions a
     );
     assert.ok(B.REGIONS[b.region], b.id + ' region');
     assert.ok(Number.isFinite(b.map.water.rx) && b.map.trees >= 0, b.id + ' map');
-    assert.ok(typeof b.map.tiles === 'number' || G.Tiles.ARENA_TYPES.includes(b.map.tiles), b.id + ' palette');
+    assert.ok(typeof b.map.tiles === 'number' || G.Tiles.ARENA_TYPES.includes(b.map.tiles) || /^park:/.test(b.map.tiles) && G.Tiles.PARK[b.map.tiles.slice(5)] != null, b.id + ' palette');
   }
   for (const [id, reg] of Object.entries(B.REGIONS)) {
     // The region's wild pool is what the walk spawns: real species with a temperament the walk knows.
@@ -386,9 +388,10 @@ test('biome data is complete: four open biomes, two defined for later, regions a
   }
   // Every habitat a species names exists, and every open biome has natives that can live there.
   for (const sp of P.Species.LIST) for (const h of sp.habitats) assert.ok(B.has(h), `${sp.dex} habitat ${h}`);
+  // (the hand-authored roster plus the default profiles of every species: the Cold Reserve's natives are Ice-types with a derived profile)
   for (const id of open)
     assert.ok(
-      P.Species.LIST.some(sp => sp.habitats.includes(id)),
+      G.DEX.some(d => P.Species.get(d.dex).habitats.includes(id)),
       id + ' has natives'
     );
   // Weather is a pure pick from (seed, time slot): the same after a reload, different across slots/seeds.
@@ -491,10 +494,12 @@ test('migration: an old single-Meadow save becomes parks[0] and loses nothing', 
   assert.equal(G.DB.save.park.v, P.VERSION, 'the save section itself is upgraded');
 });
 
-test('unlock rules: rank AND coins, the n-th park needs rank n, a maximum, no repeated or closed biomes', () => {
-  assert.equal(E.MAX_PARKS, 4);
+test('unlock rules: rank AND coins, the n-th park needs a rank, a maximum of ten, no repeated biomes, and a biome may ask for more', () => {
+  assert.equal(E.MAX_PARKS, 10);
   assert.equal(E.PARK_UNLOCKS.length, E.MAX_PARKS);
-  assert.deepEqual(clone(E.PARK_UNLOCKS.map(u => u.rank)), [1, 2, 3, 4]);
+  assert.deepEqual(clone(E.PARK_UNLOCKS.map(u => u.rank)), [1, 2, 3, 4, 4, 4, 5, 5, 5, 5]);
+  assert.deepEqual(clone(E.PARK_UNLOCKS.slice(0, 4).map(u => u.cost)), [0, 200, 500, 1000], 'the first four rows are the original table');
+  assert.ok(E.PARK_UNLOCKS.every((u, i, a) => !i || (u.rank >= a[i - 1].rank && u.cost > a[i - 1].cost)), 'a later park never asks less');
   const p = P.create(7, 'Calm');
   assert.equal(E.rankOf(0), 'Small Sanctuary');
   assert.equal(E.rankOf(10), 'Community Park');
@@ -515,7 +520,6 @@ test('unlock rules: rank AND coins, the n-th park needs rank n, a maximum, no re
   p.coins = 200;
   // Biome rules.
   assert.match(P.canUnlock(p, 'meadow').why, /already run a Meadow/);
-  assert.match(P.canUnlock(p, 'power').why, /not open yet/);
   assert.match(P.canUnlock(p, 'volcano').why, /Unknown biome/);
   const second = P.unlockPark(p, 'forest', { seed: 11, name: 'Mossy Glen' });
   assert.ok(second.ok);
@@ -539,13 +543,26 @@ test('unlock rules: rank AND coins, the n-th park needs rank n, a maximum, no re
   assert.ok(P.unlockPark(p, 'cave').ok);
   assert.equal(p.parks.length, 4);
   assert.deepEqual(clone(p.parks.map(x => x.id)), ['p1', 'p2', 'p3', 'p4']);
-  // The maximum: nothing more, whatever the rank and the purse.
+  // The fifth park: the slot asks rank 4 and 1500; the Power Garden adds its own fee (150) on top, the Highland rank 4 and 250.
+  p.rep = 45;
+  p.coins = 1500;
+  assert.match(P.canUnlock(p, 'power').why, /1650 coins/);
+  assert.equal(E.nextPark(p, 'power').cost, 1650);
+  assert.equal(E.nextPark(p).cost, 1500, 'with no biome the slot alone');
+  p.coins = 1650;
+  assert.ok(P.unlockPark(p, 'power').ok);
+  assert.equal(p.coins, 0);
+  // Up to ten parks (one per biome): the rest of the table, rank and coins of the slot plus the biome's own.
   p.rep = 999;
-  p.coins = 99999;
-  assert.match(P.canUnlock(p, 'power').why, /maximum of 4 parks/);
+  p.coins = 999999;
+  for (const b of ['cold', 'swamp', 'highland', 'coast', 'desert']) assert.ok(P.unlockPark(p, b).ok, b);
+  assert.equal(p.parks.length, 10);
+  assert.deepEqual(clone(p.parks.map(x => x.biome)), ['meadow', 'forest', 'lake', 'cave', 'power', 'cold', 'swamp', 'highland', 'coast', 'desert']);
+  // The maximum: nothing more, whatever the rank and the purse.
+  assert.match(P.canUnlock(p, 'meadow').why, /maximum of 10 parks/);
   assert.equal(E.nextPark(p).max, true);
-  assert.equal(P.unlockPark(p, 'power').ok, false);
-  assert.equal(p.parks.length, 4);
+  assert.equal(P.unlockPark(p, 'meadow').ok, false);
+  assert.equal(p.parks.length, 10);
 });
 
 test('reputation is earned from new residents, catches, expedition returns and thriving parks', () => {

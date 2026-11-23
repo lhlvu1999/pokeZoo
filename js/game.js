@@ -130,6 +130,7 @@ G.Game = (() => {
 
     pl = new G.Player(mon, perks, !!save.partnerShiny && G.DB.ownsShiny(mon.dex));
     banked = { t1: 0, t10: 0 };
+    riftBase = save.stats.riftWins || 0;      // rifts won before this run: the Sanctuary delivery counts the difference
     caught = [];
     // Shortcuts: moves with a fixed slot (save.pbind[dex] = [id of 1, id of 2, ...]),
     // before learning anything: addMove already places them.
@@ -190,6 +191,7 @@ G.Game = (() => {
    * `banked` = the ones from this game that are already in the save.
    */
   let banked = { t1: 0, t10: 0 };
+  let riftBase = 0;
   function bankTickets(save_ = true) {
     const sv = G.DB.save;
     if (!sv || !pl) return;
@@ -333,6 +335,10 @@ G.Game = (() => {
     G.Judgment.reset();
     G.Progress.event('runEnd', { time, level: pl.level, coins: pl.coins, types: pl.mon.types, group: coop });
     G.Progress.checkAch();
+    // Sanctuary link (js/link/link.js): a run that counts like a ranking run (2+ minutes, not a guest, no test shortcuts) leaves a
+    // supply delivery for the park. The ONLY place a run touches the link, and only now that it is over: no park advantage ever
+    // enters a run (tests/link-fairness.test.cjs).
+    const linkRes = G.DB.guest ? null : G.Link.recordRun(save, { sec: time, bosses: pl.bosses, rifts: (save.stats.riftWins || 0) - riftBase, counts: clean() });
     // To the cloud when the game ends (at most once an hour); if the score makes
     // a top list (today, week or month), right away (below, after uploading it to the leaderboard).
     G.DB.commit('run');
@@ -347,7 +353,7 @@ G.Game = (() => {
     if (sent) sent.then(b => { if (b && b.some(p => p !== 'a')) G.DB.commit(true); }).catch(() => {});
 
     G.RunUI.showOver({
-      dead, time, level: pl.level, kills: pl.kills, bosses: pl.bosses, coins, record, t1: pl.t1, t10: pl.t10, judge,
+      dead, time, level: pl.level, kills: pl.kills, bosses: pl.bosses, coins, record, t1: pl.t1, t10: pl.t10, judge, link: linkRes,
       moves: pl.moves, caught,
       breakdown: Object.entries(parts).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(' · ') +
                  (mul > 1 ? ` · ×${mul.toFixed(2)} Fortune` : '')

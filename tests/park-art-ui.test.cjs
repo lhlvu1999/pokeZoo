@@ -34,8 +34,8 @@ async function deliver(t, files) {
   await wait(300); // the loads, then the debounced redraw of the screens
 }
 
-const BAR = ['park', 'residents', 'expedition', 'evolve', 'pokedex', 'bag', 'edit']; // `bag` has no delivered art yet: its code-drawn icon stays
-const FILES = [...BAR.filter(n => n !== 'bag').map(n => `icons/${n}.png`), 'icons/res-coin.png', 'icons/res-reputation.png', 'icons/parks.png', 'icons/alert.png', 'icons/help.png', 'biomes/meadow.png', 'items/ball-poke.png', 'items/ball-great.png', 'scenes/meadow.png'];
+const BAR = ['park', 'residents', 'expedition', 'evolve', 'pokedex', 'bag', 'edit']; // `bag` and `storage` are delivered (icons/bag, icons/storage)
+const FILES = [...BAR.map(n => `icons/${n}.png`), 'icons/storage.png', 'icons/res-coin.png', 'icons/res-reputation.png', 'icons/parks.png', 'icons/alert.png', 'icons/help.png', 'biomes/meadow.png', 'items/ball-poke.png', 'items/ball-great.png', 'scenes/meadow.png'];
 
 test('art in the screens: without delivered art every icon is the code-drawn one and nothing is lost', opts, async () => {
   const t = await bootClean();
@@ -45,7 +45,7 @@ test('art in the screens: without delivered art every icon is the code-drawn one
   t.ui.open('expedition');
   assert.ok(t.q('.pk-dialog h2 img'), 'the popup header keeps its icon');
   assert.ok(!t.q('.pk-dialog h2 img.pk-art'));
-  // The Bag and the Storage have no delivered art yet: their own code-drawn pixel icons, never the generic star.
+  // Without their art the Bag and the Storage wear their own code-drawn pixel icons (the fallback), never the generic star.
   t.ui.closeAll();
   const star = t.G.Icons.url('star');
   for (const n of ['bag', 'storage']) assert.notEqual(t.G.Icons.url(n), star, n + ' has its own code-drawn icon');
@@ -62,10 +62,10 @@ test('art in the screens: delivered icons replace the code-drawn ones everywhere
   const tabs = t.qa('#park-bar-tabs .pk-btab img');
   assert.equal(tabs.length, BAR.length);
   const withArt = tabs.filter(i => i.classList.contains('pk-art'));
-  assert.equal(withArt.length, BAR.length - 1, 'every launcher but the Bag (no art delivered yet) shows its picture');
+  assert.equal(withArt.length, BAR.length, 'every launcher, the Bag included, shows its picture');
   assert.ok(withArt.every(i => /^data:fake;/.test(i.src)));
   assert.ok(withArt.every(i => i.getAttribute('alt') === '' && i.getAttribute('width') === '20'), 'decorative (the button has its own name) and the asked size');
-  assert.ok(!t.q('#park-bar [data-arg="bag"] img').classList.contains('pk-art'), 'the Bag keeps its code-drawn icon until its art is delivered');
+  assert.ok(t.q('#park-bar [data-arg="bag"] img').classList.contains('pk-art'), 'the Bag launcher wears its delivered satchel, not the code-drawn one');
   assert.equal(t.qa('#park-bar .pk-stats img.pk-art').length, 2, 'coin -> res-coin, crown -> res-reputation (the berry has no art: code-drawn)');
   assert.ok(t.qa('#park-bar .pk-stats img').some(i => !i.classList.contains('pk-art')), 'the berry stays code-drawn');
   assert.ok(t.qa('#park-bar-tabs button').every(b => b.getAttribute('aria-label')), 'icon-only launchers keep their names');
@@ -81,6 +81,51 @@ test('art in the screens: delivered icons replace the code-drawn ones everywhere
   await deliver(t, ['icons/res-coin.png']);
   assert.equal(t.qa('#park-bar-tabs .pk-btab img.pk-art').length, 0, 'the launchers are code-drawn again');
   assert.equal(t.qa('#park-bar .pk-stats img.pk-art').length, 1);
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
+test('art in the screens: Bag and Storage icons are the delivered pictures wherever the park shows them, with the code-drawn ones as fallback', opts, async () => {
+  const t = await bootClean();
+  const p = t.park();
+  const eevee = t.G.Park.addResident(p, 133, { seed: 3, lvl: 40 });
+  const stored = t.G.Park.addResident(p, 25, { seed: 4, lvl: 10 });
+  t.G.Park.Storage.store(p, stored.id, Date.now());
+  p.pending.push({ id: p.nextId++, dex: 41, lvl: 4, seed: 3, from: 'expedition', park: p.sel });
+  const art = sel => t.qa(sel + ' img.pk-art').length;
+  const code = sel => t.qa(sel + ' img').filter(i => !i.classList.contains('pk-art')).length;
+  const places = () => {
+    const out = {};
+    t.ui.closeAll();
+    t.ui.render();
+    out.bar = [art('#park-bar [data-arg="bag"]'), code('#park-bar [data-arg="bag"]')];
+    t.ui.open('residents');
+    out.residents = [art('.pk-dialog [data-arg="storage"]'), code('.pk-dialog [data-arg="storage"]')];
+    t.ui.closeAll();
+    t.ui.open('home');
+    out.waiting = [art('.pk-dialog [data-act="store-pending"]'), code('.pk-dialog [data-act="store-pending"]')];
+    t.ui.closeAll();
+    t.ui.open('profile', eevee.id);
+    out.profile = [art('.pk-dialog [data-act="store"]'), code('.pk-dialog [data-act="store"]')];
+    t.ui.closeAll();
+    t.ui.open('dexentry', 25);
+    out.dex = [art('.pk-dialog .pk-chip'), art('.pk-dialog [data-act="store-open"]')];
+    t.ui.closeAll();
+    t.ui.open('storage');
+    out.storageHead = [art('.pk-dialog h2'), code('.pk-dialog h2')];
+    t.ui.closeAll();
+    t.ui.open('bag');
+    out.bagHead = [art('.pk-dialog h2'), code('.pk-dialog h2')];
+    t.ui.closeAll();
+    return out;
+  };
+  // fallback first: the code-drawn icons everywhere (nothing delivered), then the pictures everywhere
+  const before = places();
+  for (const k of ['bar', 'residents', 'waiting', 'profile', 'storageHead', 'bagHead']) assert.deepEqual(before[k], [0, 1], k + ' is code-drawn without the art');
+  await deliver(t, ['icons/bag.png', 'icons/storage.png']);
+  const after = places();
+  for (const k of ['bar', 'residents', 'waiting', 'profile', 'storageHead', 'bagHead']) assert.deepEqual(after[k], [1, 0], k + ' shows the delivered picture');
+  assert.ok(after.dex[0] >= 1 && after.dex[1] >= 1, 'the Pokédex "In storage" chip and its Open in Storage button carry the crate');
   assert.deepEqual(t.errors, []);
   t.close();
 });
@@ -109,9 +154,9 @@ test('art in the screens: the catch scene gets the backdrop of its biome when it
   t.ui.mountCatch(box);
   const scene = box.querySelector('#pk-scene');
   assert.equal(scene.dataset.scene, 'meadow', 'the scene names the park\'s biome');
-  assert.ok(!scene.classList.contains('art'), 'flat colours until the backdrop is there');
+  assert.ok(scene.classList.contains('fallback') && /^url\("data:image\/svg\+xml/.test(scene.style.backgroundImage), 'the code-drawn backdrop (an SVG) until the picture is there');
   await deliver(t, ['scenes/meadow.png']);
-  assert.ok(box.querySelector('#pk-scene').classList.contains('art'), 'the backdrop is set without waiting for another action');
+  assert.ok(box.querySelector('#pk-scene').classList.contains('art') && !box.querySelector('#pk-scene').classList.contains('fallback'), 'the backdrop is set without waiting for another action');
   assert.match(box.querySelector('#pk-scene').style.backgroundImage, /data:fake;512x192/);
   t.close();
 });

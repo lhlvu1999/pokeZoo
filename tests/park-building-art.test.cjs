@@ -167,7 +167,7 @@ test('map: a plot draws its building or construction site with no manifest, with
   assert.equal(P.Art.any, false);
   for (const [biome, seed] of [['meadow', 7], ['forest', 3], ['lake', 11], ['cave', 5], ['power', 2], ['cold', 9]]) {
     const sc = P.Map.build(biome, seed);
-    assert.equal(sc.plots.filter(Boolean).length, 3, biome);
+    assert.equal(sc.plots.filter(Boolean).length, 4, biome); // three buildings and the Nursery
     sc.plots.forEach((pl, i) => {
       for (const built of [true, false]) {
         const calls = [];
@@ -178,7 +178,7 @@ test('map: a plot draws its building or construction site with no manifest, with
     // what draw() adds for a park with no building built: the three construction sites
     const calls = [];
     sc.plotDraws.forEach(d => d.draw({ drawImage: (...a) => calls.push(a) }));
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 4);
   }
   // the page's frame (a drawable per plot) is pushed whenever the park hands its buildings over, art or not
   assert.match(read('js/park/map.js'), /if \(state && state\.buildings\) \{/);
@@ -213,10 +213,12 @@ test('edit overlay: the opaque blue block is gone: the plot only gets a tint and
   try {
     const p = t.park();
     p.coins = 9999;
+    p.rep = 100; // the Nursery asks for rank 2
     const pk = t.G.Park.currentPark(p),
       H = t.G.Park.Habitats;
     t.G.Park.BuildingArt.env.canvas = BA.env.canvas;
-    // the three starting buildings built through the game's own rules; the others stay free plots
+    pk.size = 7; // land for all four buildings (the Meadow has room for three beside its habitat)
+    // the buildings built through the game's own rules; the others stay free plots
     for (const id of Object.keys(H.BUILDINGS)) assert.equal(H.build(p, pk, id).ok, true, id);
     t.click('#park-bar [data-act="edit-toggle"]');
     await wait(40);

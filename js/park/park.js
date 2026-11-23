@@ -1,7 +1,7 @@
 /* ============ park.js — Pokemon Park: parks, residents, tick, save ============
  * The park game lives in ONE namespaced section of the PokéSurvivor save: G.DB.save.park.
  * It is plain JSON, so the existing local/cloud save layer carries it unchanged
- * (G.DB.commit(), merge across devices, sanitize on load). Shape (version 10):
+ * (G.DB.commit(), merge across devices, sanitize on load). Shape (version 13):
  *
  *   { v, rev, started, tickAt, coins, rp, rep, berries, balls, nextId, nextParkId, sel,
  *     balls: { poke, great, ultra, master },   // Poké Ball tiers (balls.js); before version 5 it was one number
@@ -12,12 +12,16 @@
  *     parks: [ { id, biome, name, unlocked, seed, size, habitats, buildings, upkeep:{short},
  *                size: 0..7,         // expansion steps bought (size-config.js): the map, space, slots and upkeep grow with it
  *                decor: [ { id, kind, x, y, rot, variant, placedAt } ],  // objects placed in the edit mode (decor.js)
- *                removedBase: [ 'b<hash>' ], dseq } ],    // seeded props taken away (stable ids), next object id
+ *                removedBase: [ 'b<hash>' ], dseq,        // seeded props taken away (stable ids), next object id
+ *                nursery: 0..3 } ],       // the Nursery's level (0 = none built): its eggs are in `eggs` (nursery.js)
  *     residents: [ { id, park, dex, nick, lvl, xp, friend, stamina, happy, pers, role, skill, job, from, at,
  *                    gender, fate,          // 'male'|'female' and 'a'|'b': decided once from the seed, never change
  *                    ach, cnt, learned,     // achievements it earned, its counters (steps, moves used...), lessons
- *                    hist } ],              // [ { at, k:'evolve'|'bond'|'lesson', from, to, lvl, park, m } ]
- *     pending: [ { id, dex, lvl, seed, from, park } ],   // won but not housed yet: never lost
+ *                    trait, parent,         // its ONE inherited trait ('' = none, traits.js) and { until, n }: the day it can parent again, eggs parented
+ *                    hist } ],              // [ { at, k:'evolve'|'bond'|'lesson'|'rescue'|'hatch', from, to, lvl, park, m } ]
+ *     pending: [ { id, dex, lvl, seed, from, park, b? } ],   // won (or hatched: b = the newborn's personality, trait, parents) but not housed yet: never lost
+ *     eggs: [ { id, park, seed, dex, pa, pb, pers, trait, need, prog, warm, turn, at, day, from } ],   // eggs of the Nurseries (nursery.js)
+ *     day: n,                     // park days elapsed (every tick day): the parents' cooldown is measured in it
  *     box: [ resident record + { storedAt } ],  // the Storage (storage.js): frozen Pokémon that live in no park; `park` = where it last lived
  *     boxBuys: n,                 // Storage expansions bought with coins (Economy.STORAGE)
  *     supplies: { medicine, bait, tools },   // crafted supplies (bag.js, bag-config.js); the free field kit of a trip is separate
@@ -36,7 +40,7 @@
  * old one in progress into a safe return); version 4 -> 5 turns the single `balls` number into the per-tier
  * inventory (the old count becomes Poké Balls) and adds the knock out counters; version 5 -> 6 adds the released log, the
  * conservation counters and stats.released (releasing a resident, section 4.3); version 6 -> 7 adds the Pokédex records `dex`
- * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
+ * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was); version 12 -> 13 adds the eggs: `eggs: []`, `day`, each park's `nursery` level, each resident's `trait` / `parent`, the hatched counters (stats.hatched, dex.hatched) and the newborn's `from: 'hatched'` (an older save has no eggs and no trait: nothing changes for it). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
  *
  * Rules are pure functions of this object. Randomness is seeded (rand below) and the
  * seed is stored with whatever it decides, so reloading the page can never re-roll an outcome.
@@ -53,7 +57,7 @@ Object.assign(
     const Bi = () => G.Park.Biomes;
     const SZ = () => G.Park.SizeConfig;
     const D = () => G.Park.Dex;
-    const VERSION = 11; // 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js)
+    const VERSION = 13; // 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
     const EC = () => G.Park.EvoConfig;
     const MAX_STAMINA = 10,
       MAX_RESIDENTS = 60,
@@ -112,6 +116,7 @@ Object.assign(
         unlocked: o.unlocked || Date.now(),
         seed: o.seed || newSeed(),
         size: 0, // expansion steps bought (size-config.js)
+        nursery: 0, // the Nursery's level once built (nursery.js)
         habitats: { [biomeId]: H().initState() },
         buildings: [],
         upkeep: { short: 0 },
@@ -155,10 +160,18 @@ Object.assign(
         from: opts.from || "start",
         at: Date.now(),
         ...traitsOf(seed, id),
+        trait: opts.trait || "", // the ONE inherited trait (traits.js), only a hatched Pokémon has one
         ach: {},
         cnt: {},
         learned: [],
-        hist: [],
+        // A companion invited from the Survivor collection starts with its history line (js/link/link-park.js).
+        hist:
+          opts.from === "survivor"
+            ? [{ at: Date.now(), k: "invite", from: 0, to: 0, lvl: opts.lvl || 1, ...(opts.park ? { park: opts.park } : {}) }]
+            : [],
+        // The shiny flag (shared shinies, js/link/link.js): cosmetic only, set for a companion whose species is shiny in
+        // Survivor; the hook for the shiny encounters of a later job. Present only when true.
+        ...(opts.shiny ? { shiny: true } : {}),
       };
     }
 
@@ -179,6 +192,8 @@ Object.assign(
           evos: {},
           residents: [],
           pending: [],
+          eggs: [],
+          day: 0,
           box: [],
           boxBuys: 0,
           supplies: G.Park.Bag.cleanSupplies(null),
@@ -199,6 +214,7 @@ Object.assign(
             battles: 0,
             evolutions: 0,
             released: 0,
+            hatched: 0,
           },
         },
         E().START,
@@ -230,7 +246,7 @@ Object.assign(
      */
     function migrate(p) {
       if (Array.isArray(p.parks)) {
-        if (num(p.v, 1) < VERSION) p.rev = num(p.rev) + 1; // 2 -> 3: evolution fields, 3 -> 4: the real-time expedition record, 4 -> 5: ball tiers, 5 -> 6: released log and conservation counters, 10 -> 11: the expedition's `wild` trail (all filled in by sanitize; an older trip simply has none)
+        if (num(p.v, 1) < VERSION) p.rev = num(p.rev) + 1; // 2 -> 3: evolution fields, 3 -> 4: the real-time expedition record, 4 -> 5: ball tiers, 5 -> 6: released log and conservation counters, 10 -> 11: the expedition's `wild` trail, 11 -> 12: its record version 2 (all filled in by sanitize; an older trip simply has none, or keeps its version-1 trail as it was)
         return;
       }
       const m = (p.habitats && p.habitats.meadow) || {};
@@ -270,10 +286,16 @@ Object.assign(
       // Role and skill always come from the species definition (data-driven), not from the save.
       r.role = sp.roles.includes(r.role) ? r.role : sp.roles[0];
       r.skill = sp.skill;
-      r.from = ["starter", "start", "expedition"].includes(r.from)
+      r.from = ["starter", "start", "expedition", "hatched", "survivor"].includes(r.from)
         ? r.from
         : "start";
+      if (r.shiny) r.shiny = true;
+      else delete r.shiny;
       r.at = num(r.at, Date.now(), 4e12);
+      r.trait = G.Park.Traits.valid(r.trait) ? r.trait : "";
+      const par = G.Park.Nursery.cleanParent(r.parent);
+      if (par) r.parent = par;
+      else delete r.parent;
       cleanEvolution(r);
     }
 
@@ -318,7 +340,7 @@ Object.assign(
           (h) =>
             h &&
             typeof h === "object" &&
-            ["evolve", "bond", "lesson", "rescue"].includes(h.k),
+            ["evolve", "bond", "lesson", "rescue", "hatch", "invite"].includes(h.k),
         )
         .slice(-24)
         .map((h) => {
@@ -423,6 +445,7 @@ Object.assign(
           },
         },
         buildings: [],
+        nursery: 0,
         upkeep: {
           short: Math.floor(num(raw.upkeep && raw.upkeep.short, 0, 10)),
         },
@@ -444,6 +467,9 @@ Object.assign(
       for (const b of srcB)
         if (H().BUILDINGS[b] && !pk.buildings.includes(b) && free > 0)
           (pk.buildings.push(b), free--);
+      // The Nursery's level (1..3) exists only while the building does (a missing one is level 1).
+      if (pk.buildings.includes("nursery"))
+        pk.nursery = Math.floor(clamp(num(raw.nursery, 1), 1, G.Park.BreedingConfig.NURSERY.MAX_LEVEL)) || 1;
       return pk;
     }
 
@@ -551,19 +577,25 @@ Object.assign(
           dex: +w.dex,
           lvl: Math.floor(clamp(num(w.lvl, 3), 1, 100)),
           seed: Math.floor(num(w.seed, 1, 2147483646)) || 1,
-          from: ["starter", "start", "expedition"].includes(w.from)
+          from: ["starter", "start", "expedition", "hatched", "survivor"].includes(w.from)
             ? w.from
             : "expedition",
+          ...(w.shiny ? { shiny: true } : {}), // the shiny flag of a companion waiting for a home
           park: parkIds.has(w.park) ? w.park : p.parks[0].id,
+          ...(w.b ? { b: G.Park.Nursery.cleanBorn(w.b) } : {}), // a hatched newcomer keeps its personality, trait and parents
         };
       });
       // The Storage (version 9): ids stay unique across residents, waiting newcomers and the box.
       G.Park.Storage.clean(p, seen, parkIds);
+      // The eggs (version 13): their ids are in `seen` too, so no id is used twice across residents, waiting, box and eggs.
+      p.day = Math.floor(num(p.day, 0, 1e9));
+      G.Park.Nursery.clean(p, seen, parkIds);
       p.nextId = Math.max(
         num(p.nextId, 1),
         ...p.residents.map((r) => r.id + 1),
         ...p.pending.map((w) => w.id + 1),
         ...p.box.map((r) => r.id + 1),
+        ...p.eggs.map((e) => e.id + 1),
         1,
       );
       relocateOverflow(p);
@@ -591,6 +623,7 @@ Object.assign(
         battles: num(p.stats && p.stats.battles),
         evolutions: num(p.stats && p.stats.evolutions),
         released: num(p.stats && p.stats.released),
+        hatched: num(p.stats && p.stats.hatched),
       };
       cleanRelease(p);
       D().clean(p, fromV < 7);
@@ -673,10 +706,13 @@ Object.assign(
       const away = new Set(
         G.Park.Expedition ? G.Park.Expedition.awayIds(p) : [],
       );
+      const Tr = G.Park.Traits;
       for (let i = 0; i < n; i++) {
+        p.day = Math.min(1e9, num(p.day) + 1); // the park-day counter: the parents' cooldown is measured in it
         for (const pk of p.parks) {
           const h = H().health(p, pk);
           const r = H().advance(p, pk, { h, offline: o.offline });
+          G.Park.Nursery.tickPark(p, pk, h); // the eggs of its Nursery develop (nursery.js)
           sum.coins += r.coins;
           sum.berries += r.berries;
           sum.upkeepCoins += r.upkeep.coins;
@@ -685,14 +721,14 @@ Object.assign(
           for (const res of residentsIn(p, pk.id)) {
             // Residents on duty rest at half speed (overwork slows recovery, it never hurts).
             const regen =
-              (res.job ? 0.5 : 1) + h.fx.rest + (h.overall >= 75 ? 0.5 : 0);
+              (res.job ? 0.5 : 1) + h.fx.rest + (h.overall >= 75 ? 0.5 : 0) + Tr.homeRegen(res);
             // A team on the trail does not rest at home: its stamina is whatever the walk leaves it with.
             if (!away.has(res.id))
               res.stamina = Math.min(MAX_STAMINA, res.stamina + regen);
             res.happy = Math.round(
-              res.happy + clamp(h.overall - res.happy, -6, 6),
+              res.happy + clamp(Math.min(100, h.overall + Tr.happyAdd(res)) - res.happy, -6, 6),
             );
-            if (h.overall >= 55) res.friend = Math.min(100, res.friend + 0.1);
+            if (h.overall >= 55) res.friend = Math.min(100, res.friend + 0.1 * Tr.friendMul(res));
             if (res.job) gainXp(res, EC().XP.duty); // park work is slow, steady training
           }
         }
@@ -712,7 +748,8 @@ Object.assign(
       const ec = EC();
       let up = 0;
       if (r.lvl >= ec.MAX_LEVEL) return 0;
-      r.xp += Math.max(0, Math.floor(n));
+      const mul = G.Park.Traits.xpMul(r); // bright_mind: +15% (rounded half up; no trait = the plain number)
+      r.xp += Math.max(0, Math.floor(n * mul + (mul > 1 ? 0.5 : 0)));
       while (r.lvl < ec.MAX_LEVEL && r.xp >= ec.xpToNext(r.lvl)) {
         r.xp -= ec.xpToNext(r.lvl);
         r.lvl++;
@@ -727,7 +764,7 @@ Object.assign(
       const r = makeResident(p, dex, opts);
       p.residents.push(r);
       D().own(p, dex);
-      E().add(p, "rep", E().REP.resident);
+      if (!(opts && opts.noRep)) E().add(p, "rep", E().REP.resident); // a companion from Survivor gives no reputation
       H().setDuty(p, r.id, true); // quietly fails when all duty slots are taken
       return r;
     }
@@ -827,9 +864,9 @@ Object.assign(
 
     /** The next park's requirements and why it may be locked: see Economy.nextPark. */
     function canUnlock(p, biomeId) {
-      const need = E().nextPark(p);
-      if (need.max) return { ok: false, why: need.reasons[0] };
       const b = Bi().get(biomeId);
+      const need = E().nextPark(p, b ? biomeId : null); // the biome's own rank and fee are part of the price
+      if (need.max) return { ok: false, why: need.reasons[0] };
       if (!b) return { ok: false, why: "Unknown biome." };
       if (!b.enabled)
         return { ok: false, why: `The ${b.name} is not open yet.` };
@@ -877,7 +914,11 @@ Object.assign(
         from: w.from,
         friend: 30,
         park: parkId,
+        shiny: w.shiny,
+        noRep: w.from === "survivor",
+        ...(w.b ? { pers: w.b.pers } : {}), // a hatched newcomer keeps its personality...
       });
+      if (w.b) G.Park.Nursery.applyBorn(r, w.b); // ...its trait, its strong bond and its history line
       return { ok: true, resident: r, warn: c.warn };
     }
 
@@ -898,6 +939,9 @@ Object.assign(
     function releaseReward(p, who, now = Date.now()) {
       const R = E().RELEASE,
         d = G.DEX_BY[who.dex] || { rarity: 1 };
+      // A companion invited from Survivor pays nothing when released (js/link/link-config.js COMPANION): nothing can be farmed.
+      if (who.from === "survivor")
+        return { rp: 0, raw: 0, base: 0, levelBonus: 0, friendBonus: 0, first: 0, prior: 0, mul: 0, scaled: 0, left: 0, capped: false, companion: true };
       const base =
         R.base[clamp(Math.floor(d.rarity || 1), 1, R.base.length) - 1];
       const levelBonus = Math.min(
@@ -940,6 +984,12 @@ Object.assign(
     function payRelease(p, who, o = {}) {
       const now = o.now || Date.now();
       const rw = releaseReward(p, who, now);
+      if (rw.companion) {
+        // Only the farewell: no research, and no release counter moves (it would cheapen a later real release of the species).
+        p.released.push({ dex: who.dex, name: o.name || S().name(who.dex), at: now, parkId: ID_RE.test(o.parkId) ? o.parkId : "" });
+        p.released = p.released.slice(-E().RELEASE.logMax);
+        return rw;
+      }
       E().add(p, "rp", rw.rp);
       if (p.conserve.day !== dayKey(now))
         Object.assign(p.conserve, { day: dayKey(now), rp: 0 });

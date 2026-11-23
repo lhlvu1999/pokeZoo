@@ -63,11 +63,11 @@ G.Park.Map = (() => {
     [4, 2],
     [9, 2],
     [14, 2],
+    [19, 2], // the Nursery (the fourth building of habitats.js BUILDINGS): the first three never move, plots are found in order
   ];
 
-  /** G.Tiles palette index of a biome's `tiles` setting: a number, or the name of a rift arena. */
-  const paletteOf = (t) =>
-    typeof t === "number" ? t : G.Tiles.ARENA + G.Tiles.ARENA_TYPES.indexOf(t);
+  /** G.Tiles palette index of a biome's `tiles` setting: a number, 'park:<id>' (a park-only palette) or the name of a rift arena. */
+  const paletteOf = (t) => G.Tiles.paletteOf(t);
 
   // Anchors of the open-ground sites; each is moved to the nearest tile the gate can reach.
   const MEADOW_ANCHORS = [
@@ -90,6 +90,15 @@ G.Park.Map = (() => {
     fog: { tint: "rgba(225,230,240,.2)" },
     drip: { tint: "rgba(40,60,110,.1)", rain: 8 },
     draft: { tint: "rgba(120,160,220,.1)" },
+    // the weather of the other six biomes (a `snow` count draws that many drifting flakes)
+    breeze: { tint: "rgba(255,255,255,.04)" },
+    still: { tint: "rgba(150,170,120,.08)" },
+    storm: { tint: "rgba(30,40,80,.24)", rain: 44 },
+    static: { tint: "rgba(255,230,120,.1)" },
+    heat: { tint: "rgba(255,170,70,.12)" },
+    snow: { tint: "rgba(220,235,255,.1)", snow: 34 },
+    flurry: { tint: "rgba(220,235,255,.14)", snow: 60 },
+    blizzard: { tint: "rgba(235,242,255,.3)", snow: 130 },
   };
 
   /** Builds the map of a biome from a seed at an expansion step. Pure: nothing is drawn until bake()/draw(). */
@@ -130,6 +139,17 @@ G.Park.Map = (() => {
       cy: clamp(spec.water.cy + jit(2, 0.8), ry + 1.5, H - ry - 5),
     };
     const ponds = [water]; // ellipses of liquid: the first is the biome's body, each expansion strip may add a small one
+    // A biome may have more bodies of water from the start (a bog's pools, a beach's tide pools): `map.pools`, each jittered a little.
+    (spec.pools || []).forEach((e, i) => {
+      const prx = e.rx * (1 + jit(20 + i * 4, 0.1)),
+        pry = e.ry * (1 + jit(21 + i * 4, 0.1));
+      ponds.push({
+        rx: prx,
+        ry: pry,
+        cx: clamp(e.cx + jit(22 + i * 4, 1), prx + 1.5, W - 1.5 - prx),
+        cy: clamp(e.cy + jit(23 + i * 4, 0.7), pry + 1.5, H - pry - 5),
+      });
+    });
     const pillars = new Set();
     const inCorridor = (tx, ty) =>
       tx >= GATE.x0 - 1 && tx <= GATE.x1 + 1 && ty >= 6;
@@ -531,7 +551,7 @@ G.Park.Map = (() => {
       plotReach.has(key(tx, ty));
     for (const [ax, ay] of PLOT_ANCHORS) {
       let found = null;
-      for (let r = 0; r < 14 && !found; r++)
+      for (let r = 0; r < 22 && !found; r++) // (14 before: a park whose plot was not found that close now looks a little further)
         for (let dy = -r; dy <= r && !found; dy++)
           for (let dx = -r; dx <= r && !found; dx++) {
             if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
@@ -942,6 +962,14 @@ G.Park.Map = (() => {
       if (w <= 0 || h <= 0) return;
       ctx.fillStyle = sky.tint;
       ctx.fillRect(x0, y0, w, h);
+      if (sky.snow) {
+        ctx.fillStyle = "rgba(255,255,255,.85)";
+        for (let i = 0; i < sky.snow; i++) {
+          const x = x0 + ((H01(i, 5, seed) * w + Math.sin(t * 0.8 + i) * 14 + t * 14) % w + w) % w,
+            y = y0 + ((H01(i, 6, seed) * h + t * 38) % h);
+          ctx.fillRect(Math.round(x), Math.round(y), i % 3 ? 2 : 3, i % 3 ? 2 : 3);
+        }
+      }
       if (!sky.rain) return;
       ctx.fillStyle = "rgba(190,220,255,.55)";
       for (let i = 0; i < sky.rain; i++) {

@@ -136,6 +136,37 @@ G.Tiles = (() => {
   for (const t of ARENA_TYPES) BIOMES.push(arenaBiome(ARENA_THEMES[t]));
   BIOMES[ARENA + ARENA_TYPES.indexOf('judgment')].name = ARENA_THEMES.judgment.name;
 
+  // ---------------- park-only palettes (additive) ----------------
+  /*
+   * Pokemon Park biomes that no existing palette fits (a beach, an alpine meadow, a bog, a dune sea). They are APPENDED after every
+   * palette of the game, so no index the game uses ever moves; they are not rift arenas (they are not in ARENA_THEMES / ARENA_TYPES)
+   * and only the park asks for them: PARK['coast'] is the index to hand to paintChunk / propSprite / World.setBiome.
+   * The `prop` of each is a tree-like painter of PARK_PROPS below (palm, cactus, mangrove, pine).
+   */
+  const PARK_THEMES = {
+    swamp:    { name: 'Mangrove Bog', floor: '#4b5b36', wall: '#2f3a2c', liquid: 'swamp', liq: '#3f6a58', foam: '#a9c98e', prop: 'mangrove',
+                leaf: '#3f7a3a', trunk: '#4a3622', flowers: ['#e8e0a0', '#c8a0e8', '#ffffff'], grass: '#5d8a3b', rock: '#6a6a58' },
+    highland: { name: 'Windswept Highland', floor: '#6f8c63', wall: '#8b9099', liquid: 'water', liq: '#58a2da', foam: '#ffffff', prop: 'pine',
+                leaf: '#2d6a52', trunk: '#4d3a2c', flowers: ['#eceaff', '#f0c860', '#c9a6ff'], grass: '#6f9d5e', rock: '#8e939c' },
+    coast:    { name: 'Sunny Shore', floor: '#dcc78c', wall: '#a48c72', liquid: 'water', liq: '#2fa6e0', foam: '#ffffff', prop: 'palm',
+                leaf: '#3f9a4a', trunk: '#8a6a40', flowers: ['#ff9ec4', '#ffffff', '#ffd23f'], grass: '#a9b862', rock: '#bcae9c' },
+    desert:   { name: 'Dune Sea', floor: '#cba360', wall: '#a2623b', liquid: 'water', liq: '#3a9ad0', foam: '#eaf6ff', prop: 'cactus',
+                leaf: '#4f8f3c', trunk: '#3a6a2a', flowers: ['#ff7a9e', '#ffd23f', '#ffffff'], grass: '#9c9b4c', rock: '#a67c52' }
+  };
+  /** Index in BIOMES of each park-only palette: PARK.swamp, PARK.highland, PARK.coast, PARK.desert. */
+  const PARK = {};
+  for (const id of Object.keys(PARK_THEMES)) {
+    PARK[id] = BIOMES.length;
+    BIOMES.push(arenaBiome(PARK_THEMES[id]));
+    BIOMES[PARK[id]].name = PARK_THEMES[id].name;
+  }
+  /** Palette index of a park `tiles` setting: a number, 'park:<id>' (above) or the name of a rift arena. */
+  function paletteOf(t) {
+    if (typeof t === 'number') return t;
+    if (typeof t === 'string' && t.startsWith('park:') && PARK[t.slice(5)] != null) return PARK[t.slice(5)];
+    return ARENA + ARENA_TYPES.indexOf(t);
+  }
+
   // ---------------- color / pixel utilities ----------------
 
   function rgb(hex) {
@@ -395,6 +426,7 @@ G.Tiles = (() => {
       const edge = pack('#14200f');
       if (B.prop === 'crystal') return PAINT.crystal(B);
       if (B.prop === 'dead') return PAINT.deadtree(B);
+      if (PARK_PROPS[B.prop]) return PARK_PROPS[B.prop](B);
       for (let y = 26; y < 38; y++) for (let x = 13; x < 18; x++) P.set(x, y, Tr[x === 13 || x === 17 ? 0 : 1]);
       P.set(12, 37, Tr[0]); P.set(18, 37, Tr[0]); P.set(11, 38, Tr[0]); P.set(19, 38, Tr[0]);
       const blobs = [[15, 20, 10], [9, 16, 7], [21, 16, 7], [15, 10, 8], [10, 23, 6], [20, 23, 6]];
@@ -624,9 +656,88 @@ G.Tiles = (() => {
     }
   };
 
+  // ---------- park-only trees (additive; reached through PAINT.tree when a palette's `prop` names one) ----------
+  const PARK_PROPS = {
+    /** A coconut palm: a leaning ringed trunk and a crown of drooping fronds. */
+    palm(B) {
+      const P = Pix(34, 42);
+      const L = B.leaf.map(h => pack(h)), Tr = B.trunk.map(h => pack(h));
+      const top = [20, 13];
+      for (let y = 13; y < 40; y++) {
+        const k = (y - 13) / 27, cx = Math.round(20 - k * k * 6 - k * 2);
+        for (let x = cx - 1; x <= cx + 1; x++) P.set(x, y, Tr[x === cx - 1 || y % 4 === 0 ? 0 : 1]);
+      }
+      for (let x = 11; x <= 19; x++) P.set(x, 39, Tr[0]);
+      const fronds = [[-1, -0.35, 11], [1, -0.35, 11], [-1, 0.25, 10], [1, 0.25, 10], [0, -1, 7], [-0.5, -0.85, 9], [0.5, -0.85, 9]];
+      for (const [dx, dy, len] of fronds)
+        for (let i = 0; i <= len; i++) {
+          const t = i / len, x = Math.round(top[0] + dx * i * 1.15), y = Math.round(top[1] + dy * i * 0.9 + t * t * 6);
+          P.set(x, y, L[t > 0.6 ? 3 : 2]); P.set(x, y + 1, L[t > 0.5 ? 1 : 0]);
+          if (i % 3 === 1) P.set(x, y + 2, L[0]);
+        }
+      disc(P, top[0], top[1], 2.2, (x, y, d) => (d > 0.6 ? Tr[0] : Tr[1]));
+      outline(P, pack('#14200f'));
+      return P.canvas();
+    },
+    /** A saguaro cactus: a ribbed column with two raised arms and a few spines. */
+    cactus(B) {
+      const P = Pix(28, 40);
+      const L = B.leaf.map(h => pack(h)), Dk = pack(B.trunk[0]);
+      const column = (x0, x1, y0, y1) => {
+        for (let y = y0; y <= y1; y++)
+          for (let x = x0; x <= x1; x++) {
+            const round = (y < y0 + 2 && (x === x0 || x === x1)) ? null : true;
+            if (!round) continue;
+            const side = x === x0 ? 0 : x === x1 ? 1 : (x - x0 === 2 || x1 - x === 2) ? 1 : 2;
+            P.set(x, y, L[x === x0 + Math.floor((x1 - x0) / 2) ? 3 : side]);
+          }
+      };
+      column(11, 17, 5, 38);
+      column(3, 6, 18, 22); column(3, 6, 12, 22); column(4, 10, 21, 25); // left arm: up and across
+      column(21, 24, 14, 26); column(18, 24, 24, 28);                       // right arm
+      for (const [x, y] of [[12, 12], [16, 17], [13, 24], [15, 31], [4, 15], [22, 18], [14, 8]]) P.set(x, y, pack('#f4f0c8'));
+      for (let x = 9; x <= 19; x++) P.set(x, 39, Dk);
+      outline(P, pack('#14200f'));
+      return P.canvas();
+    },
+    /** A mangrove: a thin canopy on stilt roots that arch down into the mud. */
+    mangrove(B) {
+      const P = Pix(38, 42);
+      const L = B.leaf.map(h => pack(h)), Tr = B.trunk.map(h => pack(h));
+      for (const [bx, by, br] of [[19, 11, 9], [11, 14, 6], [27, 14, 6], [19, 6, 6]])
+        disc(P, bx, by, br, (x, y) => {
+          const lit = ((x - bx) * -0.6 + (y - by) * -0.8) / br;
+          return L[lit > 0.45 ? 3 : lit > 0.05 ? 2 : lit > -0.45 ? 1 : 0];
+        });
+      for (let y = 15; y < 30; y++) for (let x = 18; x <= 20; x++) P.set(x, y, Tr[x === 18 ? 1 : 0]);
+      for (const dir of [-1, 1, -0.55, 0.55]) // the stilt roots: a curve from the trunk out and down
+        for (let i = 0; i <= 22; i++) {
+          const t = i / 22, x = Math.round(19 + dir * 15 * Math.sqrt(t)), y = Math.round(22 + t * 17);
+          P.set(x, y, Tr[1]); P.set(x + 1, y, Tr[0]);
+        }
+      outline(P, pack('#0f1a0c'));
+      return P.canvas();
+    },
+    /** A windswept mountain pine: three layers of needles on a short trunk. */
+    pine(B) {
+      const P = Pix(26, 42);
+      const L = B.leaf.map(h => pack(h)), Tr = B.trunk.map(h => pack(h));
+      for (let y = 34; y < 41; y++) for (let x = 12; x < 15; x++) P.set(x, y, Tr[x === 12 ? 0 : 1]);
+      for (const [y0, y1, bw] of [[22, 36, 11], [12, 27, 9], [2, 18, 7]])
+        for (let y = y0; y <= y1; y++) {
+          const hw = Math.round(bw * (y - y0) / (y1 - y0));
+          for (let x = 13 - hw; x <= 13 + hw; x++)
+            P.set(x, y, L[x < 13 - hw * 0.3 ? 2 : x > 13 + hw * 0.3 ? 0 : 1]);
+          if (hw > 0) P.set(13 - hw, y, L[3]);
+        }
+      outline(P, pack('#0f1a14'));
+      return P.canvas();
+    }
+  };
+
   function clearProps() { propCache.clear(); }
 
-  return { T, BIOMES, NORMAL, ARENA, ARENA_THEMES, ARENA_TYPES, paintChunk, propSprite, clearProps,
+  return { T, BIOMES, NORMAL, ARENA, ARENA_THEMES, ARENA_TYPES, PARK, paletteOf, paintChunk, propSprite, clearProps,
            /** Biome index of a type's arena. */
            arenaBiome: type => ARENA + Math.max(0, ARENA_TYPES.indexOf(type)) };
 })();

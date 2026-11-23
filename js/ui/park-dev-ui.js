@@ -50,6 +50,7 @@
     ["exp", "Expedition"],
     ["catch", "Catch lab"],
     ["tools", "Tools"],
+    ["audio", "Audio"],
     ["save", "Save"],
     ["sc", "Scenarios"],
   ];
@@ -239,10 +240,9 @@
     const p = park(),
       h = P.summary(p, pk),
       sz = P.sizeInfo(p, pk.id),
-      hab = pk.habitats[pk.biome],
-      closed = T.CLOSED.ids.includes(pk.biome);
+      hab = pk.habitats[pk.biome];
     const k = (n) => `${n}:${pk.id}`;
-    return `<div class="dv-card"><h4>${esc(pk.name)} <small>${pk.id} · ${esc(B.get(pk.biome).name)} ${closed ? tag("CLOSED BIOME: TEST ONLY", "bad") : ""}</small></h4>
+    return `<div class="dv-card"><h4>${esc(pk.name)} <small>${pk.id} · ${esc(B.get(pk.biome).name)}</small></h4>
       <p class="dv-note">Size ${sz.step}/${sz.max} (${sz.w}x${sz.h}) · space ${h.used}/${h.max} · health ${h.overall}% ${esc(h.label)} · upkeep ${pk.upkeep.short ? "OVERDUE" : "paid"} · seed ${pk.seed}</p>
       ${row(
         sel(
@@ -277,7 +277,7 @@
             "addBiome",
             B.LIST.map((b) => [
               b.id,
-              `${b.name}${B.isOpen(b.id) ? "" : "  [closed in the game: TEST ONLY]"}${owned.has(b.id) ? " (owned)" : ""}`,
+              `${b.name}${owned.has(b.id) ? " (owned)" : ""}`,
             ]),
             "power",
             "Biome",
@@ -290,22 +290,8 @@
           ),
           inp("addName", { ph: "name (optional)", size: 14, label: "Name" }),
           btn("addPark", "Add park"),
-        ) +
-          row(
-            chk(
-              "closedOn",
-              "Closed biomes (Power Garden, Cold Reserve) enabled for the sandbox",
-              D.closed.on,
-            ).replace("<input", `<input data-dv="closed" `),
-          ),
-        "Adding a Power Garden or a Cold Reserve turns the test override on: the park is tolerated, with the fallbacks listed below.",
-      ) +
-      sec(
-        "What the closed biomes lack (test fallbacks)",
-        `<ul class="dv-list">${D.closed
-          .notes()
-          .map((n) => `<li>${esc(n)}</li>`)
-          .join("")}</ul>`,
+        ),
+        "All ten biomes are real, open biomes: the sandbox skips the rank and the fee, nothing else changes.",
       ) +
       sec(
         "Weather",
@@ -541,9 +527,59 @@
               )
             : `<p class="dv-note">Nobody to edit.</p>`),
       )
-    );
+    ) + (D.nursery ? nurserySec() : "");
   }
   const mons1 = () => D.mons.achievements();
+
+  // ================= section of the Pokémon tab: the Nursery and eggs (js/park/dev-nursery.js) =================
+
+  function nurserySec() {
+    const p = park(),
+      pk = P.currentPark(p),
+      Nu = P.Nursery,
+      Cf = P.BreedingConfig;
+    const eggs = Nu.eggs(p);
+    const eggRows = eggs.length
+      ? `<table class="dv-tbl"><tbody>${eggs
+          .map(
+            (e) =>
+              `<tr data-egg-row="${e.id}"><th scope="row">#${e.id} ${esc(nameOf(e.dex))}</th><td>${e.prog}/${e.need} days ${tag(Nu.isReady(e) ? "ready" : Nu.etaText(Nu.etaSeconds(p, e)))} ${e.trait ? tag(Cf.TRAITS[e.trait].name) : ""} ${tag(e.pers)} ${tag(P.parkOf(p, e.park).name)}</td>
+          <td class="dv-btns">${btn("egProg", "Ready", e.id + "|ready")}${btn("egProg", "Half", e.id + "|half")}${btn("egHatch", "Hatch now", e.id)}${btn("egScene", "Hatch with the scene", e.id)}${btn("egDel", "Remove", e.id)}</td></tr>`,
+          )
+          .join("")}</tbody></table>`
+      : '<p class="dv-note">No eggs.</p>';
+    const resList = p.residents.map((r) => [r.id, `#${r.id} ${P.nameOf(r)} ${r.gender === "male" ? "♂" : "♀"}`]);
+    const a = +fv("egA", (p.residents[0] || {}).id || 0),
+      b = +fv("egB", (p.residents[1] || {}).id || 0);
+    const why = ui.egWhy;
+    const check = ui.egCheck;
+    return (
+      sec(
+        "Nursery and eggs",
+        `<p class="dv-note">${esc(pk.name)}: ${Nu.hasNursery(pk) ? `Nursery level ${Nu.levelOf(pk)}, eggs ${Nu.slots(p, pk).used}/${Nu.slots(p, pk).total}` : "no Nursery (giving an egg builds one)"}. The scenario "Nursery lab" sets everything up.</p>` +
+          eggRows +
+          row(
+            "Egg of",
+            inp("egSp", { ph: "name or number", size: 14, label: "Egg species" }),
+            sel("egTrait", [["", "no trait"], ...Cf.TRAIT_IDS.map((t) => [t, Cf.TRAITS[t].name])], "", "Trait"),
+            sel("egPers", S.PERSONALITIES.map((x) => [x, x]), "Calm", "Personality"),
+            `Progress ${num("egProgDays", 0, 0, 40)}`,
+            chk("egReady", "ready"),
+            btn("egGive", "Give the egg", "", "gold"),
+          ) +
+          row(`Days ${num("egDays", 10, 1, 300)}`, btn("egSkip", "Eggs develop (no tick)"), btn("egFF", "Fast-forward the park (real ticks)"), btn("egCool", "Reset all cooldowns")) +
+          row(
+            sel("egA", resList, a, "First parent"),
+            sel("egB", resList, b, "Second parent"),
+            btn("egPair", "Pair ignoring cooldowns and conditions"),
+            btn("egExplain", "Show the game's reasons"),
+          ) +
+          (why ? `<ul class="dv-list" data-eg-why>${why.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "") +
+          row(btn("egCheck", "Breeding self-check (every breedable species)", "", "gold"), check ? tag(check.ok ? `OK: ${check.checked} species, ${check.eggs} egg species, ${check.ms} ms` : `${check.failures.length} failed`, check.ok ? "" : "bad") : "") +
+          (check && !check.ok ? `<ul class="dv-list">${check.failures.slice(0, 20).map((x) => `<li>#${x.dex} ${esc(nameOf(x.dex))}: ${esc(x.why)}</li>`).join("")}</ul>` : ""),
+      )
+    );
+  }
 
   // ================= tab: evolution =================
 
@@ -612,6 +648,10 @@
       hour = fv("wHour", String(P.Wild.hourAt()));
     const v = D.expedition.wildPools({
       park: pk.id,
+      biome: fv("wBiome", ""),
+      q: fv("wQ", ""),
+      tier: fv("wTier", ""),
+      eligible: !!fv("wOk", false),
       rank,
       weather,
       hour: +hour,
@@ -625,8 +665,16 @@
           `<tr class="${r.meets.ok ? "" : "dv-off"}"><td>#${r.dex} ${esc(r.name)}${r.sighting ? " ★" : ""}${r.onTrail ? " ◆" : ""}</td><td>${esc(P.WildConfig.TIER[r.tier].label)}</td><td>${r.w}</td><td>${mark(r.meets.rank)} rank ${r.rank}</td><td>${r.when ? mark(r.meets.when) + " " + esc(r.when) : "always"}</td><td>${esc(r.temper)}</td></tr>`,
       )
       .join("");
+    const WCfg = P.WildConfig;
+    const kind = v.open ? "" : " (not open)";
     return sec(
-      `Wild pools (read-only): ${esc(B.get(v.biome).name)}${v.open ? "" : " (closed biome)"}`,
+      `Wild pools (read-only): ${esc((B.get(v.biome) || { name: v.biome }).name)}${kind}`,
+      row(
+        sel("wBiome", [["", "this park's biome"], ...WCfg.ALL.map((b) => [b, b])], "", "Biome"),
+        sel("wTier", [["", "all tiers"], ...WCfg.TIERS.map((t) => [t, WCfg.TIER[t].label])], "", "Tier"),
+        inp("wQ", { ph: "search name or #", size: 14, label: "Search" }),
+        chk("wOk", "only what the context lets through"),
+      ) +
       row(
         sel("wRank", [1, 2, 3, 4, 5].map((n) => [n, "rank " + n]), E.rank(park().rep), "Rank"),
         sel("wWeather", T.WALK_WEATHER.filter(Boolean).map((w) => [w, w]), "clear", "Weather"),
@@ -634,7 +682,7 @@
         `Seed ${num("wSeed", 1, 1, 2147483646)}`,
         btn("wShow", "Show the trail"),
       ) +
-        `<p class="dv-note">${v.rows.length} species: ${P.WildConfig.TIERS.map((t) => `${v.count[t]} ${P.WildConfig.TIER[t].label}`).join(", ")}. Trail of seed ${v.ctx.seed} (◆): ${v.trail.map((e) => esc(nameOf(e.dex)) + " (" + P.WildConfig.TIER[e.tier].label + ")").join(", ") || "none"}. Rare sighting (★): ${v.rare ? esc(nameOf(v.rare.dex)) + " (" + P.WildConfig.TIER[v.rare.tier].label + ")" : "none"}.</p>` +
+        `<p class="dv-note">${v.rows.length === v.total ? `${v.total} species` : `${v.rows.length} of ${v.total} species shown`}: ${P.WildConfig.TIERS.map((t) => `${v.count[t]} ${P.WildConfig.TIER[t].label}`).join(", ")}. Trail of seed ${v.ctx.seed} (◆): ${v.trail.map((e) => esc(nameOf(e.dex)) + " (" + P.WildConfig.TIER[e.tier].label + ")").join(", ") || "none"}. Rare sighting (★): ${v.rare ? esc(nameOf(v.rare.dex)) + " (" + P.WildConfig.TIER[v.rare.tier].label + ")" : "none"}.</p>` +
         `<div class="dv-scroll"><table class="dv-table"><tr><th>Species</th><th>Tier</th><th>Weight</th><th>Gate</th><th>Condition</th><th>Temper</th></tr>${body}</table></div>`,
       "Rows with ✗ are not let through by the chosen rank, weather or hour; the others are the candidates the trail is drawn from.",
     );
@@ -747,7 +795,7 @@
           ) +
           row(
             btn("xStart", "Start the expedition", "", "gold"),
-            `<span class="dv-note">Uses the real start rule from any park, closed biomes included. The weather and the hour (night = 20:00-05:59) choose the trip's wild Pokémon at departure: see Wild pools below.</span>`,
+            `<span class="dv-note">Uses the real start rule from any park, whatever its biome. The weather and the hour (night = 20:00-05:59) choose the trip's wild Pokémon at departure: see Wild pools below.</span>`,
           ),
       ) +
       wildPoolsSec(pk) +
@@ -1080,6 +1128,81 @@
     );
   }
 
+  // ================= tab: audio =================
+
+  /** Sound tools (js/park/dev-audio.js): any track, any cry, any effect, what is playing and how many voices are used. */
+  function tabAudio() {
+    const a = D.audio,
+      s = a.status(),
+      C = P.AudioConfig;
+    const dex = speciesFrom(val("auSp", "25")),
+      r = dex ? a.recipe(dex) : null;
+    const tracks = a.tracks().map((n) => [n, n]);
+    const effects = a.effects().map((n) => [n, n]);
+    const src = a.sources();
+    const yes = (v) => tag(v ? "yes" : "no", v ? "ok" : "");
+    return (
+      sec(
+        "What is playing",
+        `<table class="dv-table">
+          <tr><th scope="row">Scene</th><td>${esc(s.scene)} (back to: ${esc(s.back)})</td></tr>
+          <tr><th scope="row">Biome and weather</th><td>park ${esc(s.biome)} / ${esc(s.weather || "-")} · walk ${esc(s.walkBiome)} / ${esc(s.walkWeather)}</td></tr>
+          <tr><th scope="row">Music</th><td><b>${esc(s.track || "silence")}</b>${s.hold ? ` ${tag("held: " + s.hold, "warn")}` : ""}</td></tr>
+          <tr><th scope="row">Weather beds</th><td>${s.layers.length ? esc(s.layers.join(", ")) : "none"} <span class="dv-note">(asked: ${esc(s.layersWanted.join(", ") || "none")})</span></td></tr>
+          <tr><th scope="row">Voices</th><td>${s.voices.plays} effect plays · ${s.voices.sources}/${P.AudioConfig.MIX.maxSources} sources · ${s.voices.cries} cries</td></tr>
+          <tr><th scope="row">Music ducking</th><td>${Math.round(s.duckLevel * 100)}% ${s.ducks.length ? "(" + esc(s.ducks.join(", ")) + ")" : ""}</td></tr>
+          <tr><th scope="row">Engine</th><td>context ${yes(s.engine)} running ${yes(s.running)} park nodes ${yes(s.rigged)} muted ${yes(s.muted)}</td></tr>
+          <tr><th scope="row">Volumes</th><td>music ${Math.round(s.volumes.music * 100)} · effects ${Math.round(s.volumes.sfx * 100)} · cries ${Math.round(s.volumes.cries * 100)}</td></tr>
+          <tr><th scope="row">Counters</th><td>played ${s.stats.played} · dropped ${s.stats.dropped} · cries ${s.stats.cries}</td></tr>
+        </table>` +
+          row(btn("auRefresh", "Refresh"), btn("auMute", s.muted ? "Unmute" : "Mute", "", "ghost")),
+        "The browser starts sound after your first click: this panel's buttons count.",
+      ) +
+      sec(
+        "Music",
+        row(sel("auTrack", tracks, "pk_meadow", "Track"), btn("auPlay", "Play it", "", "gold"), btn("auRelease", "Back to the scene", "", "ghost")),
+        "Plays at once (a crossfade) and stays until released.",
+      ) +
+      sec(
+        "Cries",
+        row(
+          inp("auSp", { d: "25", ph: "name or number", size: 14, label: "Species" }),
+          btn("auCry", "Play its cry", "", "gold"),
+          sel("auSrc", [["synth", "synth"], ["file", `recording if listed (${src.files} listed)`]], src.current, "Cry source"),
+        ) +
+          (r
+            ? `<p class="dv-note">${esc(nameOf(dex))}: line of #${r.root}, stage ${r.stage}, ${esc(r.types.join("/"))}, ${r.f0} Hz, ${r.dur} s, contour <b>${esc(r.contourName)}</b>, layers ${esc(r.layers.map((l) => l[0] + " " + l[1]).join(", ") || "none")}, ${P.Cries.sources(r)} sources</p>`
+            : '<p class="dv-note">Not a species.</p>'),
+        "Plays for any species, even one the game would keep silent (unmet species never call in the game).",
+      ) +
+      sec(
+        "Effects",
+        row(sel("auFx", effects, "ui.open", "Effect"), btn("auSfx", "Play it", "", "gold"), btn("auBurst", "Burst of 60 (voice limits)", "60", "ghost")),
+        "Walk effects play here even when the scene is the park.",
+      ) +
+      sec(
+        "Scene and weather bed",
+        row(
+          sel("auScene", [["park", "park"], ["walk", "walk"], ["catch", "catch"], ["evolution", "evolution"]], s.scene, "Scene"),
+          btn("auScene", "Set the scene", "", "ghost"),
+          sel("auWx", Object.keys(C.WEATHER).map((w) => [w, w + (C.WEATHER[w].length ? " (" + C.WEATHER[w].map((x) => x[0]).join("+") + ")" : " (no bed)")]), "rain", "Weather"),
+          btn("auWx", "Set the weather", "", "ghost"),
+        ),
+        "The scene and weather the game sets come back by themselves at the next change (the park scene re-asks every frame).",
+      ) +
+      sec(
+        "Last events",
+        a.log().length
+          ? `<ul class="dv-list">${a
+              .log()
+              .reverse()
+              .map((e) => `<li>${esc(e.name)}${e.key && e.key !== e.name ? " → " + esc(e.key) : ""} ${tag(e.played ? "played" : "dropped" + (e.why ? ": " + e.why : ""), e.played ? "ok" : "")}</li>`)
+              .join("")}</ul>`
+          : '<p class="dv-note">Nothing yet.</p>',
+      )
+    );
+  }
+
   const TAB_FN = {
     res: tabRes,
     parks: tabParks,
@@ -1088,6 +1211,7 @@
     exp: tabExp,
     catch: tabCatch,
     tools: tabTools,
+    audio: tabAudio,
     save: tabSave,
     sc: tabSc,
   };
@@ -1197,8 +1321,8 @@
     // A select that changes what the screen shows (a resident, a park, a species field) redraws it.
     if (
       e.type === "change" &&
-      t.tagName === "SELECT" &&
-      ["editId", "evoId", "xPark", "q", "wRank", "wWeather", "wHour"].includes(k)
+      (t.tagName === "SELECT" || k === "wOk") &&
+      ["editId", "evoId", "xPark", "q", "wRank", "wWeather", "wHour", "wBiome", "wTier", "wOk"].includes(k)
     ) {
       if (k === "evoId" || k === "editId") ui.resId = +t.value;
       render();
@@ -1253,6 +1377,30 @@
     tab(arg) {
       ui.tab = arg;
     },
+    // audio
+    auRefresh: () => say(true, "Refreshed."),
+    auMute: () => say(D.audio.mute(), D.audio.status().muted ? "Muted" : "Sound on"),
+    auPlay() {
+      const r = D.audio.play(field("auTrack"));
+      say(r, r.ok ? "Playing " + field("auTrack") : r.why);
+    },
+    auRelease: () => say(D.audio.release(), "Back to the scene's own music"),
+    auCry(arg) {
+      const dex = speciesFrom(val("auSp", "25"));
+      D.audio.setSource(field("auSrc"));
+      const r = D.audio.cry(dex);
+      say(r, r.ok ? "Cry of " + nameOf(dex) : r.why);
+    },
+    auSfx() {
+      const r = D.audio.sfx(field("auFx"));
+      say(r, r.ok ? "Effect " + field("auFx") : r.why);
+    },
+    auBurst: (arg) => {
+      const r = D.audio.burst(+arg || 60);
+      say(true, `Burst: asked ${r.asked}, played ${r.played}, dropped ${r.dropped} (${r.voices.sources} sources at once), ${r.ms} ms`);
+    },
+    auScene: () => say(D.audio.scene(field("auScene")), "Scene " + field("auScene")),
+    auWx: () => say(D.audio.weather(field("auWx")), "Weather " + field("auWx")),
     gates(arg, el) {
       D.gates.set(el.checked);
       say(
@@ -1307,14 +1455,6 @@
           name: field("addName"),
         }),
       ),
-    closed: (arg, el) => (
-      D.closed.open(el.checked),
-      say(
-        true,
-        "Closed biomes " +
-          (el.checked ? "enabled (TEST ONLY)" : "closed again"),
-      )
-    ),
     wxSet: () => (
       D.weather.set(field("wxFor"), field("wxId")),
       say(true, "Weather fixed: " + field("wxId"))
@@ -1594,6 +1734,46 @@
       say(ui.mig, "Migration run")
     ),
     treeFind: () => say(true, "Search updated"),
+    // the Nursery and eggs (js/park/dev-nursery.js)
+    egGive() {
+      const dex = speciesFrom(val("egSp", String(ui.species || "25")));
+      if (!dex) return say(false, "Type a species name or number.");
+      const r = D.nursery.give({ dex, trait: field("egTrait"), pers: field("egPers"), prog: +val("egProgDays", 0), ready: field("egReady") === true });
+      say(r, r.ok ? `An egg of ${nameOf(dex)}` + (r.note ? ". " + r.note : "") : r.why);
+    },
+    egProg(arg) {
+      const [id, how] = arg.split("|");
+      const e = P.Nursery.eggs(park()).find((x) => x.id === +id);
+      say(D.nursery.setProgress(+id, how === "ready" ? "ready" : e ? e.need / 2 : 0), "Progress set");
+    },
+    egHatch: (arg) => say(D.nursery.hatch(+arg), "Hatched"),
+    egScene(arg) {
+      const e = P.Nursery.eggs(park()).find((x) => x.id === +arg);
+      if (!e) return say(false, "No such egg.");
+      e.prog = e.need;
+      P.commit(park());
+      closeAllPopups();
+      P.Nursery.canHatch(park(), e.id).ok ? G.ParkUI.nursery.hatch(e.id) : null;
+      say(true, "The hatch scene is playing");
+    },
+    egDel: (arg) => say(D.nursery.remove(+arg), "Removed"),
+    egSkip: () => say(D.nursery.skipDays(+val("egDays", 10)), "Eggs developed"),
+    egFF: () => say(D.nursery.fastForward(+val("egDays", 10)), "The park ticked"),
+    egCool: () => say(D.nursery.resetCooldowns(), "Cooldowns reset"),
+    egPair() {
+      const r = D.nursery.pair(+field("egA"), +field("egB"));
+      ui.egWhy = null;
+      say(r, r.ok ? "An egg was made" : r.why);
+    },
+    egExplain() {
+      const r = D.nursery.explain(+field("egA"), +field("egB"));
+      ui.egWhy = r.ok ? ["The game would allow this pair now: " + r.berries + " berries, " + r.days + " days."] : r.reasons;
+      say(true, r.ok ? "Allowed" : r.reasons.length + " reason(s)");
+    },
+    egCheck() {
+      ui.egCheck = D.nursery.selfCheck();
+      say(ui.egCheck.ok, ui.egCheck.ok ? `Self-check passed for ${ui.egCheck.checked} species` : ui.egCheck.failures.length + " species failed");
+    },
     // scenarios
     scLoad(arg) {
       const r = D.scenarios.apply(arg);

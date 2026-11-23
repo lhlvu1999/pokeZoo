@@ -55,6 +55,8 @@ G.Park.EvoConfig = (() => {
   // ---------------- habitats ----------------
 
   /** Park biome id -> evolution habitat id (evolutions.js G.EVOLUTION_HABITATS). */
+  // The new biomes of step 2 (swamp, highland, coast, desert) have no evolution habitat of their own: no evolution of the data asks for
+  // one, so they keep their own id here and evolve through the habitats they also host (the zones of a Swamp park count as forest / lake...).
   const HABITAT_ID = {
     meadow: "meadow",
     forest: "forest",
@@ -184,6 +186,55 @@ G.Park.EvoConfig = (() => {
       ["thunder_stone", 1],
       ["metal_coat", 1],
       ["razor_fang", 1],
+    ],
+    // The six regions of step 2: what is found at their sites follows what the land is known for.
+    power_circuit: [
+      ["thunder_stone", 3],
+      ["metal_coat", 2],
+      ["electirizer", 1],
+      ["up_grade", 1],
+      ["dubious_disc", 1],
+      ["protector", 1],
+    ],
+    cold_trail: [
+      ["ice_stone", 3],
+      ["dawn_stone", 1],
+      ["moon_stone", 1],
+      ["razor_claw", 1],
+      ["sweet", 1],
+      ["deep_sea_scale", 1],
+    ],
+    bog_walk: [
+      ["leaf_stone", 2],
+      ["moon_stone", 2],
+      ["dusk_stone", 2],
+      ["tart_apple", 1],
+      ["sweet_apple", 1],
+      ["peat_block", 1],
+    ],
+    ridge_trail: [
+      ["thunder_stone", 2],
+      ["fire_stone", 2],
+      ["dragon_scale", 1],
+      ["protector", 1],
+      ["razor_fang", 1],
+      ["sun_stone", 1],
+    ],
+    tidepool_path: [
+      ["water_stone", 3],
+      ["shiny_stone", 1],
+      ["deep_sea_tooth", 1],
+      ["deep_sea_scale", 1],
+      ["sweet", 1],
+      ["kings_rock", 1],
+    ],
+    oasis_road: [
+      ["sun_stone", 3],
+      ["fire_stone", 2],
+      ["dusk_stone", 1],
+      ["oval_stone", 1],
+      ["magmarizer", 1],
+      ["razor_claw", 1],
     ],
   };
 

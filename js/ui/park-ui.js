@@ -43,6 +43,7 @@ G.ParkUI = (() => {
     DexUI = G.ParkDexUI,
     StoreUI = G.ParkStoreUI,
     BagUI = G.ParkBagUI,
+    NurseryUI = G.ParkNurseryUI, // the Nursery, eggs, the pair-up flow and the hatch scene (js/ui/park-nursery-ui.js)
     Edit = G.ParkEditUI;
   const $ = (id) => document.getElementById(id);
   const esc = (s) =>
@@ -57,7 +58,13 @@ G.ParkUI = (() => {
           "'": "&#39;",
         })[c],
     );
-  const toast = (m, ms) => G.UI.toast(m, ms);
+  // Sound (js/park/audio.js, optional and never throwing): `snd` plays an effect by name; a message during a press tells the director
+  // the press may have been refused (an error chime, not the usual one).
+  const snd = (name, data) => P.Audio && P.Audio.onEvent(name, data);
+  const toast = (m, ms) => {
+    if (P.Audio) P.Audio.actToast();
+    return G.UI.toast(m, ms);
+  };
   // Pictures: the park's hand-made art when it was delivered, else the code-drawn icon (js/park/art-ui.js). `ico` takes the
   // old code-drawn names too, so every call keeps working; `label` is the alt text of an icon that carries meaning.
   const AUI = P.ArtUI;
@@ -110,13 +117,21 @@ G.ParkUI = (() => {
   /** Placeholder for an animated sprite; hydrate() turns it into a live canvas. */
   const spr = (dex, size, o = {}) =>
     `<canvas width="${size}" height="${o.h || size}" data-dex="${dex}" data-scale="${o.scale || 2}" data-dir="${o.dir || 0}"${o.key ? ` data-key="${o.key}"` : ""}></canvas>`;
-  /** The catch scene's backdrop (scenes/<biome>.png) when it was delivered; until then the flat colours of the CSS. */
+  /** The catch scene's backdrop (scenes/<biome>.png) when it was delivered; until then the code-drawn one (art-ui.js sceneFallback). */
   function paintScenes(root) {
-    root.querySelectorAll("[data-scene]:not(.art)").forEach((el) => {
+    root.querySelectorAll("[data-scene]:not(.art), [data-scene].fallback").forEach((el) => {
       const u = AUI && AUI.sceneUrl(el.dataset.scene);
       if (u) {
         el.style.backgroundImage = `url("${u}")`;
+        el.classList.remove("fallback");
         el.classList.add("art");
+      } else if (AUI && AUI.sceneFallback && !el.classList.contains("fallback")) {
+        // No delivered backdrop: the code-drawn one (a gradient, the silhouette of the distance and a ground strip)
+        const f = AUI.sceneFallback(el.dataset.scene);
+        if (f) {
+          el.style.backgroundImage = f;
+          el.classList.add("art", "fallback");
+        }
       }
     });
   }
@@ -242,10 +257,12 @@ G.ParkUI = (() => {
    */
   function parkAlert(pk) {
     const waiting = p.pending.filter((w) => w.park === pk.id).length;
+    const eggs = NurseryUI.readyEggs(p, pk).length; // eggs ready to hatch in its Nursery
     return {
       upkeep: !!pk.upkeep.short,
       waiting,
-      any: !!pk.upkeep.short || waiting > 0,
+      eggs,
+      any: !!pk.upkeep.short || waiting > 0 || eggs > 0,
     };
   }
   /** The parks other than the one on screen that need attention. */
@@ -263,6 +280,8 @@ G.ParkUI = (() => {
         text: "evolution ready",
         tip: `${readyCount === 1 ? "A Pokémon" : readyCount + " Pokémon"} can evolve now`,
       });
+    const egg = NurseryUI.alertEntry(p);
+    if (egg) out.push(egg);
     if (p.pending.length)
       out.push({
         id: "home",
@@ -315,21 +334,31 @@ G.ParkUI = (() => {
           s.id === "evolve"
             ? readyCount
             : s.id === "park"
-              ? otherAlerts().length
+              ? otherAlerts().length +
+                (NurseryUI.readyEggs(p, cur()).length ? 1 : 0) // an egg ready here counts too: the Nursery card is in the Park popup
               : 0;
         if (s.act) {
           // The Edit launcher: off (with the reason) during an expedition; pressing it anyway says why.
           const can = Edit.canEnter();
           return `<button type="button" class="pk-btab ${can.ok ? "" : "off"}" data-act="${s.act}" ${can.ok ? "" : `aria-disabled="true" data-why="${esc(can.why)}" title="${esc(can.why)}"`} aria-label="${s.label}${can.ok ? ": edit the park" : ": not available, " + esc(can.why)}">${ico(s.icon, 20)}<span class="pk-lbl">${s.label}</span></button>`;
         }
+        const eggsHere = NurseryUI.readyEggs(p, cur()).length,
+          others = otherAlerts().length;
         const note =
           s.id === "park"
-            ? `, ${n} other ${n === 1 ? "park needs" : "parks need"} attention`
+            ? `, ${[
+                others ? `${others} other ${others === 1 ? "park needs" : "parks need"} attention` : "",
+                eggsHere ? `${eggsHere} ${eggsHere === 1 ? "egg is" : "eggs are"} ready to hatch` : "",
+              ]
+                .filter(Boolean)
+                .join(", ")}`
             : `, ${n} ready`;
         return `<button type="button" class="pk-btab" data-act="open" data-arg="${s.id}" aria-haspopup="dialog" aria-label="${s.label}${n ? note : ""}">${ico(s.icon, 20)}<span class="pk-lbl">${s.label}</span>${n ? `<span class="pk-count">${n}</span>` : ""}</button>`;
       }).join(""),
     );
-    put($("park-bar-alerts"), alertList().map(alertHtml).join(""));
+    const alerts = alertList();
+    put($("park-bar-alerts"), alerts.map(alertHtml).join(""));
+    snd("ui.alerts", { ids: alerts.map((a) => a.id) }); // a chime when a new alert appears
     put($("park-bar-stats"), statsHtml());
   }
 
@@ -557,6 +586,7 @@ G.ParkUI = (() => {
     },
   };
   Object.assign(POPUPS, Edit.POPUPS); // the shop, the summary of Done and the discard confirmation of the edit mode
+  Object.assign(POPUPS, NurseryUI.POPUPS); // the Nursery, the pair-up flow and the hatch scene
 
   const stack = []; // the open popups; the last one is the live one
   let popupSeq = 0;
@@ -637,6 +667,7 @@ G.ParkUI = (() => {
   function dexNews() {
     const news = P.Dex.takeNews();
     if (!news.length) return "";
+    snd("park.research");
     const rp = news.reduce((t, x) => t + x.rp, 0),
       rep = news.reduce((t, x) => t + x.rep, 0);
     const gain = [
@@ -654,6 +685,8 @@ G.ParkUI = (() => {
   function render() {
     if (!p) return;
     refreshReady();
+    const eggNews = NurseryUI.readyNews(p);
+    if (eggNews) toast(eggNews, 4500);
     const news = dexNews();
     if (news) toast(news, 4500);
     renderBar();
@@ -694,6 +727,7 @@ G.ParkUI = (() => {
     stack.push(e);
     syncPopups();
     renderPopup(e);
+    snd("ui.popup", { id, arg, replace: !!o.replace }); // the soft open, and the cry of a profile or a Pokédex entry
     if (e.el.isConnected && stack.includes(e)) {
       const dlg = e.el.querySelector(".pk-dialog");
       if (!(
@@ -719,6 +753,7 @@ G.ParkUI = (() => {
     dispose(e);
     syncPopups();
     if (!wasTop) return;
+    if (e.id !== "evolving") snd("ui.close"); // (the evolution scene has its own sounds)
     const t = topPopup();
     render(); // the numbers may have changed while the popup was open
     if (!restore) return;
@@ -764,6 +799,11 @@ G.ParkUI = (() => {
       const short = p.parks.find((x) => x.upkeep.short);
       if (short && !cur().upkeep.short) showPark(short.id);
       return openPopup("park", undefined, { returnKey });
+    }
+    if (kind === "nursery") {
+      // Show the park whose egg is ready, when the one on screen has none.
+      const pk = NurseryUI.readyPark(p);
+      if (pk && pk.id !== cur().id) showPark(pk.id);
     }
     openPopup(kind, undefined, { returnKey });
   }
@@ -915,7 +955,7 @@ G.ParkUI = (() => {
   const storeFullNote = (c) =>
     c.ok
       ? ""
-      : `<p class="pk-muted" data-why-store>${esc(c.why)}</p>${c.full ? `<div class="pk-actions"><button type="button" class="btn small" data-act="push" data-arg="storage">Open Storage…</button></div>` : ""}`;
+      : `<p class="pk-muted" data-why-store>${esc(c.why)}</p>${c.full ? `<div class="pk-actions"><button type="button" class="btn small" data-act="push" data-arg="storage">${ico("storage", 14)} Open Storage…</button></div>` : ""}`;
 
   /** Newcomers that have no home yet: the player picks a park (with the reasons shown) or sends them to Storage. */
   function pendingCard() {
@@ -1001,6 +1041,11 @@ G.ParkUI = (() => {
       <div class="pk-rename"><input id="pk-name" class="field" maxlength="${P.NAME_MAX}" value="${esc(pk.name)}" aria-label="Park name" spellcheck="false">
         <button class="btn small" data-act="rename">Rename</button></div>
       <p class="pk-muted">${esc(bio.blurb)}</p>
+      <ul class="pk-limits pk-brief">
+        <li><b>Species</b> <span class="pk-muted">${esc(bio.brief.species)}</span></li>
+        <li><b>Climate</b> <span class="pk-muted">${esc(bio.brief.weather)}</span></li>
+        <li><b>Challenge</b> <span class="pk-muted">${esc(bio.brief.challenge)} ${(G.Explore.Config.BIOMES[bio.id] || {}).landmark ? ` Landmark: ${esc(G.Explore.Config.BIOMES[bio.id].landmark)}.` : ""}</span></li>
+      </ul>
       <ul class="pk-limits">
         <li><b>Size</b> ${sz.step}/${sz.max} <span class="pk-muted">${sz.w} x ${sz.h} tiles${sz.atMax ? "; the largest this park can be" : `; next: ${sz.next.w} x ${sz.next.h} tiles, +${sz.next.space} space for ${sz.next.price} coins (rank ${sz.next.rank}), in Land and buildings`}</span></li>
         <li><b>Space</b> ${hl.capacity.used}/${hl.capacity.max} <span class="pk-muted">size units; base ${def.capacity}${sz.space.size ? `, +${sz.space.size} from park size` : ""}${pk.habitats[pk.biome].fence ? `, +${def.fenceCapacity} fence` : `, +${def.fenceCapacity} when the fence is repaired`}; up to ${sz.space.cap} from the habitat and its size alone</span></li>
@@ -1173,7 +1218,7 @@ G.ParkUI = (() => {
         <p class="pk-muted">Lives in ${esc(pk.name)}. ${esc(fit.text)}</p>
         <p class="pk-muted">Happiness follows the park's health (${hl.label}, ${hl.overall}%). On duty it recovers stamina at half speed.</p>
         <div class="pk-actions">${away(r) ? "" : dutyBtn + (p.expedition ? "" : teamBtn) + moveBtn}${storeBtn}${dexBtn}</div>${storeWhy}
-        ${evo}${EvUI.bonding(p, r)}</div>`;
+        ${NurseryUI.profileBlock(p, r)}${evo}${EvUI.bonding(p, r)}</div>`;
   }
   /** One line on what a release pays and why it may pay less (the repeat row and the daily limit of Economy.RELEASE). */
   function rewardNote(rw, speciesName) {
@@ -1234,7 +1279,7 @@ G.ParkUI = (() => {
   /** Residents popup: the jobs and the roster of the park on screen; a resident opens its profile on top. */
   function residentsBody() {
     const c = St.capacity(p);
-    return `<div class="pk-actions pk-links"><button type="button" class="btn small" data-act="push" data-arg="storage" aria-label="Storage, ${c.used} of ${c.total} slots used">${ico("storage", 16)} Storage <span class="pk-chip">${c.used}/${c.total}</span></button></div>${jobsCard()}<div class="pk-card"><h3>Residents <span class="pk-muted">${here().length} in ${esc(cur().name)}</span></h3>${
+    return `<div class="pk-actions pk-links"><button type="button" class="btn small" data-act="push" data-arg="storage" aria-label="Storage, ${c.used} of ${c.total} slots used">${ico("storage", 16)} Storage <span class="pk-chip">${c.used}/${c.total}</span></button>${NurseryUI.residentsLink(p, cur())}</div>${jobsCard()}<div class="pk-card"><h3>Residents <span class="pk-muted">${here().length} in ${esc(cur().name)}</span></h3>${
       here().length
         ? `<p class="pk-muted">Select a Pokémon to see its profile.</p>${rosterCells("select")}`
         : '<p class="pk-muted">Nobody lives here yet. Move residents in from another park or lead an expedition from here.</p>'
@@ -1282,6 +1327,7 @@ G.ParkUI = (() => {
       ) +
       goalsCard() +
       habitatCard(hl) +
+      NurseryUI.parkCard(p, pk) +
       `<div class="pk-actions pk-links">
           <button type="button" class="btn small" data-act="goto" data-arg="environment">Environment…</button>
           <button type="button" class="btn small" data-act="goto" data-arg="land">Land and buildings…</button>
@@ -1339,6 +1385,7 @@ G.ParkUI = (() => {
           <p><b>${esc(rk.name)}</b></p>
           <div class="pk-rep wide"><span class="bar"><i style="width:${rk.pct}%"></i></span></div>
           <p class="pk-muted">Reputation ${Math.floor(p.rep)} · ${toNext}. Rank unlocks more parks. It is earned from new residents, catches, expedition returns and thriving parks.</p></div>
+        ${P.Audio ? P.Audio.settingsHtml() : ""}
         <div class="pk-card"><h3>Account</h3><p class="pk-muted" translate="no">${acct}</p>
           <div class="pk-actions">${G.DB.mode === "cloud" && !G.DB.guest ? '<button type="button" class="btn small" data-act="save">Save</button>' : ""}
             <button type="button" class="btn small ghost" data-act="logout">Log out</button></div></div>`;
@@ -1881,6 +1928,12 @@ G.ParkUI = (() => {
         done();
         return;
       }
+      // the sound of each event: a hit, a ball shaking, caught, escaped, knocked out (its cry joins the caught one)
+      snd("catch." + e.t, {
+        dex: p.expedition && p.expedition.enc ? p.expedition.enc.dex : 0,
+        ok: e.ok,
+        tier: e.tier,
+      });
       let wait = 450;
       if (e.t === "ally-attack") {
         const s = sp["ally-" + e.id];
@@ -1934,7 +1987,25 @@ G.ParkUI = (() => {
 
   // ---------------- clicks ----------------
 
+  /**
+   * Every press comes through here. The sound buttons are the audio director's own; any other press plays its sound when it ENDS (a rule
+   * that was refused plays the error chime, see js/park/audio.js), and a press that is ignored or only explains itself is quiet.
+   */
   function act(el) {
+    if (P.Audio && P.Audio.handleAct(el)) return;
+    if (busy && el.dataset.act !== "logout") return;
+    if (el.getAttribute && el.getAttribute("aria-disabled") === "true") {
+      snd("ui.error");
+      return actInner(el);
+    }
+    const end = P.Audio ? P.Audio.actBegin(el) : null;
+    try {
+      actInner(el);
+    } finally {
+      if (end) end();
+    }
+  }
+  function actInner(el) {
     const a = el.dataset.act,
       id = +el.dataset.id,
       arg = el.dataset.arg;
@@ -1954,6 +2025,7 @@ G.ParkUI = (() => {
         if (arg === "move") moveErr = "";
         if (arg === "release") relAck = false;
         if (arg === "storepark") storeErr = "";
+        if (arg === "pairup") NurseryUI.pairStart(id); // the flow starts with this resident picked (from a profile) or empty
         if (arg === "storage" && isOpen("storage")) return showStorage(0); // one Storage at a time
         pushPopup(arg, id || undefined, { returnKey: focusKey(el) });
         break;
@@ -2365,6 +2437,7 @@ G.ParkUI = (() => {
         break;
       default:
         if (Edit.handles(a)) Edit.act(a, el); // the edit mode: toolbar, selection panel, shop, summary
+        else if (NurseryUI.handles(a)) NurseryUI.act(a, el); // the Nursery: pairing, care, hatching, upgrade
         break;
     }
   }
@@ -2387,8 +2460,10 @@ G.ParkUI = (() => {
     render();
     // The scene opens on top of the popup the evolution was confirmed in, and returns to it when it ends.
     const scene = pushPopup("evolving", { label, from, to });
+    if (P.Audio) P.Audio.setScene("evolution"); // the music fades out for the charge; the park theme comes back after
     EvUI.playScene(scene.body, from, to, () => {
       closeEntry(scene);
+      if (P.Audio) P.Audio.setScene("park");
       const bits = [];
       if (res.consumed.length)
         bits.push(`used ${res.consumed.map(Ev.itemName).join(", ")}`);
@@ -2494,6 +2569,7 @@ G.ParkUI = (() => {
       html += `<p class="center">${esc(S.name(x.dex))}: ${esc(x.why)}</p>`;
     if (r.knockouts)
       html += `<p class="center">${ico("up")} ${r.knockouts} Pokémon ${r.knockouts === 1 ? "was" : "were"} knocked out and ran off (no catch): the research, berries and experience are in the totals above.</p>`;
+    if (r.egg) html += `<p class="center" data-trip-egg>${ico("icon-egg")} ${esc(r.egg.line)}</p>`;
     if (r.rescued.length)
       html += `<p class="center">${ico("heart")} The team helped a hurt ${r.rescued.map((x) => esc(S.name(+x.dex))).join(", ")}: a new bond.</p>`;
     // Achievements the team earned (some evolutions ask for them).
@@ -2518,33 +2594,68 @@ G.ParkUI = (() => {
   const popupClose =
     '<div class="row" style="justify-content:center;margin-top:12px"><button class="btn ghost" data-act="popup-close">Close</button></div>';
 
-  /** "Open a new park": requirements with their state, the biomes (taken or closed ones explain why), a name. */
+  /** The three groups of the unlock flow, in the order of biomes.js `group`: [id, title, one line]. */
+  const BIOME_GROUPS = [
+    [
+      "starter",
+      "Starter biomes",
+      "The four classic habitats: open from the first ranks.",
+    ],
+    [
+      "advanced",
+      "Advanced biomes",
+      "Power and cold climates for Electric, Steel and Ice species.",
+    ],
+    [
+      "new",
+      "New biomes",
+      "Species that live nowhere else, with their own weather and terrain.",
+    ],
+  ];
+
+  /** "Open a new park": the ten biomes in three groups (each with its rank, fee and a short description), requirements, a name. */
   function unlockHtml() {
-    const need = E.nextPark(p);
-    if (need.max)
-      return `<p class="center">${esc(need.reasons[0])}</p>${popupClose}`;
+    const slot = E.nextPark(p);
+    if (slot.max)
+      return `<p class="center">${esc(slot.reasons[0])}</p>${popupClose}`;
     const chip = (ok) =>
       `<span class="pk-chip ${ok ? "ok" : "no"}">${ok ? "Met" : "Not yet"}</span>`;
     const owned = new Set(p.parks.map((x) => x.biome));
-    const biomes = B.LIST.map((b) => {
+    const button = (b) => {
+      const need = E.nextPark(p, b.id);
       const state = owned.has(b.id)
         ? "You already run a park in this biome."
         : !b.enabled
           ? "Not open yet: planned for a later update."
           : "";
+      const price = `${chip(need.haveRank)} Rank ${need.rank} (${esc(need.rankName)}) · ${chip(need.haveCoins)} ${need.cost} coins`;
       const facts = `Space ${b.habitat.capacity} · Land ${b.land} slots · Upkeep ${costText(b.upkeep)} a day · ${B.REGIONS[b.region].name}`;
-      return `<button class="btn pk-opt ${unlockPick === b.id ? "sel" : ""}" data-act="unlock-pick" data-arg="${b.id}" ${state ? "disabled" : ""}>${emb(b, 24)} ${esc(b.name)}
-        <small>${esc(state || b.blurb)}</small><small>${esc(facts)}</small></button>`;
+      const br = b.brief;
+      return `<button class="btn pk-opt ${unlockPick === b.id ? "sel" : ""}" data-act="unlock-pick" data-arg="${b.id}" data-biome="${b.id}" ${state ? "disabled" : ""}>${emb(b, 24)} ${esc(b.name)}
+        <small>${esc(state || b.blurb)}</small>
+        <small><b>Species</b> ${esc(br.species)}</small><small><b>Weather</b> ${esc(br.weather)}</small><small><b>Challenge</b> ${esc(br.challenge)}</small>
+        <small>${esc(facts)}</small>${state ? "" : `<small class="pk-need">${price}</small>`}</button>`;
+    };
+    const groups = BIOME_GROUPS.map(([id, title, line]) => {
+      const list = B.LIST.filter((b) => b.group === id);
+      return list.length
+        ? `<h4 class="pk-biome-group" data-group="${id}">${title} <span class="pk-muted">${esc(line)}</span></h4><div class="pk-biomes">${list.map(button).join("")}</div>`
+        : "";
     }).join("");
     const pick = unlockPick && P.canUnlock(p, unlockPick);
+    const need = E.nextPark(p, unlockPick || null); // the chosen biome's own rank and fee are part of the price
     const label = unlockPick
       ? `Open the ${B.get(unlockPick).name} park for ${need.cost} coins`
       : "Choose a biome first";
+    const part =
+      need.biome && (need.biome.rank > need.slot.rank || need.biome.fee)
+        ? ` <span class="pk-muted">(park slot ${need.slot.cost} + ${B.get(unlockPick).name} ${need.biome.fee})</span>`
+        : "";
     return `<p>${chip(need.haveRank)}<b>Reputation rank ${need.rank}</b>: ${esc(need.rankName)} <span class="pk-muted">(you are ${esc(E.rankOf(p.rep))})</span></p>
-      <p>${chip(need.haveCoins)}<b>${need.cost} coins</b> <span class="pk-muted">(you have ${Math.floor(p.coins)})</span></p>
+      <p>${chip(need.haveCoins)}<b>${need.cost} coins</b>${part} <span class="pk-muted">(you have ${Math.floor(p.coins)})</span></p>
       ${need.reasons.length ? `<p class="pk-muted">Locked for now. ${esc(need.reasons.join(" "))} Rank grows with new residents, catches, expedition returns and thriving parks.</p>` : ""}
-      <p class="pk-muted">Each park has its own biome, space, land, upkeep and expedition region. Coins, berries and your team are shared.</p>
-      <div class="pk-biomes">${biomes}</div>
+      <p class="pk-muted">One park per biome, up to ${E.MAX_PARKS} parks (you run ${p.parks.length}). Each park has its own biome, space, land, upkeep and expedition region. Coins, berries and your team are shared. Each next park costs more; some biomes ask for a higher rank and a fee of their own.</p>
+      ${groups}
       <input id="pk-new-name" class="field" maxlength="${P.NAME_MAX}" placeholder="Park name (optional)" spellcheck="false" aria-label="Park name" value="${esc(unlockName)}">
       <div class="row" style="justify-content:center;margin-top:12px;gap:8px"><button class="btn gold" data-act="unlock-confirm" ${pick && pick.ok ? "" : "disabled"}>${esc(label)}</button>
         <button class="btn ghost" data-act="popup-close">Cancel</button></div>`;
@@ -2801,7 +2912,7 @@ G.ParkUI = (() => {
       ) +
       EvUI.list(p) +
       `<div class="pk-actions pk-links"><button type="button" class="btn small" data-act="goto" data-arg="workshop">Workshop and items…</button>
-        <button type="button" class="btn small" data-act="goto" data-arg="bag">Bag…</button>
+        <button type="button" class="btn small" data-act="goto" data-arg="bag">${ico("bag", 14)} Bag…</button>
         <button type="button" class="btn small" data-act="goto" data-arg="achievements">Achievements…</button></div>`
     );
   }
@@ -2980,6 +3091,8 @@ G.ParkUI = (() => {
       Math.ceil((P.TICK_MS - (Date.now() - p.tickAt)) / 1000),
     );
     const sz = P.sizeInfo(p, cur().id);
+    if (P.Audio)
+      P.Audio.syncPark(cur().biome, B.weatherNow(cur().biome, cur().seed).id); // the theme and weather beds follow the park on screen
     $("park-hint").textContent = Edit.active
       ? editHint
       : preview
@@ -3494,6 +3607,30 @@ G.ParkUI = (() => {
     G.Icons.installCss();
     watchArt();
     EvUI.init({ esc, spr, ico, itm, emb, bar, name });
+    NurseryUI.init({
+      park: () => p,
+      cur,
+      esc,
+      spr,
+      ico,
+      bar,
+      strip,
+      stat,
+      name,
+      toast,
+      render,
+      changed,
+      commit: () => P.commit(p),
+      push: (id, arg) => pushPopup(id, arg),
+      goto: (id, arg) => gotoPopup(id, arg),
+      close: () => closePopup(),
+      popupIds: () => stack.map((e) => e.id),
+      closeEntry: (e) => closeEntry(e),
+      showPark,
+      select: (id) => R.select(id),
+      arrive: (id) => arrivals.add(id),
+      sync: syncScene,
+    });
     DexUI.init({ esc, spr, ico, itm, emb, bar, strip, stat, park: () => p });
     StoreUI.init({
       esc,
@@ -3634,6 +3771,8 @@ G.ParkUI = (() => {
     POPUPS,
     /** The edit mode (js/ui/park-edit-ui.js): enter(), exit(commit), active, session, state, ghost(). */
     edit: Edit,
+    /** The Nursery screens (js/ui/park-nursery-ui.js). */
+    nursery: NurseryUI,
     get report() {
       return lastReport;
     },

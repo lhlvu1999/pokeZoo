@@ -224,7 +224,10 @@ G.Progress = (() => {
   /** Titles you own (from earned achievements). */
   function titles() {
     const s = G.DB.save;
-    return G.AchDefs.LIST.filter(a => a.title && s && s.ach && s.ach[a.id]).map(a => a.title);
+    const earned = G.AchDefs.LIST.filter(a => a.title && s && s.ach && s.ach[a.id]).map(a => a.title);
+    // Titles the park earned (js/link/link.js): they join the same list; nothing here changes combat.
+    const park = G.Link ? G.Link.titles(s).map(t => t.title).filter(t => !earned.includes(t)) : [];
+    return earned.concat(park);
   }
 
   /** Unclaimed mission rewards (for the menu notice). */

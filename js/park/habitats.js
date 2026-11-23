@@ -60,6 +60,17 @@ G.Park.Habitats = (() => {
       upkeep: 1,
       fx: { rest: 0.5 },
       text: 'Every resident recovers +0.5 stamina per day (costs 1 coin a day to run).'
+    },
+    // The Nursery (design doc 7, nursery.js): one per park, from reputation rank 2. It holds eggs (slots grow with its level and the
+    // park's size) and has no daily effect of its own. Its numbers (price, rank, levels, upkeep) are BreedingConfig.NURSERY.
+    nursery: {
+      art: 'nursery',
+      name: 'Nursery',
+      cost: 150,
+      rank: 2,
+      upkeep: 1,
+      fx: {},
+      text: 'Pair two friendly residents and raise their eggs (costs 1 coin a day to run; upgrades hold more eggs and hatch them faster).'
     }
   };
 
@@ -143,7 +154,8 @@ G.Park.Habitats = (() => {
     for (const r of onDuty(p, pk)) {
       const sk = S().skill(r.dex);
       if (!sk) continue;
-      for (const k in sk.fx) fx[k] += sk.fx[k];
+      const jm = G.Park.Traits ? G.Park.Traits.jobMul(r) : 1; // green_thumb: its job gives a little more (traits.js)
+      for (const k in sk.fx) fx[k] += sk.fx[k] * jm;
       who.push({
         name: r.nick || S().name(r.dex),
         skill: sk.name,
@@ -167,7 +179,7 @@ G.Park.Habitats = (() => {
       size = grown(pk).upkeep;
     const dec = D() ? D().upkeepOf(pk) : { coins: 0, berries: 0 }; // lamps, heaters, feeders... (decor-config.js)
     return {
-      coins: Math.round((base.coins + size.coins + pk.buildings.reduce((t, id) => t + BUILDINGS[id].upkeep, 0) + dec.coins) * 100) / 100,
+      coins: Math.round((base.coins + size.coins + pk.buildings.reduce((t, id) => t + (id === 'nursery' ? G.Park.Nursery.upkeepOf(pk) : BUILDINGS[id].upkeep), 0) + dec.coins) * 100) / 100,
       berries: Math.round((base.berries + size.berries + dec.berries) * 100) / 100
     };
   }
@@ -361,6 +373,7 @@ G.Park.Habitats = (() => {
     const b = BUILDINGS[id];
     if (!b) return { ok: false, why: 'Unknown building.' };
     if (pk.buildings.includes(id)) return { ok: false, why: `The ${b.name} is already built here.` };
+    if (b.rank && G.Park.Economy.rank(p.rep) < b.rank) return { ok: false, why: `Needs reputation rank ${b.rank} (${G.Park.Economy.rankName(b.rank)}); you are ${G.Park.Economy.rankOf(p.rep)}.` };
     const l = land(pk);
     if (l.used >= l.total) return { ok: false, why: `${pk.name} has no free land (${l.used}/${l.total} slots used).` };
     if (!G.Park.Economy.can(p, b.cost)) return { ok: false, why: `You need ${b.cost} coins.` };
@@ -373,6 +386,7 @@ G.Park.Habitats = (() => {
     if (!c.ok) return c;
     G.Park.Economy.add(p, 'coins', -c.cost);
     pk.buildings.push(id);
+    if (id === 'nursery') pk.nursery = 1; // level 1 (nursery.js)
     return c;
   }
 

@@ -256,7 +256,7 @@ G.Park.Evolution = (() => {
     const steps = exp.steps != null ? exp.steps : nodes * EC().COUNT.stepsPerNode;
     for (const r of team) {
       P().gainXp(r, EC().XP.expedition[exp.how] || 0);
-      r.friend = Math.min(100, r.friend + (EC().BOND.expedition[exp.how] || 0));
+      r.friend = Math.min(100, r.friend + P().Traits.bond(r, EC().BOND.expedition[exp.how] || 0));
       const got = [];
       if (r === team[0] && steps > 0) got.push(...onSteps(r, steps));
       if (nodes >= 1)
@@ -295,7 +295,7 @@ G.Park.Evolution = (() => {
       };
     if (p.berries < 1)
       return { ok: false, why: "You have no berries to share." };
-    const gain = EC().BOND.berry.find(([below]) => r.friend < below)[1];
+    const gain = P().Traits.bond(r, EC().BOND.berry.find(([below]) => r.friend < below)[1]); // quick bond: +25%
     E().add(p, "berries", -1);
     r.friend = Math.min(100, Math.floor(r.friend) + gain);
     return { ok: true, gain };
@@ -359,7 +359,7 @@ G.Park.Evolution = (() => {
         0,
         Math.round((r.stamina - EC().EXCHANGE.stamina) * 10) / 10,
       );
-      r.friend = Math.min(100, Math.floor(r.friend) + EC().BOND.exchange);
+      r.friend = Math.min(100, Math.floor(r.friend) + P().Traits.bond(r, EC().BOND.exchange));
       earned[r.id] = grantAll(r, ["bond_trade", "trade_with:" + slug(o.dex)]);
       note(r, { k: "bond", from: r.dex, to: o.dex, park: r.park });
     }

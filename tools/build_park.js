@@ -36,7 +36,7 @@ function stripDev(html) {
   return html.slice(0, a) + html.slice(b + DEV_END.length).replace(/^[ \t]*\r?\n/, '');
 }
 // js/explore/*: the real-time expedition module, loaded in this order (never dev.js: that is its own test page).
-const EXPLORE = ['config', 'rng', 'mapgen', 'status', 'traversal', 'supplies', 'hazards', 'camps', 'abilities', 'team', 'wild', 'objectives', 'session', 'hud', 'render'].map(f => `js/explore/${f}.js`);
+const EXPLORE = ['config', 'rng', 'mapgen', 'status', 'traversal', 'supplies', 'hazards', 'camps', 'abilities', 'team', 'wild', 'objectives', 'session', 'markers', 'hud', 'render'].map(f => `js/explore/${f}.js`);
 const STYLES = ['css/style.css', 'css/park.css', 'css/explore.css'];
 
 function build({ expose = false, force = false, minify = true, root = ROOT } = {}) {
@@ -54,6 +54,13 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/data/pokedex.js', 'js/data/evolutions.js'],
     ['js/data/evolutions.js', 'js/data/evolution-rules.js'],
     ['js/data/evolution-rules.js', 'js/park/species-park.js'],
+    // Eggs: the generated data and the numbers before the rules; the rules before the page (park.js reads Nursery and Traits when it runs).
+    ['js/data/breeding.js', 'js/park/breeding.js'],
+    ['js/park/breeding-config.js', 'js/park/breeding.js'],
+    ['js/park/breeding-config.js', 'js/park/nursery.js'],
+    ['js/park/nursery.js', 'js/ui/park-nursery-ui.js'],
+    ['js/park/egg-art.js', 'js/ui/park-nursery-ui.js'],
+    ['js/ui/park-nursery-ui.js', 'js/ui/park-ui.js'],
     ['js/park/evolution-config.js', 'js/park/species-park.js'],
     ['js/park/park.js', 'js/park/evolution.js'],
     ['js/park/evolution.js', 'js/ui/park-ui.js'],
@@ -123,7 +130,30 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/park/storage.js', 'js/ui/park-store-ui.js'],
     ['js/park/bag.js', 'js/ui/park-bag-ui.js'],
     ['js/ui/park-store-ui.js', 'js/ui/park-ui.js'],
-    ['js/ui/park-bag-ui.js', 'js/ui/park-ui.js']
+    ['js/ui/park-bag-ui.js', 'js/ui/park-ui.js'],
+    // Sound: the game's engine first (the director asks it for the first track at load), then the numbers, the effect recipes, the cries
+    // (they use the recipes' seeded generator), the scores, then the director, before the screens and the walk host that call it.
+    ['js/core/audio.js', 'js/park/audio.js'],
+    ['js/park/audio-config.js', 'js/park/sfx.js'],
+    ['js/park/audio-config.js', 'js/park/cries.js'],
+    ['js/park/sfx.js', 'js/park/cries.js'],
+    ['js/park/audio-config.js', 'js/park/music.js'],
+    ['js/park/sfx.js', 'js/park/audio.js'],
+    ['js/park/cries.js', 'js/park/audio.js'],
+    ['js/park/music.js', 'js/park/audio.js'],
+    ['js/park/audio.js', 'js/ui/park-ui.js'],
+    ['js/park/audio.js', 'js/ui/park-edit-ui.js'],
+    ['js/park/audio.js', 'js/ui/park-evo-ui.js'],
+    ['js/park/audio.js', 'js/park/explore-host.js'],
+    // The Survivor link: its numbers, then the pure rules, then the park's side (after the rules it uses), then its screens before the page.
+    ['js/link/link-config.js', 'js/link/link.js'],
+    ['js/link/link.js', 'js/link/link-park.js'],
+    ['js/core/db.js', 'js/link/link.js'],
+    ['js/park/storage.js', 'js/link/link-park.js'],
+    ['js/park/dex.js', 'js/link/link-park.js'],
+    ['js/link/link-park.js', 'js/ui/park-link-ui.js'],
+    ['js/ui/park-link-ui.js', 'js/ui/park-ui.js'],
+    ['js/link/link.js', 'js/ui/park-ui.js']
   ];
   const leaked = files.find(f => DEV_FILE.test(f));
   if (leaked) throw new Error(`${leaked} is a dev-mode file and must sit inside the dev block of dev-park.html (it is not part of a release)`);
@@ -227,6 +257,8 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     html = html.replace(MANIFEST_TAG, `<script src="assets/park/manifest.js?v=${mv}"></script>`);
     console.log(`art: ${m.payload.files.length} files listed, ${Object.keys(m.payload.ready).length} prepared (upload assets/park/ready/, manifest.js, manifest.json)`);
   }
+  // The PokéSurvivor link of the Account popup points at the published game (dev-park.html points at dev.html).
+  html = html.replace('<meta name="ps-survivor" content="dev.html">', '<meta name="ps-survivor" content="index.html">');
   html = html.replace(
     /<!-- dev-park\.html: source page[\s\S]*?-->/,
     '<!-- GENERATED from dev-park.html by tools/build_park.js: do not edit by hand (edit dev-park.html). -->'

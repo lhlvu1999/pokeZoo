@@ -260,26 +260,28 @@ G.Park.Species = (() => {
     steel: "heavy_lifting",
     fairy: "bond_tending",
   };
-  // Habitat types (= biome ids) each type feels at home in; a species takes those of its first two types.
+  // Habitat types (= biome ids) each type feels at home in; a species takes those of its first two types. The first ids are the ones
+  // it always had; the six biomes of step 2 follow, for every type their wild pool scores 1.5 or more (wild-config.js `aff`), so the
+  // species a biome lists are, nearly all, at home there (Phase tests: park-biomes.test.cjs "who feels at home").
   const TYPE_HABITAT = {
-    normal: ["meadow"],
-    grass: ["forest", "meadow"],
-    bug: ["forest", "meadow"],
-    flying: ["meadow", "lake"],
-    fairy: ["meadow", "forest"],
-    psychic: ["meadow", "forest"],
-    water: ["lake"],
-    ice: ["cold", "lake"],
-    fire: ["cave", "meadow"],
-    fighting: ["cave", "meadow"],
-    ground: ["cave", "meadow"],
-    rock: ["cave"],
-    poison: ["forest", "cave"],
-    ghost: ["cave", "forest"],
-    dark: ["cave", "forest"],
-    dragon: ["lake", "cave"],
-    steel: ["cave", "power"],
-    electric: ["power", "meadow"],
+    normal: ["meadow", "coast", "desert"],
+    grass: ["forest", "meadow", "swamp", "desert"],
+    bug: ["forest", "meadow", "swamp", "desert"],
+    flying: ["meadow", "lake", "highland", "coast"],
+    fairy: ["meadow", "forest", "coast"],
+    psychic: ["meadow", "forest", "desert"],
+    water: ["lake", "coast", "swamp", "cold"],
+    ice: ["cold", "lake", "highland"],
+    fire: ["cave", "meadow", "desert", "highland"],
+    fighting: ["cave", "meadow", "highland", "desert"],
+    ground: ["cave", "meadow", "desert", "swamp", "highland", "coast"],
+    rock: ["cave", "highland", "desert", "cold", "coast"],
+    poison: ["forest", "cave", "swamp", "desert"],
+    ghost: ["cave", "forest", "swamp"],
+    dark: ["cave", "forest", "desert", "swamp"],
+    dragon: ["lake", "cave", "highland", "desert"],
+    steel: ["cave", "power", "highland", "cold", "desert"],
+    electric: ["power", "meadow", "highland", "coast"],
   };
 
   const def = (dex, o) =>
@@ -299,21 +301,21 @@ G.Park.Species = (() => {
   const LIST = [
     // Starter partners (reliable all-rounders with an early evolution).
     def(1, {
-      habitats: ["meadow", "forest"],
+      habitats: ["meadow", "forest", "swamp"],
       starter: true,
       roles: ["Battler", "Gatherer"],
       skill: "garden_growth",
       moves: ["vine-whip", "tackle"],
     }),
     def(4, {
-      habitats: ["meadow", "cave"],
+      habitats: ["meadow", "cave", "desert"],
       starter: true,
       roles: ["Battler", "Scout"],
       skill: "ember_warmth",
       moves: ["ember", "scratch"],
     }),
     def(7, {
-      habitats: ["meadow", "lake"],
+      habitats: ["meadow", "lake", "coast"],
       starter: true,
       roles: ["Battler", "Healer"],
       skill: "water_care",
@@ -321,27 +323,27 @@ G.Park.Species = (() => {
     }),
     // Meadow common / residents.
     def(19, {
-      habitats: ["meadow", "forest"],
+      habitats: ["meadow", "forest", "coast"],
       roles: ["Gatherer"],
       skill: "foraging",
       moves: ["tackle", "quick-attack"],
       temper: "curious",
     }),
     def(25, {
-      habitats: ["meadow", "forest", "power"],
+      habitats: ["meadow", "forest", "power", "highland"],
       roles: ["Charmer", "Scout"],
       skill: "generator_assist",
       moves: ["thunder-shock", "quick-attack"],
       temper: "curious",
     }),
     def(16, {
-      habitats: ["meadow", "forest"],
+      habitats: ["meadow", "forest", "highland", "coast"],
       roles: ["Scout"],
       skill: "aerial_survey",
       moves: ["gust", "quick-attack"],
     }),
     def(50, {
-      habitats: ["meadow", "cave"],
+      habitats: ["meadow", "cave", "desert"],
       roles: ["Gatherer"],
       skill: "groundwork",
       moves: ["mud-slap", "scratch"],
@@ -354,14 +356,14 @@ G.Park.Species = (() => {
       temper: "curious",
     }),
     def(66, {
-      habitats: ["meadow", "cave"],
+      habitats: ["meadow", "cave", "highland"],
       size: 2,
       roles: ["Battler"],
       skill: "heavy_lifting",
       moves: ["karate-chop", "low-kick"],
     }),
     def(183, {
-      habitats: ["meadow", "lake"],
+      habitats: ["meadow", "lake", "coast"],
       roles: ["Healer"],
       skill: "water_care",
       moves: ["bubble", "tackle"],
@@ -377,6 +379,7 @@ G.Park.Species = (() => {
       moves: ["tackle", "quick-attack"],
     }),
     def(21, {
+      habitats: ["meadow", "highland"],
       wild: true,
       temper: "aggressive",
       catchBase: 0.25,
@@ -386,7 +389,7 @@ G.Park.Species = (() => {
     }),
     // Regional wild encounters (see Biomes.REGIONS): Whispering Woods, Lakeside Run, Echo Tunnels.
     def(43, {
-      habitats: ["forest"],
+      habitats: ["forest", "swamp"],
       wild: true,
       temper: "timid",
       catchBase: 0.2,
@@ -395,7 +398,7 @@ G.Park.Species = (() => {
       moves: ["vine-whip", "tackle"],
     }),
     def(46, {
-      habitats: ["forest", "cave"],
+      habitats: ["forest", "cave", "swamp"],
       wild: true,
       temper: "curious",
       catchBase: 0.25,
@@ -404,7 +407,7 @@ G.Park.Species = (() => {
       moves: ["scratch", "vine-whip"],
     }),
     def(10, {
-      habitats: ["forest", "meadow"],
+      habitats: ["forest", "meadow", "swamp"],
       wild: true,
       temper: "timid",
       catchBase: 0.3,
@@ -413,7 +416,7 @@ G.Park.Species = (() => {
       moves: ["tackle", "quick-attack"],
     }),
     def(54, {
-      habitats: ["lake"],
+      habitats: ["lake", "swamp", "coast"],
       wild: true,
       temper: "curious",
       catchBase: 0.25,
@@ -422,7 +425,7 @@ G.Park.Species = (() => {
       moves: ["water-gun", "scratch"],
     }),
     def(60, {
-      habitats: ["lake", "meadow"],
+      habitats: ["lake", "meadow", "swamp"],
       wild: true,
       temper: "timid",
       catchBase: 0.25,
@@ -431,7 +434,7 @@ G.Park.Species = (() => {
       moves: ["bubble", "tackle"],
     }),
     def(41, {
-      habitats: ["cave"],
+      habitats: ["cave", "highland"],
       wild: true,
       temper: "aggressive",
       catchBase: 0.25,
@@ -440,7 +443,7 @@ G.Park.Species = (() => {
       moves: ["gust", "quick-attack"],
     }),
     def(74, {
-      habitats: ["cave"],
+      habitats: ["cave", "highland", "desert"],
       size: 2,
       wild: true,
       temper: "aggressive",

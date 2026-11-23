@@ -5,9 +5,9 @@
  *     seed,                 // integer; the caller stores it with the expedition (a reload cannot re-roll)
  *     biome,                // 'meadow' | 'forest' | 'lake' | 'cave'
  *     region,               // park region id, echoed in the result (e.g. 'meadow_trail')
- *     team: [{ id, dex, role, level, friendship, stamina, types, name? }],   // the three members
+ *     team: [{ id, dex, role, level, friendship, stamina, types, name?, cdMul?, restMul? }],   // the three members (cdMul 0.5..1 and restMul 1..2: optional multipliers of the ability cooldowns and the camps' stamina)
  *     supplies: { berries, balls, medicine, bait, tools },                  // what the park packs
- *     rules: { size?, weather?, wildPool?, rarePool?, objectives? },                   // all optional
+ *     rules: { size?, weather?, wildPool?, rarePool?, wildSpread?, objectives? },                   // all optional
  *     onEncounter(e) {},    // e = { wildId, dex, name, temperament, rare, ambushed, approachOptions, position, modifiers }
  *     onFinish(result) {}   // called exactly once, see below
  *   });
@@ -101,6 +101,8 @@ G.Explore.Session = (() => {
       role,
       level: clamp(num(src.level, 5), 1, 100),
       friendship: clamp(num(src.friendship, 0), 0, 100),
+      cdMul: clamp(num(src.cdMul, 1), 0.5, 1), // optional multipliers the host may pass (an inherited trait): ability cooldowns, camp rest
+      restMul: clamp(num(src.restMul, 1), 1, 2),
       types,
       stamina0: clamp(num(src.stamina, S.indMax), 0, S.indMax),
       stamina: clamp(num(src.stamina, S.indMax), 0, S.indMax),
@@ -338,6 +340,7 @@ G.Explore.Session = (() => {
       this.used[k] = (this.used[k] || 0) + q;
     }
     say(text, kind = "info") {
+      if (kind === "warn") C.sound("warn"); // (a refused action, a closed way)
       this.log.push({ t: Math.round(this.t * 10) / 10, text, kind });
       if (this.log.length > 30) this.log.shift();
     }
@@ -762,6 +765,7 @@ G.Explore.Session = (() => {
           C.MOVE.pickup * TS
         ) {
           this.found.add(hd.id);
+          C.sound("hidden");
           const s = this.addYield(hd.yield, false);
           this.say(`Found a hidden item: ${s}.`, "good");
           this.fx({

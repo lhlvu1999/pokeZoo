@@ -310,6 +310,25 @@
 .pk-biomes .pk-opt {
   margin-bottom: 0;
 }
+/* The unlock flow lists the ten biomes in three groups; each button carries its short facts and its price. */
+.pk-biome-group {
+  margin: 14px 0 6px;
+  font-size: 14px;
+}
+.pk-biome-group .pk-muted {
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 12px;
+  margin-left: 6px;
+}
+.pk-opt .pk-need {
+  margin-top: 4px;
+  color: var(--text, inherit);
+}
+.pk-opt small b {
+  color: var(--text, inherit);
+  font-weight: 700;
+}
 .pk-report {
   border-color: var(--gold);
   background: rgba(255, 210, 63, 0.08);
@@ -1380,6 +1399,103 @@
   }
 }
 
+/* ============ The Nursery: eggs, the pair-up flow and the hatch scene (see js/ui/park-nursery-ui.js) ============ */
+.pk-egg-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.pk-egg-pic {
+  flex: 0 0 64px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 64px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.pk-egg-pic .pk-egg {
+  image-rendering: pixelated;
+  transform-origin: 50% 100%;
+  animation: pk-egg-rock 3.2s ease-in-out infinite;
+}
+.pk-egg-card.ready {
+  border-color: #ffd23f;
+  box-shadow: 0 0 0 2px rgba(255, 210, 63, 0.25);
+}
+.pk-egg-card.ready .pk-egg-pic .pk-egg {
+  animation-duration: 0.9s; /* a ready egg wobbles faster (the Ready chip says it too: never colour alone) */
+}
+.pk-nursery-card.ready {
+  border-color: #ffd23f;
+}
+@keyframes pk-egg-rock {
+  0%,
+  60%,
+  100% {
+    transform: rotate(0);
+  }
+  70% {
+    transform: rotate(-5deg);
+  }
+  80% {
+    transform: rotate(5deg);
+  }
+  90% {
+    transform: rotate(-3deg);
+  }
+}
+.pk-trait {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.pk-trait-box {
+  margin: 8px 0 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.pk-trait-box p {
+  margin: 4px 0;
+}
+.pk-hatch-scene {
+  display: flex;
+  justify-content: center;
+  margin: 8px 0;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 75%, #3a4a86, #0b1220);
+}
+#hatch-cv {
+  width: 260px;
+  height: 220px;
+  cursor: pointer;
+  image-rendering: pixelated;
+}
+#hatch-info .pk-card {
+  text-align: center;
+}
+.pk-pop[data-popup="pairup"] .pk-opt.sel {
+  outline: 2px solid #ffd23f;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .pk-egg-card .btn,
+  [data-popup="pairup"] .btn,
+  [data-popup="nursery"] .btn,
+  #hatch-actions .btn {
+    min-height: 44px;
+  }
+  .pk-egg-row {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-egg-pic .pk-egg,
+  .pk-egg-card.ready .pk-egg-pic .pk-egg {
+    animation: none;
+  }
+}
+
 /* ============ Pokédex (see js/ui/park-dex-ui.js) ============
  * The grid popup has a fixed height: the header and the filters stay put and only the grid scrolls (a virtual list: the cells
  * are absolutely placed inside a spacer as tall as all the rows, so the scrollbar is the real one). */
@@ -2248,5 +2364,52 @@ button,
   .pk-pv-btns .btn {
     flex: 1;
     min-height: 48px;
+  }
+}
+
+/* ---- Sound (js/park/audio.js): the mute button over the scene and the volume rows of the Account popup ---- */
+.pk-sound {
+  position: absolute;
+  right: max(12px, var(--pk-safe-r));
+  bottom: 52px; /* above the zoom buttons */
+  display: flex;
+}
+#park-app.walking .pk-sound {
+  display: none;
+}
+#pk-mute {
+  min-width: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+#pk-mute[aria-pressed="true"] {
+  opacity: 0.75;
+}
+.pk-vol {
+  display: grid;
+  grid-template-columns: 78px 1fr 34px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.pk-vol label {
+  font-size: 13px;
+}
+.pk-vol output {
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pk-vol input[type="range"] {
+  min-height: 28px; /* a thumb a finger can find */
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .pk-sound {
+    bottom: 108px; /* above the zoom buttons, which sit above the phone's hint line */
+  }
+  #pk-mute {
+    min-width: 44px;
+    min-height: 44px;
   }
 }

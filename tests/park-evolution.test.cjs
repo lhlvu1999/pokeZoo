@@ -36,8 +36,9 @@ function add(p, dex, o = {}) {
   return r;
 }
 function openPark(p, biome, seed = 99) {
-  p.rep = Math.max(p.rep, E.RANKS[E.PARK_UNLOCKS[p.parks.length].rank - 1][0]);
-  p.coins = Math.max(p.coins, E.PARK_UNLOCKS[p.parks.length].cost);
+  const need = E.nextPark(p, biome); // the park slot's rank and fee plus the biome's own
+  p.rep = Math.max(p.rep, E.RANKS[need.rank - 1][0]);
+  p.coins = Math.max(p.coins, need.cost);
   const r = P.unlockPark(p, biome, { seed });
   assert.ok(r.ok, r.why);
   return r.park;
@@ -358,26 +359,51 @@ test('HABITAT MILESTONE: levels follow fence and health; Eevee becomes Leafeon i
   assert.ok(H.addZone(p, pk, 'forest').ok);
   const ids = Ev.world(p, NOON).parks.p1.habitats.map(h => h.id);
   assert.deepEqual(clone(ids), ['meadow', 'forest']);
-  // Cold Reserve (not open yet in the game: switched on only here).
-  B.get('cold').enabled = true;
-  try {
-    const q = game(7);
-    const cold = openPark(q, 'cold');
-    const e = add(q, 133, { park: cold.id });
-    repair(cold);
-    assert.equal(Ev.world(q, NOON).parks[cold.id].habitats[0].id, 'cold_reserve');
-    assert.equal(canNow(q, e, 471, NOON), true, 'Glaceon through the Cold Reserve habitat');
-    repair(q.parks[0]);
-    const m = add(q, 133, { park: 'p1' });
-    assert.equal(canNow(q, m, 471, NOON), false, 'a Meadow resident has no Cold Reserve');
-    assert.match(Ev.view(q, m, { now: NOON }).groups.find(g => g.to === 471).edges[0].reasons[0], /Cold Reserve/);
-    q.items.ice_stone = 1;
-    assert.equal(canNow(q, m, 471, NOON), true, 'or Glaceon through an Ice Stone');
-    const res = Ev.evolve(q, m.id, 471, { now: NOON });
-    assert.deepEqual(clone(res.consumed), ['ice_stone']);
-  } finally {
-    B.get('cold').enabled = false;
-  }
+  // Cold Reserve: a real park of the game since step 2 (it asks rank 3 and a fee: openPark pays them).
+  const q = game(7);
+  const cold = openPark(q, 'cold');
+  const e = add(q, 133, { park: cold.id });
+  repair(cold);
+  assert.equal(Ev.world(q, NOON).parks[cold.id].habitats[0].id, 'cold_reserve');
+  assert.equal(canNow(q, e, 471, NOON), true, 'Glaceon through the Cold Reserve habitat');
+  repair(q.parks[0]);
+  const m = add(q, 133, { park: 'p1' });
+  assert.equal(canNow(q, m, 471, NOON), false, 'a Meadow resident has no Cold Reserve');
+  assert.match(Ev.view(q, m, { now: NOON }).groups.find(g => g.to === 471).edges[0].reasons[0], /Cold Reserve/);
+  q.items.ice_stone = 1;
+  assert.equal(canNow(q, m, 471, NOON), true, 'or Glaceon through an Ice Stone');
+  const res = Ev.evolve(q, m.id, 471, { now: NOON });
+  assert.deepEqual(clone(res.consumed), ['ice_stone']);
+});
+
+test('POWER GARDEN: a Magneton evolves into Magnezone in a level-2 Power Garden with no item, and not in a Meadow', () => {
+  const q = game(7);
+  const power = openPark(q, 'power');
+  assert.equal(EC.HABITAT_ID.power, 'power_garden');
+  const mag = add(q, 82, { park: power.id });
+  assert.equal(Ev.world(q, NOON).parks[power.id].habitats[0].id, 'power_garden');
+  repair(power);
+  assert.equal(canNow(q, mag, 462, NOON), true, 'Magnezone through the Power Garden habitat');
+  const away = add(q, 82, { park: 'p1' });
+  repair(q.parks[0]);
+  assert.equal(canNow(q, away, 462, NOON), false, 'a Meadow resident has no Power Garden');
+  assert.match(Ev.view(q, away, { now: NOON }).groups.find(g => g.to === 462).edges[0].reasons[0], /Power Garden/);
+  const done = Ev.evolve(q, mag.id, 462, { now: NOON });
+  assert.ok(done.ok);
+  assert.deepEqual(clone(done.consumed), [], 'the habitat edge uses no item');
+  assert.equal(mag.dex, 462);
+});
+
+test('the four new biomes have no evolution habitat of their own: their zones still count (a Swamp park with a Forest grove)', () => {
+  const q = game(7);
+  for (const b of ['swamp', 'highland', 'coast', 'desert']) assert.equal(EC.HABITAT_ID[b], undefined, b);
+  const swamp = openPark(q, 'swamp');
+  q.coins = 999;
+  assert.ok(H.addZone(q, swamp, 'forest').ok);
+  assert.deepEqual(clone(Ev.world(q, NOON).parks[swamp.id].habitats.map(h => h.id)), ['swamp', 'forest']);
+  repair(swamp);
+  const e = add(q, 133, { park: swamp.id });
+  assert.equal(canNow(q, e, 470, NOON), true, 'Leafeon through the Forest grove of a Swamp park');
 });
 
 test('branching evolutions list every branch and which are possible now: Eevee, Tyrogue, Wurmple', () => {

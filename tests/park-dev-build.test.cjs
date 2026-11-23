@@ -17,12 +17,12 @@ function copyRepo() {
   fs.copyFileSync(path.join(root, 'dev-park.html'), path.join(tmp, 'dev-park.html'));
   return tmp;
 }
-const DEV = /G\.ParkDev|ParkDevData|pk\.dev\.|park-dev|dev-data|dev-lab|ParkDev/;
+const DEV = /G\.ParkDev|ParkDevData|pk\.dev\.|park-dev|dev-data|dev-lab|dev-nursery|ParkDev/;
 
 test('the source page has one dev block and the dev files exist (so the exclusion below is a real test)', () => {
   const html = fs.readFileSync(path.join(root, 'dev-park.html'), 'utf8');
   assert.equal(html.split('<!-- dev:begin -->').length, 2);
-  for (const f of ['js/park/dev-data.js', 'js/park/dev.js', 'js/park/dev-lab.js', 'js/ui/park-dev-ui.js', 'css/park-dev.css']) assert.ok(fs.existsSync(path.join(root, f)), f);
+  for (const f of ['js/park/dev-data.js', 'js/park/dev.js', 'js/park/dev-lab.js', 'js/park/dev-nursery.js', 'js/ui/park-dev-ui.js', 'css/park-dev.css']) assert.ok(fs.existsSync(path.join(root, f)), f);
   assert.match(fs.readFileSync(path.join(root, 'js/park/dev.js'), 'utf8'), /G\.ParkDev/);
 });
 
@@ -84,6 +84,6 @@ test('no production script or page outside the dev block mentions dev mode (only
   const html = fs.readFileSync(path.join(root, 'dev-park.html'), 'utf8');
   const outside = html.replace(/<!-- dev:begin -->[\s\S]*?<!-- dev:end -->/, '');
   assert.doesNotMatch(outside, DEV);
-  const files = [...html.matchAll(/src="(js\/[^"]+\.js)"/g)].map(m => m[1]).filter(f => !/dev-data|park\/dev\.js|dev-lab|park-dev-ui/.test(f));
+  const files = [...html.matchAll(/src="(js\/[^"]+\.js)"/g)].map(m => m[1]).filter(f => !/dev-data|park\/dev\.js|dev-lab|dev-nursery|dev-audio|park-dev-ui/.test(f));
   for (const f of files) assert.doesNotMatch(fs.readFileSync(path.join(root, f), 'utf8'), /ParkDev/, f);
 });

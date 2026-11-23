@@ -153,7 +153,10 @@ G.Park.Storage = (() => {
       from: w.from,
       friend: 30,
       park: w.park,
+      shiny: w.shiny, // a companion of a shiny species keeps its flag
+      ...(w.b ? { pers: w.b.pers } : {}), // a newborn keeps its personality, trait and history (nursery.js)
     });
+    if (w.b) P().Nursery.applyBorn(rec, w.b);
     rec.job = null;
     rec.storedAt = now;
     box(p).push(rec);
@@ -316,10 +319,11 @@ G.Park.Storage = (() => {
         dex: +r.dex,
         lvl: Math.floor(Math.min(100, Math.max(1, num(r.lvl, 3)))),
         seed: id,
-        from: ["starter", "start", "expedition"].includes(r.from)
+        from: ["starter", "start", "expedition", "hatched", "survivor"].includes(r.from)
           ? r.from
           : "expedition",
         park: parkIds.has(r.park) ? r.park : p.parks[0].id,
+        ...(r.shiny ? { shiny: true } : {}),
       });
     }
     p.box = keep.map((r) => {

@@ -78,9 +78,13 @@ G.Park.Art = (() => {
     [/^site-herbs-/, [16, 16]],
     [/^camp-/, [32, 32]],
     [/^gate-/, [32, 48]],
+    [/^egg-/, [24, 24]], // the eggs (egg-<type>, egg-mystery, egg-crack-1..3): upright, bottom centre on the anchor (docs/ART_PROMPTS.md 14)
   ];
   // Animated sheets of fx/ (frames side by side in one row): the whole sheet. hidden-glint is 4 frames of 16 x 16.
-  const FX_CELL = [[/^hidden-glint$/, [64, 16]]];
+  const FX_CELL = [
+    [/^hidden-glint$/, [64, 16]],
+    [/^fx-hatch$/, [256, 32]], // the hatch flash: 8 frames of 32 x 32
+  ];
   // How the visible pixels sit on the anchor, per group ('x' centred, 'y' bottom edge on the base). Icons, items, emblems and
   // scenes are laid out by the DOM / the caller, so they are not shifted.
   const FIT = { props: "xy", buildings: "xy", tiles: "x" };

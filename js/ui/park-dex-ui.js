@@ -520,7 +520,7 @@ G.ParkDexUI = (() => {
       .map((r) => {
         const pk = P.parkOf(p, r.park);
         const away = p.expedition && p.expedition.team.includes(r.id);
-        return `<div class="pk-slot full">${u.spr(r.dex, 48, { scale: 1 })}<div class="grow"><b>${esc(P.nameOf(r))}</b> <span class="pk-muted">Lv ${r.lvl} · friendship ${Math.floor(r.friend)}</span><br>
+        return `<div class="pk-slot full">${u.spr(r.dex, 48, { scale: 1 })}<div class="grow"><b>${esc(P.nameOf(r))}</b> <span class="pk-muted">Lv ${r.lvl} · friendship ${Math.floor(r.friend)}</span>${G.ParkNurseryUI.dexTrait(r)}<br>
           <span class="pk-muted">Lives in ${esc(pk ? pk.name : "?")}${away ? " · out on an expedition" : r.job ? " · on duty" : ""}</span></div>
           <button type="button" class="btn small" data-act="dex-resident" data-id="${r.id}">Open profile</button></div>`;
       })
@@ -528,9 +528,9 @@ G.ParkDexUI = (() => {
     const stored = own.stored
       .map(
         (r) =>
-          `<div class="pk-slot full">${u.spr(r.dex, 48, { scale: 1 })}<div class="grow"><b>${esc(P.nameOf(r))}</b> <span class="pk-chip">In storage</span> <span class="pk-muted">Lv ${r.lvl} · friendship ${Math.floor(r.friend)}</span><br>
+          `<div class="pk-slot full">${u.spr(r.dex, 48, { scale: 1 })}<div class="grow"><b>${esc(P.nameOf(r))}</b> <span class="pk-chip">${u.ico("storage", 12)} In storage</span> <span class="pk-muted">Lv ${r.lvl} · friendship ${Math.floor(r.friend)}</span><br>
           <span class="pk-muted">Frozen in Storage since ${esc(fmtDate(r.storedAt))}: it counts as owned</span></div>
-          <button type="button" class="btn small" data-act="store-open" data-id="${r.id}">Open in Storage</button></div>`,
+          <button type="button" class="btn small" data-act="store-open" data-id="${r.id}">${u.ico("storage", 14)} Open in Storage</button></div>`,
       )
       .join("");
     const waiting = own.waiting
@@ -588,12 +588,13 @@ G.ParkDexUI = (() => {
       .slice(-3)
       .reverse()
       .map((e) => `${esc(e.name)}${e.at ? " (" + fmtDate(e.at) + ")" : ""}`);
-    const stats = `<p class="pk-muted">Welcomed ${cnt.caught} · evolved ${cnt.evolved} · knocked out ${cnt.ko} · released ${cnt.released}${own.own ? " · first obtained " + fmtDate(own.own) : ""}</p>${farewells.length ? `<p class="pk-muted">Released into the wild: ${farewells.join(", ")}.</p>` : ""}`;
+    const stats = `<p class="pk-muted">Welcomed ${cnt.caught} · evolved ${cnt.evolved} · knocked out ${cnt.ko} · released ${cnt.released} · hatched ${cnt.hatched}${own.own ? " · first obtained " + fmtDate(own.own) : ""}</p>${farewells.length ? `<p class="pk-muted">Released into the wild: ${farewells.join(", ")}.</p>` : ""}`;
     return `${head}
       <div class="pk-card"><h3>In the park</h3>
         <p><b>${esc(skill.name)}</b>: ${esc(skill.text)}</p>
         <p><span class="pk-muted">Expedition roles:</span> ${sp.roles.map((x) => `<span class="pk-chip">${esc(x)}</span>`).join(" ")} <span class="pk-muted">· takes ${sp.size} space</span></p></div>
       <div class="pk-card"><h3>Evolution family</h3>${familyHtml(p, dex)}</div>
+      ${G.ParkNurseryUI.dexSection(p, dex)}
       <div class="pk-card"><h3>Research</h3>${progressHtml(p, dex)}${stats}</div>
       <div class="pk-card"><h3>Your ${esc(d.name)}</h3>${individualsHtml(p, dex)}</div>`;
   }

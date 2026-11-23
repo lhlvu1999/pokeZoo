@@ -347,7 +347,7 @@ G.Park.Expedition = (() => {
     for (const x of rescued) {
       P().Dex.seen(p, +x.dex, exp.region);
       for (const r of team) {
-        r.friend = Math.min(100, r.friend + RESCUE_BOND);
+        r.friend = Math.min(100, r.friend + P().Traits.bond(r, RESCUE_BOND));
         r.hist = r.hist
           .concat({
             at: Date.now(),
@@ -360,6 +360,15 @@ G.Park.Expedition = (() => {
           .slice(-24);
       }
     }
+
+    // 6b. A mystery egg from a rescue or a cache (nursery.js; only for a park with a Nursery, seeded by the trip, off when
+    //     BreedingConfig.SOURCES.enabled is false): into a free slot, else turned into research with a line in the report.
+    const egg = P().Nursery.fromTrip(p, {
+      seed: exp.seed,
+      park: exp.park,
+      rescued: rescued.length,
+      caches: sites.filter((g) => g && g.kind === "cache").length,
+    });
 
     // 7. Reputation. The walk's number is only a hint: the trail bonus is the park's own "expedition" point, and
     //    catches and residents are the park's own too, so only the optional objectives are taken from the hint.
@@ -411,6 +420,7 @@ G.Park.Expedition = (() => {
       items,
       earned,
       knockouts: kos.length,
+      egg, // null, or { kind: 'egg' | 'swap', line } (a mystery egg from the trip: see nursery.js fromTrip)
       rep: Math.round(rep * 100) / 100,
     };
   }

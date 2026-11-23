@@ -27,7 +27,7 @@
  *   Chrome           CHROME_PATH, default: the usual place of Chrome/Chromium on macOS, Linux or Windows
  * SMOKE_DEV=1 runs the DEV MODE steps instead (dev-park.html?dev: ribbon and launcher, the DEV popup and its tabs, the species picker, the
  * "Late game" scenario, the evolution tester and the self-check of every edge, the pinned drawer and the performance meter, a Cave expedition
- * with the map revealed and the debug overlay, a forced encounter, finishing it, a closed-biome park, and that no real save key was written).
+ * with the map revealed and the debug overlay, a forced encounter, finishing it, a Power Garden park, and that no real save key was written).
  * SMOKE_PLOTS=file runs the BUILDINGS-ON-THE-MAP steps with the page opened by its file:// URL (as a double-click does it: NOT through the
  * http server), SMOKE_PLOTS=http runs the same steps over the server. Both: pick a starter, then (1) the construction sites draw, (2) three
  * buildings built through the game's rules draw, (3) edit mode keeps them visible (no opaque blue block), each checked on the real canvas
@@ -35,9 +35,27 @@
  * without a pixel read or a request for a raw file, then (4) the same with an EMPTY art manifest: the code-drawn buildings. It fails on any
  * console error, page error or failed request; on file:// only the known PixelifyPS font CORS lines (the <link rel="preload" as="font"
  * crossorigin> of the page, which the browser refuses from file://; the @font-face itself loads) are ignored.
+ * The same run then starts an expedition (with the art, and again with the empty manifest) and checks the WALK'S MARKERS (js/explore/markers.js):
+ * the walk is frozen (every frame the same), and for the leader, the return-gate compass marker at the screen edge, an injured Pokémon, a rescue
+ * handed over at a gate and one healed on the spot, a rare sighting and the landmark's flag, a screenshot with the markers and one with them
+ * switched off are compared inside the rectangle each must occupy; with art the canvas must have been given the prepared mark-*.png files
+ * (never a raw one), with the empty manifest no marker picture is drawn but the code-drawn shapes still change the pixels.
  *   SMOKE_PLOTS=file SMOKE_VIEWPORT=1440x900 node tools/smoke_park.js        (and 390x844; and SMOKE_PLOTS=http for both)
  * Optional: SMOKE_VIEWPORT=390x844 (a phone; default 1280x860), SMOKE_SHOTS=/some/folder (a screenshot after each step),
  *           SMOKE_TIMEOUT=ms (per wait, default 15000).
+ * SMOKE_NURSERY=http (or =file) runs the NURSERY steps (eggs, breeding, the hatch scene; dev-park.html?dev so the dev API can move time): the
+ * Nursery is built through the game's rules, the Park popup's Nursery card, the pair-up flow with REAL clicks (two residents, the preview, Make an
+ * egg), the care buttons, time moved by the dev API until the egg is ready (the badge on the Park launcher and the bar's alert), the hatch scene
+ * (its frames are timed: the median / p95 / max rAF interval and the scene's own CPU per frame are printed), a second one skipped, the newborn's
+ * profile (trait, history), the Pokédex entry with the egg group and the eggs of several types and the mystery egg. SMOKE_SHOTS gets the screenshots.
+ *   SMOKE_NURSERY=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-nursery node tools/smoke_park.js   (and 390x844; and =file for both)
+ * SMOKE_AUDIO=http (or =file, the page opened by its file:// URL) runs the SOUND steps instead (design doc, section 19): no AudioContext before the
+ * first gesture; after the first real click the context runs, the park's nodes are added and the theme plays; the park scene, mute button,
+ * Account sliders (by keyboard) and Pokédex cries; the burst of effects and its voices; an expedition with its walk music, a catch scene, the
+ * pause menu and the return (scene, track and weather follow); and the OFFLINE RENDER check: every species' cry and every effect recipe is
+ * rendered in an OfflineAudioContext (alone and through the game's master chain at full volume) and must be non-silent, below 0 dBFS, finite,
+ * inside its length bounds and the same on a second render; its peak and RMS numbers are printed. Sound cannot be heard here: numbers only.
+ *   SMOKE_AUDIO=http SMOKE_VIEWPORT=1440x900 node tools/smoke_park.js        (and 390x844; and SMOKE_AUDIO=file for both)
  * It serves the repository root itself (Node's http module only) on a free port of 127.0.0.1 and stops that server at
  * the end. Requests to any other host (Firebase, fonts...) are blocked, so the run never touches the network.
  */
@@ -182,6 +200,13 @@ async function main() {
   const shots = process.env.SMOKE_SHOTS;
   const DEV = !!process.env.SMOKE_DEV; // the dev-mode run (dev-park.html?dev) instead of the normal one
   const PLOTS = process.env.SMOKE_PLOTS || ""; // "file" or "http": the buildings-on-the-map run instead of the normal one
+  const AUDIO = process.env.SMOKE_AUDIO || ""; // "file" or "http": the sound run instead of the normal one
+  const NURSERY = process.env.SMOKE_NURSERY || ""; // "file" or "http": the Nursery run (eggs, breeding, the hatch scene) instead of the normal one
+  if (NURSERY && NURSERY !== "file" && NURSERY !== "http")
+    throw new Error('SMOKE_NURSERY must be "file" or "http"');
+  if (AUDIO && AUDIO !== "file" && AUDIO !== "http")
+    throw new Error('SMOKE_AUDIO must be "file" or "http"');
+  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
   if (PLOTS && PLOTS !== "file" && PLOTS !== "http")
     throw new Error('SMOKE_PLOTS must be "file" or "http"');
   const FILE_ROOT = require("url").pathToFileURL(ROOT).href + "/";
@@ -226,7 +251,7 @@ async function main() {
     });
     page = await browser.newPage();
     const local = (u) =>
-      u.startsWith(server.url) || (PLOTS === "file" && u.startsWith(FILE_ROOT));
+      u.startsWith(server.url) || (FILE_MODE && u.startsWith(FILE_ROOT));
     const FONT_FILE = /PixelifyPS-\d+\.ttf$/;
     const reqLog = []; // every local request of the page (the plots run reads it)
     page.on("request", (r) => local(r.url()) && reqLog.push(r.url()));
@@ -247,19 +272,19 @@ async function main() {
       // file:// only, known (see the header): the font preloads are refused as cross-origin ("Access to font ... CORS policy" and the
       // bare "Failed to load resource: net::ERR_FAILED" that goes with each); nothing else is let through
       if (
-        PLOTS === "file" &&
+        FILE_MODE &&
         /Access to font at .*PixelifyPS-\d+\.ttf.*CORS policy/.test(text)
       )
         return;
       if (
-        PLOTS === "file" &&
+        FILE_MODE &&
         /^Failed to load resource: net::ERR_FAILED$/.test(text)
       )
         return void bareFails++; // checked against fontFails at the end
       problems.push("console.error: " + text);
     });
     page.on("requestfailed", (r) => {
-      if (PLOTS === "file" && FONT_FILE.test(r.url())) return void fontFails++;
+      if (FILE_MODE && FONT_FILE.test(r.url())) return void fontFails++;
       if (local(r.url()))
         problems.push(
           `request failed: ${r.url()} (${r.failure() && r.failure().errorText})`,
@@ -418,6 +443,7 @@ async function main() {
               "exp",
               "catch",
               "tools",
+              "audio",
               "save",
               "sc",
             ]) {
@@ -432,7 +458,7 @@ async function main() {
               );
               await shot("dev-2-tab-" + id);
             }
-            return "9 tabs";
+            return "10 tabs";
           },
         ));
       alive =
@@ -688,7 +714,7 @@ async function main() {
       alive =
         alive &&
         (await step(
-          "a Power Garden park (closed in the game) opens as a test park and shows in the scene",
+          "a Power Garden park (a real biome) opens in the sandbox and shows in the scene",
           async () => {
             await page.evaluate(() => {
               G.ParkDev.scenarios.apply("fresh");
@@ -729,6 +755,244 @@ async function main() {
           if (keys.some((k) => /^ps\.(save|cloud)\./.test(k)))
             throw new Error("real keys: " + keys.join());
           return "only pk.dev.* keys written";
+        }));
+      return alive;
+    };
+
+    // ---------------- NURSERY run (SMOKE_NURSERY=file|http): eggs, breeding and the hatch scene with real clicks ----------------
+    const nurseryRun = async () => {
+      const base = NURSERY === "file" ? FILE_ROOT : server.url + "/";
+      const tag = (n) => `nursery-${NURSERY}-${vw}x${vh}-${n}`;
+      const ev = (fn, ...a) => page.evaluate(fn, ...a);
+      /** A screenshot once the popup stopped sliding in (it fades and rises for a moment). */
+      const pshot = async (n) => (await sleep(420), shot(n));
+      let alive = await step(
+        `open dev-park.html?dev over ${NURSERY}://: the sandbox starts at once, no error`,
+        async () => {
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev && window.G.ParkDev.nursery, "the sandbox park and the Nursery dev API");
+          await ev(() => G.ParkUI.closeAll());
+          return "sandbox park ready";
+        },
+      );
+      alive =
+        alive &&
+        (await step("build the Nursery with the game's rules; the Park popup shows its card (real click on the Park launcher)", async () => {
+          const r = await ev(() => {
+            const P = G.Park,
+              p = G.ParkUI.park,
+              pk = P.currentPark(p);
+            Object.assign(p, { rep: 100, coins: 9000, berries: 400, rp: 100 });
+            pk.size = 3;
+            pk.habitats[pk.biome].fence = 1;
+            const by = (d) => p.residents.find((x) => x.dex === d);
+            for (const [d, g] of [[19, "male"], [52, "female"], [50, "male"], [25, "female"], [183, "female"]]) by(d).gender = g;
+            for (const x of p.residents) Object.assign(x, { friend: 80, happy: 90 });
+            const b = P.Habitats.build(p, pk, "nursery");
+            G.ParkUI.rescene();
+            return { ok: b.ok, why: b.why, level: pk.nursery, rat: by(19).id, meo: by(52).id, pik: by(25).id, dig: by(50).id };
+          });
+          if (!r.ok) throw new Error("build refused: " + r.why);
+          await ev((r) => (window.__ids = r), r);
+          await realClick('#park-bar [data-arg="park"]');
+          await waitFor(() => !!document.querySelector("[data-nursery-card]"), "the Nursery card");
+          const card = await text("[data-nursery-card]");
+          if (!/Nursery level 1/.test(card)) throw new Error("the card says: " + card);
+          await pshot(tag("1-park-card"));
+          return card;
+        }));
+      alive =
+        alive &&
+        (await step("the Nursery popup opens from the card; the bar still has seven launchers", async () => {
+          await realClick('[data-nursery-card] [data-act="goto"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="nursery"]'), "the Nursery popup");
+          const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
+          if (n !== 7) throw new Error(n + " launchers");
+          await pshot(tag("2-nursery-empty"));
+          return "7 launchers";
+        }));
+      alive =
+        alive &&
+        (await step("pair up: real clicks on two residents, the preview (the species of an undiscovered line stays a mystery), Make an egg", async () => {
+          await realClick('[data-popup="nursery"] [data-act="push"][data-arg="pairup"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="pairup"]'), "the pair-up popup");
+          const ids = await ev(() => window.__ids);
+          await pshot(tag("3-pair-first"));
+          await realClick(`[data-act="pair-pick"][data-id="${ids.rat}"]`);
+          await waitFor(() => /second parent/.test(document.querySelector('.pk-pop[data-popup="pairup"]').innerText), "the second parent list");
+          const why = await page.$eval(`[data-act="pair-pick"][data-id="${ids.dig}"]`, (e) => ({ off: e.disabled, t: e.innerText.replace(/\s+/g, " ") }));
+          if (!why.off || !/one male and one female/.test(why.t)) throw new Error("Diglett should be disabled with the reason: " + why.t);
+          await pshot(tag("4-pair-second-reasons"));
+          await realClick(`[data-act="pair-pick"][data-id="${ids.pik}"]`);
+          await waitFor(() => !!document.querySelector("[data-pair-preview]"), "the preview");
+          const prev = await text("[data-pair-preview]");
+          if (!/mystery egg/.test(prev) || /Pichu/.test(prev)) throw new Error("the preview says: " + prev);
+          await pshot(tag("5-pair-preview"));
+          await realClick('[data-act="pair-do"]');
+          await waitFor(() => G.Park.Nursery.eggs(G.ParkUI.park).length === 1, "the egg");
+          await waitFor(() => !document.querySelector('.pk-pop[data-popup="pairup"]'), "back in the Nursery");
+          return prev.slice(0, 120);
+        }));
+      alive =
+        alive &&
+        (await step("care: warm (a berry) and turn (free) with real clicks; the progress moves", async () => {
+          const before = await ev(() => ({ b: G.ParkUI.park.berries, prog: G.Park.Nursery.eggs(G.ParkUI.park)[0].prog }));
+          await realClick('[data-act="egg-warm"]');
+          await realClick('[data-act="egg-turn"]');
+          const after = await ev(() => ({ b: G.ParkUI.park.berries, prog: G.Park.Nursery.eggs(G.ParkUI.park)[0].prog, warm: G.Park.Nursery.eggs(G.ParkUI.park)[0].warm }));
+          if (after.b !== before.b - 1 || after.prog <= before.prog || after.warm !== 1) throw new Error(JSON.stringify({ before, after }));
+          await pshot(tag("6-care"));
+          return `+${(after.prog - before.prog).toFixed(2)} days for a berry and a turn`;
+        }));
+      alive =
+        alive &&
+        (await step("time moves (dev API): the egg is ready; the Park launcher and the bar show it; the alert opens the Nursery", async () => {
+          await ev(() => G.ParkUI.closeAll());
+          const eggs = await ev(() => {
+            const D = G.ParkDev;
+            // more eggs of several types (their species are discovered so the pictures show the types), one of them a mystery egg
+            const p = G.ParkUI.park;
+            for (const d of [4, 7, 1, 25]) G.Park.Dex.own(p, d);
+            D.nursery.give({ dex: 4, prog: 2 });
+            D.nursery.give({ dex: 52, from: "mystery", prog: 5 });
+            D.nursery.skipDays(200);
+            return G.Park.Nursery.eggs(p).length;
+          });
+          await waitFor(() => !!document.querySelector('[data-alert="nursery"]'), "the egg alert");
+          const count = await page.$eval('#park-bar-tabs [data-arg="park"] .pk-count', (e) => e.textContent).catch(() => "");
+          if (!count) throw new Error("no badge on the Park launcher");
+          await pshot(tag("7-badge"));
+          await realClick('[data-alert="nursery"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="nursery"] [data-egg-state="ready"]'), "a ready egg in the Nursery");
+          await pshot(tag("8-ready-eggs"));
+          return `${eggs} eggs, badge ${count}`;
+        }));
+      alive =
+        alive &&
+        (await step("the egg art: every type and the mystery egg (code-drawn) on one sheet", async () => {
+          await ev(() => {
+            const EA = G.Park.EggArt;
+            const d = document.createElement("div");
+            d.id = "egg-sheet";
+            d.style.cssText = "position:fixed;inset:20px;z-index:99;background:#0b1220;padding:12px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;overflow:auto";
+            let h = "";
+            for (const t of EA.TYPES) h += `<figure style="margin:0;text-align:center;color:#fff;font:11px sans-serif">${EA.html({ type: t, dex: 25 + EA.TYPES.indexOf(t) }, 72)}<figcaption>${t}</figcaption></figure>`;
+            h += `<figure style="margin:0;text-align:center;color:#fff;font:11px sans-serif">${EA.html(0, 72, { mystery: true })}<figcaption>mystery</figcaption></figure>`;
+            for (let f = 1; f <= 3; f++) h += `<figure style="margin:0;text-align:center;color:#fff;font:11px sans-serif">${EA.html({ type: "water", dex: 7 }, 72, { frame: f })}<figcaption>crack ${f}</figcaption></figure>`;
+            for (const f of [0, 2, 4, 6]) h += `<figure style="margin:0;text-align:center;color:#fff;font:11px sans-serif">${EA.flashHtml(f, 72)}<figcaption>flash ${f}</figcaption></figure>`;
+            d.innerHTML = h;
+            document.body.appendChild(d);
+          });
+          await sleep(300);
+          const n = await page.$$eval("#egg-sheet img", (e) => e.length);
+          if (n !== 18 + 1 + 3 + 4) throw new Error(n + " pictures");
+          const broken = await page.$$eval("#egg-sheet img", (e) => e.filter((i) => !i.complete || !i.naturalWidth).length);
+          if (broken) throw new Error(broken + " pictures did not load");
+          await pshot(tag("9-egg-art"));
+          await ev(() => document.getElementById("egg-sheet").remove());
+          return "26 pictures";
+        }));
+      alive =
+        alive &&
+        (await step("hatch with a real click: the scene plays (frames timed), cannot be dismissed by a click outside, and ends with the newborn's card", async () => {
+          await ev(() => {
+            window.__ft = [];
+            let last = performance.now();
+            const f = (n) => {
+              window.__ft.push(n - last);
+              last = n;
+              if (window.__ft.length < 700 && !window.__ftStop) requestAnimationFrame(f);
+            };
+            requestAnimationFrame(f);
+            const e = G.Park.Nursery.eggs(G.ParkUI.park).find((x) => G.Park.Nursery.isReady(x) && x.from === "bred");
+            window.__hatchEgg = e && e.id;
+            window.__resBefore = G.ParkUI.park.residents.length;
+          });
+          const id = await ev(() => window.__hatchEgg);
+          await realClick(`[data-act="egg-hatch"][data-id="${id}"]`);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="hatching"] #hatch-cv'), "the hatch scene");
+          await sleep(1000);
+          await pshot(tag("10-hatch-wobble"));
+          await sleep(1100);
+          await pshot(tag("11-hatch-cracks"));
+          await clickBackdrop();
+          if (!(await popups()).includes("hatching")) throw new Error("a click outside closed the scene");
+          await sleep(900);
+          await pshot(tag("12-hatch-flash"));
+          await waitFor(() => !!document.querySelector("[data-hatch-card]"), "the newborn's card", undefined);
+          await pshot(tag("13-hatch-card"));
+          const card = await text("[data-hatch-card]");
+          const ft = await ev(() => {
+            window.__ftStop = true;
+            const a = window.__ft.slice(5).sort((x, y) => x - y),
+              s = G.ParkUI.nursery.lastScene;
+            return { n: a.length, p50: a[Math.floor(a.length * 0.5)], p95: a[Math.floor(a.length * 0.95)], max: a[a.length - 1], cpu: s.n ? s.total / s.n : 0, cpuMax: s.max, frames: s.n };
+          });
+          const grew = await ev(() => G.ParkUI.park.residents.length - window.__resBefore);
+          if (grew !== 1) throw new Error("the newborn did not arrive: " + grew);
+          return `${card.slice(0, 90)} | rAF median ${ft.p50.toFixed(1)} ms, p95 ${ft.p95.toFixed(1)} ms, max ${ft.max.toFixed(1)} ms over ${ft.n} frames; scene CPU ${ft.cpu.toFixed(2)} ms avg, ${ft.cpuMax.toFixed(2)} ms max (${ft.frames} frames)`;
+        }));
+      alive =
+        alive &&
+        (await step("meet the newborn: its profile has the trait line, the bond and the hatch history", async () => {
+          const got = await page.evaluate(() => {
+            const r = G.ParkUI.park.residents.find((x) => x.from === "hatched");
+            return r && r.id;
+          });
+          if (!got) throw new Error("no hatched resident");
+          await realClick('[data-act="hatch-done"][data-arg="profile"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="profile"]'), "the profile");
+          // (the history is inside a closed <details>: textContent has it, innerText does not)
+          const t = await page.$eval('.pk-pop[data-popup="profile"]', (e) => e.textContent.replace(/\s+/g, " "));
+          if (!/Trait/.test(t) || !/Hatched from an egg of/.test(t)) throw new Error("the profile says: " + t.slice(0, 300));
+          await page.$eval('.pk-pop[data-popup="profile"] details.pk-why', (e) => (e.open = true)).catch(() => {});
+          await sleep(100);
+          await pshot(tag("14-profile"));
+          return "trait line and history present";
+        }));
+      alive =
+        alive &&
+        (await step("a second egg hatches and the scene is skipped with a real click; Continue closes it", async () => {
+          await ev(() => G.ParkUI.closeAll());
+          await ev(() => G.ParkDev.nursery.give({ dex: 25, ready: true, trait: "quick_bond" }));
+          await realClick('[data-alert="nursery"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="nursery"] [data-egg-state="ready"]'), "ready eggs");
+          const id = await ev(() => G.Park.Nursery.eggs(G.ParkUI.park).find((x) => G.Park.Nursery.isReady(x) && x.from === "bred" && x.dex === 25).id);
+          await realClick(`[data-act="egg-hatch"][data-id="${id}"]`);
+          await waitFor(() => !!document.querySelector("#hatch-btn"), "the scene");
+          await sleep(500);
+          await realClick("#hatch-btn"); // Skip
+          await waitFor(() => !!document.querySelector("[data-hatch-card]"), "the card after Skip");
+          await pshot(tag("15-skipped"));
+          await realClick("#hatch-actions button:last-child"); // Continue
+          await waitFor(() => !document.querySelector('.pk-pop[data-popup="hatching"]'), "the scene to close");
+          return "skipped";
+        }));
+      alive =
+        alive &&
+        (await step("the Pokédex entry of an owned species: egg group, breeding partners (met species only), the hatched step", async () => {
+          await ev(() => G.ParkUI.closeAll());
+          await ev(() => G.ParkUI.open("dexentry", 25));
+          await waitFor(() => !!document.querySelector("[data-dex-breeding]"), "the breeding card");
+          const t = await text("[data-dex-breeding]");
+          if (!/Egg group/.test(t) || !/Its eggs hatch as/.test(t)) throw new Error(t);
+          await page.$eval("[data-dex-breeding]", (e) => e.scrollIntoView({ block: "center" }));
+          await sleep(200);
+          await pshot(tag("16-dex-entry"));
+          return t.slice(0, 140);
+        }));
+      alive =
+        alive &&
+        (await step("the Nursery upgrade card and the dev Nursery section render (no error)", async () => {
+          await ev(() => {
+            G.ParkUI.closeAll();
+            G.ParkUI.open("nursery");
+          });
+          await waitFor(() => !!document.querySelector("[data-upgrade]"), "the upgrade card");
+          await page.$eval("[data-upgrade]", (e) => e.scrollIntoView({ block: "center" }));
+          await sleep(200);
+          await pshot(tag("17-upgrade"));
+          return await text("[data-upgrade]");
         }));
       return alive;
     };
@@ -887,6 +1151,248 @@ async function main() {
         return `${rects.length} plots drawn from ${artless ? "code" : "assets/park/ready"}, pixels changed by the building: ${out.join(" ")}`;
       };
 
+      /**
+       * The walk's markers, with the walk FROZEN (its update is a no-op: every frame is the same one, so two screenshots differ only by what
+       * is switched): for each marker the screen rectangle it must occupy is worked out from the game's own numbers, then a screenshot with
+       * the markers and one with them switched off are compared inside that rectangle. With art the canvas must also have been given the
+       * prepared file of that marker (never a raw one); with an empty manifest no marker picture is drawn at all and the code-drawn shapes
+       * still change the pixels.
+       */
+      const walkMarkers = async (artless, tag) => {
+        await page.evaluate(() => {
+          const X = G.Explore,
+            MKS = X.Markers,
+            s = G.Park.ExploreHost.session;
+          s.update = () => {}; // frozen
+          window.__mkOrig = { drawLeader: MKS.drawLeader, drawLabelMark: MKS.drawLabelMark, drawEdge: MKS.drawEdge };
+          window.__mkSwitch = (on) => {
+            for (const k of Object.keys(window.__mkOrig)) MKS[k] = on ? window.__mkOrig[k] : () => {};
+          };
+          window.__mkCalls = [];
+          const cx = document.getElementById("pkx-cv").getContext("2d"),
+            orig = cx.drawImage.bind(cx);
+          cx.drawImage = (img, ...a) => {
+            if (img && img.src && /icons\/mark-/.test(img.src)) window.__mkCalls.push(img.src.split("?")[0].replace(/^.*\/assets\/park\//, ""));
+            return orig(img, ...a);
+          };
+          const TS = X.Config.TS;
+          window.__mk = {
+            tp(tx, ty) {
+              s.members.forEach((m, i) => ((m.x = (tx + 0.5) * TS + (i - 1) * 10), (m.y = (ty + 0.5) * TS + i * 4)));
+              s.trail = [{ x: s.leader().x, y: s.leader().y }];
+              s.revealAll();
+              // the frozen walk does not move its camera: put it on the leader
+              G.Camera.x = s.leader().x;
+              G.Camera.y = s.leader().y - 10;
+            },
+            free(tx, ty, r) {
+              const mp = s.map,
+                out = [];
+              for (let dy = -r; dy <= r; dy++)
+                for (let dx = -r; dx <= r; dx++) {
+                  const x = tx + dx,
+                    y = ty + dy;
+                  if (x > 0 && y > 0 && x < mp.w - 1 && y < mp.h - 1 && X.MapGen.terrainAt(mp, x, y) === X.MapGen.FLOOR && !mp.solid[y * mp.w + x]) out.push([x, y]);
+                }
+              return out;
+            },
+            // the screen (CSS px) of a world point, and the phone factor of the markers
+            scr(x, y) {
+              const c = G.Camera;
+              return [(x - c.left()) * c.scale, (y - c.top()) * c.scale];
+            },
+            sc() {
+              const cv = document.getElementById("pkx-cv");
+              return cv.clientWidth < 700 || cv.clientHeight < 460 ? X.Config.MARKERS.compact : 1;
+            },
+          };
+        });
+        const setup = {
+          leader: () =>
+            page.evaluate(() => {
+              const s = G.Park.ExploreHost.session,
+                l = s.leader(),
+                k = G.Camera.scale,
+                [sx, sy] = __mk.scr(l.x, l.y),
+                hh = G.Sprites.bodyHeight(l.dex, G.Sprites.playerScale(l.dex)) + 12;
+              return [{ x: sx - 10 * k, y: sy - (hh + 14) * k, w: 20 * k, h: 18 * k }];
+            }),
+          gate: () =>
+            page.evaluate(() => {
+              // far from the return gate: its compass marker sits on the edge of the screen
+              const s = G.Park.ExploreHost.session,
+                mp = s.map,
+                X = G.Explore,
+                TS = X.Config.TS;
+              const far = __mk
+                .free(mp.start.tx + 30, mp.start.ty, 30)
+                .sort((a, b) => Math.hypot(a[0] - mp.ret.tx, a[1] - mp.ret.ty) - Math.hypot(b[0] - mp.ret.tx, b[1] - mp.ret.ty))
+                .pop();
+              __mk.tp(far[0], far[1]);
+              s.res.berries = 6; // a complete haul: the strong marker
+              const cv = document.getElementById("pkx-cv"),
+                w = cv.clientWidth,
+                h = cv.clientHeight,
+                rs = X.Render.stateOf(s);
+              const half = (X.Config.MARKERS.size.edge * __mk.sc()) / 2,
+                [tx, ty] = __mk.scr((mp.ret.tx + 0.5) * TS, (mp.ret.ty + 0.5) * TS);
+              return { w, h, half, tx, ty, zones: null, rs: !!rs };
+            }),
+        };
+        const screenOf = async () => {
+          await sleep(160);
+          return screen();
+        };
+        const pairs = []; // what each check measured, for the report
+        const check = async (name, rs) => {
+          await page.evaluate(() => window.__mkSwitch(true));
+          const on = await screenOf();
+          await page.evaluate(() => window.__mkSwitch(false));
+          const off = await screenOf();
+          await page.evaluate(() => window.__mkSwitch(true));
+          const res = rs.map((r) => {
+            const clipped = { x: Math.max(0, r.x), y: Math.max(0, r.y), w: Math.min(r.w, on.w - Math.max(0, r.x)), h: Math.min(r.h, on.h - Math.max(0, r.y)) };
+            return diff(on, off, clipped);
+          });
+          const best = Math.max(...res.map((m) => m.share));
+          if (best < 0.06) throw new Error(`${name}: the marker changes only ${(best * 100).toFixed(1)}% of the pixels where it should be (${JSON.stringify(rs.map((r) => [r.x, r.y, r.w, r.h].map(Math.round)))})`);
+          pairs.push(`${name} ${(best * 100).toFixed(0)}%`);
+        };
+        // 1. the leader's marker (and, far from the return gate, the compass marker of the gate)
+        await check("leader", await setup.leader());
+        const g = await setup.gate();
+        await sleep(200);
+        const edge = await page.evaluate((g) => {
+          const s = G.Park.ExploreHost.session,
+            X = G.Explore,
+            rs = X.Render.stateOf(s),
+            o = { a: 0, x: 0, y: 0, ang: 0, below: false },
+            z = rs.zones || [];
+          X.Markers.edge(o, g.tx, g.ty, g.w, g.h, X.Hud.safeArea(), g.half, z, z.length);
+          return { a: o.a, x: o.x, y: o.y };
+        }, g);
+        if (edge.a < 0.5) throw new Error("the return gate should be off screen after the move (opacity " + edge.a + ")");
+        await check("gate (edge of the screen)", [{ x: edge.x - g.half, y: edge.y - g.half, w: g.half * 2, h: g.half * 2 }]);
+        // 2. an injured Pokémon 3 tiles from the team: its marker over its name tag
+        const scene = await page.evaluate(() => {
+          const s = G.Park.ExploreHost.session,
+            X = G.Explore,
+            TS = X.Config.TS,
+            l = s.leader();
+          const tl = Math.floor(l.x / TS),
+            ty0 = Math.floor(l.y / TS);
+          // the team stands where it can see: back to the start gate first
+          __mk.tp(s.map.start.spawn.tx, s.map.start.spawn.ty);
+          const l2 = s.leader();
+          const f = (function () {
+            const c = __mk.free(Math.floor(l2.x / TS), Math.floor(l2.y / TS), 6).filter(([x, y]) => Math.abs(x - l2.x / TS) >= 2.5 && Math.abs(x - l2.x / TS) <= 5 && Math.abs(y - l2.y / TS) <= 1.5)[0] || __mk.free(Math.floor(l2.x / TS), Math.floor(l2.y / TS), 6)[8];
+            s.map.injured = { tx: c[0], ty: c[1], dex: 133 };
+            s.obj.rescue = { present: true, state: "none" };
+            s.revealArea((c[0] + 0.5) * TS, (c[1] + 0.5) * TS, 4);
+            return c;
+          })();
+          const k = G.Camera.scale,
+            sc = __mk.sc(),
+            S = X.Config.MARKERS.size.injured * sc,
+            [sx, sy] = __mk.scr((f[0] + 0.5) * TS, (f[1] + 1) * TS - 4);
+          return { sx, sy, k, S, f };
+        });
+        await sleep(200);
+        await check("injured", [{ x: scene.sx - scene.S / 2 - 8, y: scene.sy - 62 * scene.k - 20 - scene.S - 16, w: scene.S + 16, h: scene.S + 14 }]);
+        // 3. rescue in progress: carried (a smaller leader marker, nothing on the ground)
+        await page.evaluate(() => G.Explore.Objectives.carry(G.Park.ExploreHost.session));
+        await sleep(200);
+        // 4. the rescue completes at a gate: "rescued" over the leader
+        const carried = await page.evaluate(() => {
+          const s = G.Park.ExploreHost.session,
+            X = G.Explore;
+          X.Objectives.arriveAtGate(s);
+          const l = s.leader(),
+            hh = G.Sprites.bodyHeight(l.dex, G.Sprites.playerScale(l.dex)) + 30,
+            S = X.Config.MARKERS.size.rescued * __mk.sc(),
+            [sx, sy] = __mk.scr(l.x, l.y - hh);
+          return { sx, sy, S };
+        });
+        await sleep(200);
+        await check("rescued (handed over)", [{ x: carried.sx - carried.S / 2 - 6, y: carried.sy - carried.S - 14, w: carried.S + 12, h: carried.S + 12 }]);
+        // 5. a rescue healed on the spot: the Pokémon stands up with "rescued" over it
+        const healed = await page.evaluate(() => {
+          const s = G.Park.ExploreHost.session,
+            X = G.Explore,
+            TS = X.Config.TS,
+            l = s.leader();
+          const c = __mk.free(Math.floor(l.x / TS), Math.floor(l.y / TS), 6).filter(([x, y]) => Math.abs(x - l.x / TS) >= 2.5 && Math.abs(x - l.x / TS) <= 5 && Math.abs(y - l.y / TS) <= 1.5)[0] || __mk.free(Math.floor(l.x / TS), Math.floor(l.y / TS), 6)[8];
+          s.map.injured = { tx: c[0], ty: c[1], dex: 133 };
+          s.obj.rescue = { present: true, state: "none" };
+          s.revealArea((c[0] + 0.5) * TS, (c[1] + 0.5) * TS, 4);
+          return c;
+        });
+        await sleep(200); // a frame learns "waiting"
+        const hs = await page.evaluate((c) => {
+          const X = G.Explore,
+            TS = X.Config.TS;
+          X.Objectives.heal(G.Park.ExploreHost.session, "healed");
+          const S = X.Config.MARKERS.size.rescued * __mk.sc(),
+            [sx, sy] = __mk.scr((c[0] + 0.5) * TS, (c[1] + 1) * TS - 4 - G.Sprites.bodyHeight(133, 1) - 6);
+          return { sx, sy, S };
+        }, healed);
+        await sleep(200);
+        await check("rescued (healed on the spot)", [{ x: hs.sx - hs.S / 2 - 6, y: hs.sy - hs.S - 14, w: hs.S + 12, h: hs.S + 12 }]);
+        // 6. a rare Pokémon revealed and being observed: binoculars and the progress ring over its tag
+        const sg = await page.evaluate(() => {
+          const s = G.Park.ExploreHost.session,
+            X = G.Explore,
+            TS = X.Config.TS,
+            t = s.viewT,
+            l = s.leader();
+          const wd = s.wild[0],
+            f = __mk.free(Math.floor(l.x / TS), Math.floor(l.y / TS), 6).filter(([x, y]) => Math.abs(x - l.x / TS) >= 3 && Math.abs(x - l.x / TS) <= 5 && Math.abs(y - l.y / TS) <= 1.5)[0] || __mk.free(Math.floor(l.x / TS), Math.floor(l.y / TS), 6)[8];
+          Object.assign(wd, { rare: true, gone: false, x: (f[0] + 0.5) * TS, y: (f[1] + 0.5) * TS, hx: (f[0] + 0.5) * TS, hy: (f[1] + 0.5) * TS, rev: t + 600, obs: 2.4, state: "wander", cool: 0 });
+          s.obj.sighting = { present: true, done: false };
+          const sc = __mk.sc(),
+            S = X.Config.MARKERS.size.sighting * sc,
+            [sx, sy] = __mk.scr(wd.x, wd.y - G.Sprites.bodyHeight(wd.dex, G.Sprites.playerScale(wd.dex)) - 6);
+          return { sx, sy, S };
+        });
+        await sleep(200);
+        await check("sighting", [{ x: sg.sx - sg.S / 2 - 10, y: sg.sy - 32 - 6 - sg.S - 14, w: sg.S + 20, h: sg.S + 14 }]);
+        // 7. the landmark: its flag over the tag, then (far away) its compass marker with the gate's
+        const lm = await page.evaluate(() => {
+          const s = G.Park.ExploreHost.session,
+            lm = s.map.landmark;
+          if (!lm) return null;
+          const X = G.Explore,
+            TS = X.Config.TS;
+          s.obj.landmark.done = false;
+          const f = __mk.free(lm.tx, lm.ty, 5).filter(([x, y]) => Math.abs(x - lm.tx) + Math.abs(y - lm.ty) >= 3)[0];
+          __mk.tp(f[0], f[1]);
+          s.revealArea((lm.tx + 0.5) * TS, (lm.ty + 0.5) * TS, 6);
+          const S = X.Config.MARKERS.size.objective * __mk.sc(),
+            [sx, sy] = __mk.scr((lm.tx + 0.5) * TS, lm.ty * TS - 36);
+          return { sx, sy, S };
+        });
+        if (lm) {
+          await sleep(200);
+          await check("objective (landmark)", [{ x: lm.sx - lm.S / 2 - 8, y: lm.sy - 20 - lm.S - 12, w: lm.S + 16, h: lm.S + 10 }]);
+        }
+        // the art that was drawn: prepared files only (never a raw one), the right ones; none with an empty manifest
+        const calls = await page.evaluate(() => [...new Set(window.__mkCalls)]);
+        if (artless) {
+          if (calls.length) throw new Error("a marker picture was drawn with an empty manifest: " + calls.join(", "));
+        } else {
+          for (const want of ["leader", "gate", "injured", "rescued", "sighting", ...(lm ? ["objective"] : [])])
+            if (!calls.some((c) => c === `ready/icons/mark-${want}.png`)) throw new Error(`mark-${want} was never drawn from its prepared file (drawn: ${calls.join(", ")})`);
+          if (calls.some((c) => !/^ready\/(1x\/)?icons\//.test(c))) throw new Error("a marker came from a raw file: " + calls.join(", "));
+        }
+        await shot(tag);
+        // the walk goes on normally afterwards
+        await page.evaluate(() => {
+          delete G.Park.ExploreHost.session.update;
+          window.__mkSwitch(true);
+        });
+        return `${pairs.join(", ")}; ${artless ? "no picture drawn, code-drawn shapes" : calls.length + " prepared marker files drawn"}`;
+      };
+
       const run = async (artless) => {
         const lbl = `${where}${artless ? " (empty manifest)" : ""}`;
         reqLog.length = 0;
@@ -957,19 +1463,21 @@ async function main() {
         ok =
           ok &&
           (await step(
-            `${lbl}: the three construction sites draw on the plots`,
+            `${lbl}: the four construction sites draw on the plots`,
             () => checkPlots(false, artless, tag("1-sites")),
           ));
         ok =
           ok &&
           (await step(
-            `${lbl}: the three buildings, built through the game's rules, draw in the normal view`,
+            `${lbl}: the four buildings (the Nursery too), built through the game's rules, draw in the normal view`,
             async () => {
               const built = await page.evaluate(() => {
                 const P = G.Park,
                   p = G.ParkUI.park,
                   pk = P.currentPark(p);
                 p.coins = 9999;
+                p.rep = 100; // the Nursery asks for rank 2...
+                pk.size = 7; // ...and the Meadow has land for three buildings until it grows
                 for (const id of Object.keys(P.Habitats.BUILDINGS)) {
                   const r = P.Habitats.build(p, pk, id);
                   if (!r.ok) throw new Error(id + ": " + r.why);
@@ -977,7 +1485,7 @@ async function main() {
                 G.ParkUI.rescene && G.ParkUI.rescene();
                 return pk.buildings.length;
               });
-              if (built !== 3) throw new Error(built + " buildings built");
+              if (built !== 4) throw new Error(built + " buildings built");
               return checkPlots(true, artless, tag("2-built"));
             },
           ));
@@ -1001,12 +1509,12 @@ async function main() {
               return d;
             },
           ));
-        // The real-time walk draws gates, camps, sites and obstacles with the same prepared art (Art.forExplore): it must start and run.
-        if (!artless)
-          ok =
-            ok &&
-            (await step(
-              `${lbl}: an expedition starts and walks with the prepared art`,
+        // The real-time walk draws gates, camps, sites, obstacles and markers with the same prepared art (Art.forExplore): it must start and
+        // run, with the art or (empty manifest) with its code-drawn shapes.
+        ok =
+          ok &&
+          (await step(
+              `${lbl}: an expedition starts and walks ${artless ? "with its code-drawn art" : "with the prepared art"}`,
               async () => {
                 await realClick(
                   '#park-bar [data-act="open"][data-arg="expedition"]',
@@ -1059,6 +1567,7 @@ async function main() {
                 const walk = reqLog.filter((u) =>
                   /\/ready\/(tiles|props|icons)\//.test(u),
                 ).length;
+                if (artless) return "walking, nothing requested";
                 if (st.failed)
                   throw new Error(st.failed + " prepared files failed to load");
                 if (!walk)
@@ -1068,6 +1577,12 @@ async function main() {
                 return `${st.loaded} prepared files loaded, no failure`;
               },
             ));
+        ok =
+          ok &&
+          (await step(
+            `${lbl}: the walk's markers (leader, injured, rescued, sighting, objective, gate and landmark compass) ${artless ? "draw their code-drawn shapes" : "draw from assets/park/ready"}`,
+            () => walkMarkers(artless, tag("5-markers")),
+          ));
         ok =
           ok &&
           (await step(
@@ -1177,9 +1692,388 @@ async function main() {
       return ok;
     };
 
+    // ---------------- SOUND run (SMOKE_AUDIO=http|file) ----------------
+    /** Runs INSIDE the page: renders cries and effects offline and measures them. Returns the numbers and the failures. */
+    const offlineRender = async () => {
+      const SR = 44100;
+      const P = G.Park,
+        S = P.Sfx;
+      const stats = (data) => {
+        // peak, RMS of the active part, and its length (the first and last sample above -60 dBFS), NaN and clipping counts
+        let peak = 0,
+          bad = 0,
+          first = -1,
+          last = -1;
+        for (let i = 0; i < data.length; i++) {
+          const v = data[i];
+          if (!Number.isFinite(v)) {
+            bad++;
+            continue;
+          }
+          const a = Math.abs(v);
+          if (a > peak) peak = a;
+          if (a > 0.001) {
+            if (first < 0) first = i;
+            last = i;
+          }
+        }
+        let sum = 0,
+          n = 0;
+        if (first >= 0)
+          for (let i = first; i <= last; i++) {
+            sum += data[i] * data[i];
+            n++;
+          }
+        return { peak, rms: n ? Math.sqrt(sum / n) : 0, start: first < 0 ? 0 : first / SR, len: first < 0 ? 0 : (last - first) / SR, end: last < 0 ? 0 : last / SR, bad };
+      };
+      const db = (v) => (v > 0 ? 20 * Math.log10(v) : -Infinity);
+      /** One render: `play(rig, destination, ctx)` builds the sound at t = 0.02 s; `chain` puts the game's master chain after it. */
+      const render = async (seconds, play, chain, factor) => {
+        const oc = new OfflineAudioContext(1, Math.ceil(SR * seconds), SR);
+        let dest = oc.destination;
+        if (chain) {
+          // the same chain as core/audio.js: bus (volume x factor) -> compressor (-14 dB, 4:1) -> 0.9 -> speakers
+          const bus = oc.createGain();
+          bus.gain.value = factor;
+          const comp = oc.createDynamicsCompressor();
+          comp.threshold.value = -14;
+          comp.ratio.value = 4;
+          const out = oc.createGain();
+          out.gain.value = 0.9;
+          bus.connect(comp).connect(out).connect(oc.destination);
+          dest = bus;
+        }
+        play(oc, dest);
+        return (await oc.startRendering()).getChannelData(0);
+      };
+      const playCry = (dex) => (oc, dest) => {
+        const k = S.rig(oc, dest, S.seededNoise(oc), 0.02);
+        P.Cries.render(k, P.Cries.recipe(dex), {});
+      };
+      const playFx = (key, pitch) => (oc, dest) => {
+        const k = S.rig(oc, dest, S.seededNoise(oc), 0.02, pitch || 1);
+        S.run(S.RECIPES[key], k);
+      };
+      const CRY_BUS = P.AudioConfig.BUS.cries, // slider at 100%: the worst case
+        SFX_BUS = 2.4;
+      const fails = [];
+      const rows = { cries: [], fx: [] };
+      const t0 = performance.now();
+
+      // ---- cries: every species, alone (raw) and through the master chain at full volume ----
+      for (const d of G.DEX) {
+        const r = P.Cries.recipe(d.dex);
+        const raw = stats(await render(1.3, playCry(d.dex), false));
+        const post = stats(await render(1.3, playCry(d.dex), true, CRY_BUS));
+        rows.cries.push({ dex: d.dex, types: d.types.join("/"), dur: r.dur, rawPeak: raw.peak, rms: raw.rms, len: raw.len, post: post.peak });
+        const why = [];
+        if (raw.bad || post.bad) why.push("NaN or infinite samples");
+        if (!(raw.peak > 0.004)) why.push("silent (raw peak " + raw.peak.toFixed(4) + ")");
+        if (post.peak > 0.999) why.push("clips: " + db(post.peak).toFixed(2) + " dBFS");
+        if (raw.len < 0.1 || raw.end - 0.02 > r.dur + 0.4) why.push(`length ${raw.len.toFixed(2)} s from ${raw.start.toFixed(2)}, recipe ${r.dur}`);
+        if (why.length) fails.push(`cry ${d.name} (#${d.dex}): ${why.join("; ")}`);
+      }
+      const cryMs = performance.now() - t0;
+
+      // ---- effects: every recipe, alone and through the chain (also at a +7% pitch, the footsteps' range) ----
+      const t1 = performance.now();
+      for (const key of Object.keys(S.RECIPES)) {
+        const a = S.analyze(S.RECIPES[key]);
+        const secs = a.end + 0.6;
+        const raw = stats(await render(secs, playFx(key), false));
+        const post = stats(await render(secs, playFx(key), true, SFX_BUS));
+        const hi = stats(await render(secs, playFx(key, 1.08), true, SFX_BUS));
+        rows.fx.push({ key, ana: a.end, rawPeak: raw.peak, rms: raw.rms, len: raw.len, end: raw.end, post: Math.max(post.peak, hi.peak) });
+        const why = [];
+        if (raw.bad || post.bad || hi.bad) why.push("NaN or infinite samples");
+        if (!(raw.peak > 0.004)) why.push("silent (raw peak " + raw.peak.toFixed(4) + ")");
+        if (Math.max(post.peak, hi.peak) > 0.999) why.push("clips: " + db(Math.max(post.peak, hi.peak)).toFixed(2) + " dBFS");
+        if (raw.end - 0.02 > a.end + 0.3 || raw.len < 0.01) why.push(`length ${raw.len.toFixed(2)} s, ends ${raw.end.toFixed(2)}, recipe ends ${a.end.toFixed(2)}`);
+        if (why.length) fails.push(`effect ${key}: ${why.join("; ")}`);
+      }
+      const fxMs = performance.now() - t1;
+
+      // ---- the same species twice must give the very same samples ----
+      let identical = true,
+        maxDiff = 0;
+      for (const dex of [25, 150, 6, 94, 1, 7, 133, 249]) {
+        const a = await render(1.3, playCry(dex), false),
+          b = await render(1.3, playCry(dex), false);
+        for (let i = 0; i < a.length; i++) {
+          const d = Math.abs(a[i] - b[i]);
+          if (d > maxDiff) maxDiff = d;
+        }
+      }
+      // (Chrome's filters differ in the last bits of a float between two renders: below -120 dBFS the two are the same sound)
+      if (maxDiff > 1e-6) identical = false;
+      if (!identical) fails.push("a cry rendered twice is not identical (largest difference " + maxDiff + ")");
+
+      // ---- worst case: the loudest effects all at once (the voice budget), two cries on top, through the chain ----
+      const loud = rows.fx.slice().sort((a, b) => b.rawPeak - a.rawPeak).slice(0, P.AudioConfig.MIX.maxPlays).map((r) => r.key);
+      const tm = performance.now();
+      const mix = stats(
+        await render(3.6, (oc, dest) => {
+          for (const key of loud) {
+            const k = S.rig(oc, dest, S.seededNoise(oc), 0.02);
+            S.run(S.RECIPES[key], k);
+          }
+        }, true, SFX_BUS),
+      );
+      const mixMs = performance.now() - tm;
+      if (mix.bad) fails.push("the worst-case mix has NaN samples");
+      if (mix.peak > 0.999) fails.push(`the worst-case mix of ${loud.length} loudest effects clips: ${db(mix.peak).toFixed(2)} dBFS`);
+
+      const col = (rs, k) => rs.map((r) => r[k]).sort((a, b) => a - b);
+      const q = (arr, f) => arr[Math.min(arr.length - 1, Math.floor(arr.length * f))];
+      const sum = (rs, k) => {
+        const c = col(rs, k);
+        return { min: c[0], median: q(c, 0.5), p95: q(c, 0.95), max: c[c.length - 1] };
+      };
+      const loudest = (rs, k, n) => rs.slice().sort((a, b) => b[k] - a[k]).slice(0, n);
+      return {
+        fails,
+        cries: { n: rows.cries.length, raw: sum(rows.cries, "rawPeak"), rms: sum(rows.cries, "rms"), post: sum(rows.cries, "post"), len: sum(rows.cries, "len"), ms: cryMs, loud: loudest(rows.cries, "post", 3).map((r) => `#${r.dex} ${r.types} ${db(r.post).toFixed(1)} dBFS`) },
+        fx: { n: rows.fx.length, raw: sum(rows.fx, "rawPeak"), rms: sum(rows.fx, "rms"), post: sum(rows.fx, "post"), ms: fxMs, loud: loudest(rows.fx, "post", 3).map((r) => `${r.key} ${db(r.post).toFixed(1)} dBFS`), quiet: loudest(rows.fx, "rawPeak", rows.fx.length).slice(-2).map((r) => `${r.key} ${r.rawPeak.toFixed(4)}`) },
+        mix: { n: loud.length, peak: mix.peak, rms: mix.rms, ms: mixMs, seconds: 3.6 },
+        identical,
+        maxDiff,
+      };
+    };
+
+    const audioRun = async () => {
+      const base = AUDIO === "file" ? FILE_ROOT : server.url + "/";
+      await page.goto(base + "dev-park.html", { waitUntil: "load", timeout: TIMEOUT });
+      await waitFor(
+        () =>
+          window.G &&
+          window.G.ParkUI &&
+          window.G.Park.Audio &&
+          !document.getElementById("scr-park-login").classList.contains("hidden"),
+        "the sign-in screen",
+      );
+      const state = () => page.evaluate(() => JSON.parse(JSON.stringify(G.Park.Audio.state)));
+      const ev = (fn, ...a) => page.evaluate(fn, ...a);
+      let alive = await step("before any click there is no AudioContext and the park theme is only asked for", async () => {
+        const s = await state();
+        if (s.engine) throw new Error("an AudioContext exists before the first gesture");
+        if (s.track !== "pk_meadow") throw new Error("the park theme is not asked for: " + s.track);
+        return `scene ${s.scene}, asked for ${s.track}`;
+      });
+      alive =
+        alive &&
+        (await step("the first real click unlocks the audio: the context runs, the park nodes are added, the theme plays", async () => {
+          await realClick("#park-guest");
+          await waitFor(() => G.Park.Audio.state.running && G.Park.Audio.state.rigged, "the audio context to run and the park nodes to be added");
+          const t = await ev(() => ({ track: G.Audio.track, ctx: G.Audio.engine.ctx.state, sr: G.Audio.engine.ctx.sampleRate, duck: G.Audio.engine.musicBus.constructor.name }));
+          if (t.track !== "pk_meadow") throw new Error("the engine plays " + t.track);
+          if (t.ctx !== "running") throw new Error("the context is " + t.ctx);
+          return `context ${t.ctx} at ${t.sr} Hz, track ${t.track}`;
+        }));
+      let weather = "";
+      alive =
+        alive &&
+        (await step("pick a starter: its profile calls (a cry), then the park scene, theme and weather follow the park on screen", async () => {
+          await waitFor(() => !document.getElementById("scr-park-starter").classList.contains("hidden"), "the starter screen");
+          await realClick("#park-starters [data-start]");
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="profile"]'), "the partner profile");
+          const cries = await ev(() => G.Park.Audio.log.filter((e) => e.name === "cry"));
+          if (!cries.some((e) => e.played)) throw new Error("the profile did not play its species' cry: " + JSON.stringify(cries));
+          await clickBackdrop();
+          await waitFor(() => !document.querySelector(".pk-pop"), "the popup to close");
+          const s = await state();
+          weather = await ev(() => G.Park.Biomes.weatherNow(G.ParkUI.park.parks[0].biome, G.ParkUI.park.parks[0].seed).id);
+          if (s.scene !== "park" || s.track !== "pk_meadow") throw new Error("scene " + s.scene + " track " + s.track);
+          if (s.weather !== weather) throw new Error(`the weather is ${s.weather}, the park has ${weather}`);
+          const want = await ev((w) => G.Park.AudioConfig.WEATHER[w].map((x) => x[0]).sort(), weather);
+          if (JSON.stringify(s.layers.slice().sort()) !== JSON.stringify(want)) throw new Error(`beds ${s.layers} for ${weather}, expected ${want}`);
+          return `cry played, ${s.track}, weather ${weather}, beds [${s.layers}]`;
+        }));
+      alive =
+        alive &&
+        (await step("the mute button is reachable, labelled, and mutes and unmutes at once", async () => {
+          const b = await box("#pk-mute");
+          if (b.width < 30 || b.height < 30) throw new Error(`the mute button is ${b.width}x${b.height}`);
+          const label = await ev(() => document.getElementById("pk-mute").getAttribute("aria-label"));
+          if (!/Sound is on/.test(label)) throw new Error("label: " + label);
+          await realClick("#pk-mute");
+          let s = await state();
+          if (!s.muted || s.layers.length)
+            throw new Error("not muted: " + JSON.stringify({ m: s.muted, l: s.layers, settings: await ev(() => G.Audio.settings), popups: await popups(), busy: await ev(() => document.getElementById("park-stage").hasAttribute("inert")) }));
+          const saved = await ev(() => JSON.parse(localStorage.getItem("ps.audio")).muted);
+          if (saved !== true) throw new Error("the mute is not saved");
+          if (!/Sound is off/.test(await ev(() => document.getElementById("pk-mute").getAttribute("aria-label")))) throw new Error("the label did not follow");
+          await realClick("#pk-mute");
+          s = await state();
+          if (s.muted) throw new Error("still muted");
+          return `${Math.round(b.width)}x${Math.round(b.height)} px, label "${label}", saved`;
+        }));
+      alive =
+        alive &&
+        (await step("the Account popup has the Sound card: its sliders move by keyboard, apply at once and are saved", async () => {
+          await realClick('#park-bar [data-act="open"][data-arg="status"]');
+          await waitFor(() => !!document.getElementById("pk-sound"), "the Sound card");
+          await page.focus("#pk-vol-music");
+          for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
+          await page.focus("#pk-vol-cries");
+          for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowLeft");
+          const r = await ev(() => ({ v: G.Park.Audio.state.volumes, saved: JSON.parse(localStorage.getItem("ps.audio")), bus: G.Park.Audio.state.criesGain }));
+          if (Math.abs(r.v.music - 0.4) > 1e-6 || Math.abs(r.v.cries - 0.7) > 1e-6) throw new Error("volumes " + JSON.stringify(r.v));
+          if (Math.abs(r.saved.music - 0.4) > 1e-6 || Math.abs(r.saved.cries - 0.7) > 1e-6) throw new Error("not saved: " + JSON.stringify(r.saved));
+          await ev(() => G.Park.Audio.setVolumes({ music: 0.55, sfx: 0.7, cries: 0.8 }));
+          await clickBackdrop();
+          await waitFor(() => !document.querySelector(".pk-pop"), "the popup to close");
+          return `music ${r.v.music}, cries ${r.v.cries} (bus ${r.bus.toFixed(2)})`;
+        }));
+      alive =
+        alive &&
+        (await step("a Pokédex entry of a species never met stays silent; one the player owns calls", async () => {
+          await realClick('#park-bar [data-act="open"][data-arg="pokedex"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="pokedex"]'), "the Pokédex");
+          await ev(() => G.Park.Audio.reset());
+          await ev(() => G.ParkUI.push("dexentry", 150));
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="dexentry"]'), "the entry of an unmet species");
+          const unknown = await ev(() => G.Park.Audio.log.filter((e) => e.name === "cry"));
+          if (unknown.some((e) => e.played) || !unknown.some((e) => e.why === "unknown species")) throw new Error("an unknown species: " + JSON.stringify(unknown));
+          const owned = await ev(() => G.ParkUI.park.residents[0].dex);
+          await ev((d) => G.ParkUI.push("dexentry", d), owned);
+          await sleep(300);
+          const cry = await ev((d) => G.Park.Audio.log.filter((e) => e.name === "cry" && e.dex === d).slice(-1)[0], owned);
+          if (!cry || !cry.played) throw new Error("an owned species did not call: " + JSON.stringify(cry));
+          await ev(() => G.ParkUI.closeAll());
+          return `#150 unknown: silent, #${owned} owned: cry`;
+        }));
+      alive =
+        alive &&
+        (await step("a burst of 120 effects at one instant: the voice budget holds and the page keeps its frame time", async () => {
+          await ev(() => G.ParkUI.resetFrameStats());
+          const r = await ev(() => {
+            const A = G.Park.Audio,
+              P = G.Park;
+            A.resetLimits();
+            const sub = Object.keys(P.AudioConfig.SUBKEY);
+            const names = Object.keys(P.Sfx.RECIPES).filter((k) => !sub.some((b) => k.startsWith(b + ".")));
+            const c0 = Object.assign({}, A.state.stats);
+            const t0 = performance.now();
+            for (let i = 0; i < 120; i++) A.onEvent(names[i % names.length], { force: true, dex: 25 });
+            const ms = performance.now() - t0;
+            const s = A.state;
+            return { ms, voices: s.voices, played: s.stats.played - c0.played, dropped: s.stats.dropped - c0.dropped, budget: P.AudioConfig.MIX.maxSources, hard: P.AudioConfig.MIX.hardSources };
+          });
+          if (r.voices.sources > r.hard) throw new Error("sources " + r.voices.sources + " over the ceiling " + r.hard);
+          if (r.dropped < 1) throw new Error("nothing was dropped in a burst of 120");
+          if (r.ms > 60) throw new Error(`the burst took ${r.ms.toFixed(1)} ms of the main thread`);
+          await sleep(1500); // the park keeps drawing while the music and a bed play
+          const fs2 = await ev(() => G.ParkUI.frameStats);
+          const avg = fs2.total / Math.max(1, fs2.n);
+          if (avg > 8) throw new Error(`a park frame takes ${avg.toFixed(2)} ms with sound on`);
+          return `${r.played} played / ${r.dropped} dropped, ${r.voices.plays} plays and ${r.voices.sources} sources at once (budget ${r.budget}, ceiling ${r.hard}), burst ${r.ms.toFixed(2)} ms, park frame ${avg.toFixed(2)} ms average over ${fs2.n} frames`;
+        }));
+      alive =
+        alive &&
+        (await step("levels in the live mix (the game's own meter on the master output): the theme alone, then cries and effects over it, never at 0 dBFS", async () => {
+          await sleep(500);
+          const alone = await ev(() => G.Audio.debugMeter(2500));
+          const mixed = await ev(async () => {
+            const A = G.Park.Audio;
+            A.resetLimits();
+            const p = G.Audio.debugMeter(3600);
+            for (const dex of [25, 150, 6, 94, 133, 7]) {
+              A.cry(dex, "test");
+              A.onEvent("park.build", {});
+              await new Promise((r) => setTimeout(r, 560));
+            }
+            return p;
+          });
+          const dbs = (v) => (v > 0 ? (20 * Math.log10(v)).toFixed(1) : "-inf");
+          console.log(`  levels: master output, theme alone peak ${dbs(alone.peak)} dBFS RMS ${dbs(alone.rms)} dBFS; with a cry and an effect every 0.56 s: peak ${dbs(mixed.peak)} dBFS RMS ${dbs(mixed.rms)} dBFS`);
+          if (!(alone.peak > 0)) throw new Error("the meter heard nothing while the theme plays: " + JSON.stringify(alone));
+          if (mixed.peak >= 0.999) throw new Error("the live mix reaches 0 dBFS: " + JSON.stringify(mixed));
+          return `theme ${dbs(alone.peak)} / ${dbs(alone.rms)} dBFS (peak / RMS), with cries and effects ${dbs(mixed.peak)} / ${dbs(mixed.rms)} dBFS`;
+        }));
+      alive =
+        alive &&
+        (await step("an expedition: the walk's music and weather bed, a catch scene and its music, the pause menu, and the way back to the park theme", async () => {
+          await realClick('#park-bar [data-act="open"][data-arg="expedition"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="expedition"]'), "the Expedition popup");
+          for (let i = 0; i < 3; i++) {
+            await realClick('.pk-pop[data-popup="expedition"] [data-act="push"][data-arg="pick"]');
+            await waitFor(() => !!document.querySelector('.pk-pop[data-popup="pick"]'), "the roster");
+            await realClick('.pk-pop[data-popup="pick"] .pk-cell[data-act="team-add"]:not([disabled])');
+            await waitFor((n) => document.querySelectorAll('.pk-pop[data-popup="expedition"] .pk-slot.full').length === n, `${i + 1} team member(s)`, i + 1);
+          }
+          await realClick('.pk-pop[data-popup="expedition"] [data-act="depart"]');
+          await waitFor(() => !!document.getElementById("pkx") && !document.getElementById("pkx").classList.contains("hidden") && document.getElementById("pkx-loading").classList.contains("hidden"), "the walk on screen", 0);
+          let s = await state();
+          const biome = await ev(() => G.ParkUI.park.parks[0].biome);
+          const want = await ev((b) => G.Park.AudioConfig.TRACKS.walk[b], biome);
+          if (s.scene !== "walk" || s.track !== want) throw new Error(`walk scene ${s.scene}, track ${s.track}, expected ${want}`);
+          const wx = await ev(() => G.Park.ExploreHost.session.weather.id);
+          await sleep(900);
+          // an encounter: the catch scene opens, its music crossfades in and the species calls
+          const dex = await ev(() => {
+            const sess = G.Park.ExploreHost.session,
+              w = sess.wild.find((x) => !x.gone);
+            sess.requestEncounter(w, false);
+            return w.dex;
+          });
+          await waitFor(() => !document.getElementById("pkx-catch").classList.contains("hidden") && !!document.querySelector('#pkx-catch [data-act]'), "the catch scene");
+          s = await state();
+          if (s.scene !== "catch" || s.track !== "pk_catch") throw new Error(`catch scene ${s.scene}, track ${s.track}`);
+          const heard = await ev(() => G.Park.Audio.log.filter((e) => e.name === "catch.start" || e.name === "cry").slice(-3));
+          if (!heard.some((e) => e.name === "catch.start" && e.played)) throw new Error("no catch.start sound: " + JSON.stringify(heard));
+          if (!heard.some((e) => e.name === "cry" && e.dex === dex && e.played)) throw new Error(`#${dex} did not call at the start of its scene: ` + JSON.stringify(heard));
+          await realClick('#pkx-catch [data-act="observe"]');
+          await sleep(500);
+          await realClick('#pkx-catch [data-act="retreat-enc"]');
+          await waitFor(() => !!document.querySelector('#pkx-catch [data-act="continue"]'), "the scene's Continue button");
+          await realClick('#pkx-catch [data-act="continue"]');
+          await waitFor(() => document.getElementById("pkx-catch").classList.contains("hidden"), "the catch scene to close");
+          s = await state();
+          if (s.scene !== "walk" || s.track !== want) throw new Error(`back on the walk: scene ${s.scene}, track ${s.track}`);
+          // the pause menu dips the music; the Sound button of the menu mutes
+          await page.keyboard.press("Escape");
+          await waitFor(() => !document.getElementById("pkx-pause").classList.contains("hidden"), "the pause menu");
+          s = await state();
+          if (!s.ducks.includes("pause")) throw new Error("the music does not dip in the pause menu: " + s.ducks);
+          await realClick('#pkx-pause [data-pkx="sound"]');
+          if (!(await state()).muted) throw new Error("the pause menu's Sound button did not mute");
+          await realClick('#pkx-pause [data-pkx="sound"]');
+          if ((await state()).muted) throw new Error("it did not unmute");
+          await realClick('#pkx-pause [data-pkx="retreat"]');
+          await realClick('#pkx-pause [data-pkx="retreat"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="report"]'), "the expedition report");
+          s = await state();
+          if (s.scene !== "park" || s.track !== "pk_meadow") throw new Error(`home again: scene ${s.scene}, track ${s.track}`);
+          if (s.ducks.includes("pause") || s.ducks.includes("camp")) throw new Error("a walk duck stayed: " + s.ducks);
+          await realClick('.pk-pop[data-popup="report"] [data-act="report-done"]');
+          await waitFor(() => !document.querySelector(".pk-pop"), "the report to close");
+          return `walk ${want} (weather ${wx}), catch scene pk_catch with #${dex}'s cry, pause dip, back to ${s.track}`;
+        }));
+      alive =
+        alive &&
+        (await step("OFFLINE RENDER: every species' cry and every effect is non-silent, below 0 dBFS, finite, in its length bounds and repeatable", async () => {
+          const r = await page.evaluate(offlineRender);
+          const f = (n, d = 3) => (n == null ? "-" : n.toFixed(d));
+          const dbs = (v) => (v > 0 ? (20 * Math.log10(v)).toFixed(1) : "-inf");
+          // the numbers go to the console of this script (they are the report), whatever the verdict
+          console.log(
+            `  render: ${r.cries.n} cries: raw peak min ${f(r.cries.raw.min)} median ${f(r.cries.raw.median)} max ${f(r.cries.raw.max)} (${dbs(r.cries.raw.max)} dBFS), RMS median ${f(r.cries.rms.median, 4)} (${dbs(r.cries.rms.median)} dBFS), length median ${f(r.cries.len.median, 2)} s (${f(r.cries.len.min, 2)}-${f(r.cries.len.max, 2)}); through the master chain at 100%: max ${dbs(r.cries.post.max)} dBFS (${r.cries.loud.join("; ")}); ${r.cries.ms.toFixed(0)} ms for all\n` +
+              `  render: ${r.fx.n} effects: raw peak min ${f(r.fx.raw.min, 4)} median ${f(r.fx.raw.median)} max ${f(r.fx.raw.max)} (${dbs(r.fx.raw.max)} dBFS), RMS median ${f(r.fx.rms.median, 4)} (${dbs(r.fx.rms.median)} dBFS); master chain at 100%: max ${dbs(r.fx.post.max)} dBFS (${r.fx.loud.join("; ")}); quietest: ${r.fx.quiet.join(", ")}; ${r.fx.ms.toFixed(0)} ms for all\n` +
+              `  render: worst case, the ${r.mix.n} loudest effects at the same instant through the chain: peak ${dbs(r.mix.peak)} dBFS, RMS ${dbs(r.mix.rms)} dBFS (${r.mix.ms.toFixed(0)} ms to render ${r.mix.seconds} s: ${(r.mix.seconds * 1000 / r.mix.ms).toFixed(1)}x real time); repeatable: ${r.identical} (largest difference between two renders ${r.maxDiff.toExponential(1)})`,
+          );
+          if (r.fails.length) throw new Error(`${r.fails.length} problem(s): ` + r.fails.slice(0, 6).join(" | "));
+          return `${r.cries.n} cries and ${r.fx.n} effects: loudest through the chain ${dbs(Math.max(r.cries.post.max, r.fx.post.max))} dBFS, worst-case mix ${dbs(r.mix.peak)} dBFS`;
+        }));
+      if (bareFails > fontFails)
+        problems.push(`${bareFails - fontFails} "Failed to load resource: net::ERR_FAILED" console line(s) that no font request explains`);
+      return alive;
+    };
+
     let alive = true;
     if (DEV) alive = await devRun();
+    else if (NURSERY) alive = await nurseryRun();
     else if (PLOTS) alive = await plotsRun();
+    else if (AUDIO) alive = await audioRun();
     else {
       await page.goto(server.url + "/dev-park.html", {
         waitUntil: "load",

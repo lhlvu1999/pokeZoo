@@ -183,7 +183,7 @@ test(
       Object.keys(flags)
         .filter((k) => !flags[k])
         .sort(),
-      ["announce", "evolving", "report"],
+      ["announce", "evolving", "hatching", "report"],
     );
     // the welcome-back announcement
     t.ui.open("announce", {
