@@ -644,6 +644,26 @@
       done(p);
       return ok({ built: pk.buildings.includes(b) });
     },
+    /**
+     * The land policy of the page (land-policy.js: A accept, B one more slot at the last size step, C the habitat is free): which one is on,
+     * and what every park of the sandbox holds under it. Nothing is saved: the next page load is back to the shipped default.
+     */
+    landPolicy(p = park()) {
+      const LP = P.LandPolicy;
+      return {
+        active: LP.active,
+        shipped: LP.ACTIVE,
+        policies: Object.values(LP.POLICIES).map((x) => ({ id: x.id, name: x.name })),
+        parks: p.parks.map((pk) => ({ id: pk.id, name: pk.name, land: H.land(pk), things: H.things(pk), over: H.land(pk).used > H.land(pk).total })),
+      };
+    },
+    /** Switches the land policy of this page (for the sandbox only: the release page has no dev code). A park that holds more than the policy allows is only reported as over; the next load repairs it. */
+    setLandPolicy(id, p = park()) {
+      if (!P.LandPolicy.POLICIES[id]) return fail("No such land policy: A, B or C.");
+      P.LandPolicy.use(id);
+      done(p, { scene: true });
+      return ok(parks.landPolicy(p));
+    },
     /** Upkeep paid (short = 0) or unpaid (overdue: visitors tip half and comfort drops). */
     setUpkeep(id, paid, p = park()) {
       const pk = P.parkOf(p, id);

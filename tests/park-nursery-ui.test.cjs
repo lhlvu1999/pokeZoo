@@ -59,7 +59,7 @@ test('an egg ready to hatch shows on the Park launcher, in the bar\'s alerts and
   const launchers = () => t.qa('#park-bar-tabs .pk-btab');
   assert.equal(launchers().length, 7, 'Park, Residents, Expedition, Evolve, Pokédex, Bag, Edit: no eighth');
   assert.equal(t.q('#park-bar-tabs [data-arg="park"] .pk-count'), null);
-  const mine = () => alerts(t).filter(a => a !== 'evolve'); // (a resident may be ready to evolve: that is another alert)
+  const mine = () => alerts(t).filter(a => a !== 'evolve' && a !== 'requests'); // (a resident may be ready to evolve, and the inherited Welcome Center has a visitor board: those are other alerts)
   assert.deepEqual(mine(), []);
   const e = t.N.giveEgg(t.p, t.pk.id, { dex: 25, prog: 3 }).egg;
   t.ui.render();

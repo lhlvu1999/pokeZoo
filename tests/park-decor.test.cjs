@@ -39,6 +39,7 @@ function game(biome = 'meadow', seed = 7) {
   p.berries = 400;
   p.rep = 100; // rank 5
   let pk = p.parks[0];
+  pk.buildings = pk.buildings.filter(b => b !== 'welcome'); // a new game inherits a Welcome Center (design 10.2): these tests start from the bare park they were written for
   if (biome !== 'meadow' || seed !== 7) {
     pk = P.makeParkRecord(biome, { id: 'p9', seed });
     p.parks = [pk];

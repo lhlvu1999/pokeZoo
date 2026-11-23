@@ -300,3 +300,37 @@ test('the Wild pools view is long now: search, tier, biome (a new one too) and "
   assert.ok(rows() > 0 && rows() < 100, 'only the species rank 1 can meet');
   assert.deepEqual(t.errors, []);
 });
+
+test('the Parks tab has the land policy switch: three buttons, the active one gold, each park\'s land under it; it changes this page only and the reload is the shipped default', opts, async () => {
+  const t = await bootDev();
+  await open(t);
+  t.tab('parks');
+  const LP = t.G.Park.LandPolicy;
+  assert.equal(LP.active, 'B');
+  const btns = () => t.qa('[data-dv="landPolicy"]');
+  assert.deepEqual(btns().map(b => b.dataset.arg), ['A', 'B', 'C']);
+  assert.match(btns().find(b => b.dataset.arg === 'B').textContent, /\(default\)/);
+  assert.ok(btns().find(b => b.dataset.arg === 'B').classList.contains('gold'));
+  assert.match(t.q('[data-land-policy]').textContent, /land \d+\/\d+/);
+  try {
+    t.act('landPolicy', 'C');
+    assert.equal(LP.active, 'C');
+    assert.ok(btns().find(b => b.dataset.arg === 'C').classList.contains('gold'), 'the pressed policy is the gold one');
+    assert.ok(!btns().find(b => b.dataset.arg === 'B').classList.contains('gold'));
+    assert.equal(t.q('[data-land-policy]').dataset.landPolicy, 'C');
+    assert.match(t.q('#dv-msg').textContent, /Land policy C/);
+    // the real Land numbers follow (under C the habitat is free: the same park has one more slot free)
+    const pk = t.park().parks[0];
+    assert.equal(t.G.Park.Habitats.land(pk).used, t.G.Park.Habitats.things(pk));
+    t.act('landPolicy', 'A');
+    assert.equal(LP.active, 'A');
+    assert.equal(t.G.Park.Habitats.land(pk).used, t.G.Park.Habitats.things(pk) + 1);
+  } finally {
+    t.G.ParkDev.parks.setLandPolicy('B');
+  }
+  assert.equal(LP.active, 'B');
+  assert.equal(t.G.ParkDev.parks.setLandPolicy('Z').ok, false);
+  assert.equal(LP.active, 'B', 'an unknown policy changes nothing');
+  assert.equal(t.errors.length, 0, t.errors.join('\n'));
+  t.close();
+});

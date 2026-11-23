@@ -27,7 +27,8 @@ function game(rank = 1, o = {}) {
   p.rep = 999;
   p.coins = 99999;
   const pk = p.parks[0];
-  if (o.welcome !== false) assert.ok(H.build(p, pk, 'welcome').ok);
+  if (o.welcome === false) pk.buildings = pk.buildings.filter(b => b !== 'welcome'); // a new game inherits one (design 10.2): this is the bare park
+  else if (!pk.buildings.includes('welcome')) assert.ok(H.build(p, pk, 'welcome').ok);
   p.rep = E.RANKS[rank - 1][0];
   p.coins = o.coins != null ? o.coins : 500;
   p.day = o.day || 0;
@@ -193,7 +194,7 @@ function states(biome, rank) {
       assert.ok(r.ok, r.why);
       pk = r.park;
     }
-    assert.ok(H.build(p, pk, 'welcome').ok);
+    if (!pk.buildings.includes('welcome')) assert.ok(H.build(p, pk, 'welcome').ok);
     fn(p, pk);
     p.rep = E.RANKS[rank - 1][0];
     p.sel = pk.id;

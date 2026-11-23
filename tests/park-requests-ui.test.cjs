@@ -14,9 +14,9 @@ async function game(welcome = true, rank = 3) {
   p.rep = t.G.Park.Economy.RANKS[rank - 1][0];
   p.coins = 1000;
   if (welcome) {
-    assert.ok(t.G.Park.Habitats.build(p, p.parks[0], 'welcome').ok);
+    if (!p.parks[0].buildings.includes('welcome')) assert.ok(t.G.Park.Habitats.build(p, p.parks[0], 'welcome').ok);
     t.G.Park.Requests.collect(p);
-  }
+  } else p.parks[0].buildings = p.parks[0].buildings.filter(b => b !== 'welcome'); // a new game inherits one (design 10.2): this is the bare park
   t.ui.render();
   return t;
 }

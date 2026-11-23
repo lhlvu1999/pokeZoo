@@ -98,6 +98,7 @@ G.Park.Evolution = (() => {
       ...Object.keys(r.ach || {}),
       "gender:" + r.gender,
       "fate_" + r.fate,
+      ...(P().Milestones ? P().Milestones.derived(p, r) : []), // the ones that need nothing stored (milestones.js)
     ]);
     const atk = r.cnt.train_atk || 0,
       def = r.cnt.train_def || 0;
@@ -115,6 +116,7 @@ G.Park.Evolution = (() => {
   function sourceOf(id) {
     const D = EC().DEFERRED;
     if (D[id]) return { kind: "deferred", reason: D[id] };
+    if (P().Milestones && P().Milestones.SOURCES[id]) return P().Milestones.SOURCES[id];
     const [a, b, c] = id.split(":");
     const L = EC().LESSONS;
     switch (a) {
@@ -207,10 +209,24 @@ G.Park.Evolution = (() => {
   /** A resident used a move in an expedition battle. → newly earned achievement ids. */
   function onMove(r, moveId) {
     const n = addCount(r, "use:" + moveId);
-    return grantAll(
+    const got = grantAll(
       r,
       numbered(`use_move:${moveId}:`)
         .filter(([, need]) => n >= need)
+        .map(([id]) => id),
+    );
+    // A move with a style (lessons: agile ...) also counts toward `style_move:<style>` (milestones-config.js).
+    const style = (EC().LESSONS[moveId] || {}).style;
+    if (style && addCount(r, "style:" + style) >= EC().COUNT.styleUses) got.push(...grantAll(r, ["style_move:" + style]));
+    return got;
+  }
+  /** A resident paid `stamina` of recoil for a move (a Double-Edge...): counts toward recoil_damage:<n> (each stamina counts like a hit). */
+  function onRecoil(r, stamina) {
+    const dmg = addCount(r, "recoil", stamina) * EC().COUNT.damagePerStamina;
+    return grantAll(
+      r,
+      numbered("recoil_damage:")
+        .filter(([, need]) => dmg >= need)
         .map(([id]) => id),
     );
   }
@@ -252,6 +268,7 @@ G.Park.Evolution = (() => {
   function onExpeditionEnd(p, exp) {
     const team = exp.team.map((id) => P().find(p, id)).filter(Boolean);
     const out = [];
+    const towerGot = P().Milestones ? P().Milestones.onTrip(team, exp.how, exp.region) : []; // the Tower trips (milestones.js)
     const nodes = exp.node || 0;
     const steps = exp.steps != null ? exp.steps : nodes * EC().COUNT.stepsPerNode;
     for (const r of team) {
@@ -259,6 +276,7 @@ G.Park.Evolution = (() => {
       r.friend = Math.min(100, r.friend + P().Traits.bond(r, EC().BOND.expedition[exp.how] || 0));
       const got = [];
       if (r === team[0] && steps > 0) got.push(...onSteps(r, steps));
+      for (const t of towerGot) if (t.id === r.id) got.push(t.ach);
       if (nodes >= 1)
         for (const o of team.filter((x) => x !== r)) {
           got.push(
@@ -362,7 +380,8 @@ G.Park.Evolution = (() => {
         Math.round((r.stamina - EC().EXCHANGE.stamina) * 10) / 10,
       );
       r.friend = Math.min(100, Math.floor(r.friend) + P().Traits.bond(r, EC().BOND.exchange));
-      earned[r.id] = grantAll(r, ["bond_trade", "trade_with:" + slug(o.dex)]);
+      const stand = P().Milestones && S().types(o.dex).includes(P().MilestonesConfig.BUG_PARTNER_TYPE) && o.dex !== P().MilestonesConfig.SHELMET_EXCLUDE ? ["trade_with:shelmet"] : []; // Shelmet is not in the Pokédex: a Bug-type friend stands in
+      earned[r.id] = grantAll(r, ["bond_trade", "trade_with:" + slug(o.dex), ...stand]);
       note(r, { k: "bond", from: r.dex, to: o.dex, park: r.park });
     }
     return { ok: true, earned };
@@ -714,6 +733,7 @@ G.Park.Evolution = (() => {
     p.stats.evolutions++;
     if (P().Requests) P().Requests.note(p, r.park, "evolve"); // a visitor request that asks for an evolution in this park
     note(r, { k: "evolve", from, to, park: r.park });
+    const shell = P().Milestones ? P().Milestones.spawnShell(p, r, from, to, { seed: p.nextId }) : null; // a Nincada with room leaves its shell: a Shedinja
     if (P().Talk) P().Talk.note(p, "evolve", r.id); // its first words in the new form (talk.js)
     const first = !p.evos[to];
     const reward = first
@@ -724,7 +744,7 @@ G.Park.Evolution = (() => {
       E().add(p, "rp", reward.rp);
       E().add(p, "rep", reward.rep);
     }
-    return { ok: true, from, to, edge, consumed, first, reward, ...(shinyNote ? { shinyNote } : {}) };
+    return { ok: true, from, to, edge, consumed, first, reward, ...(shell ? { shell: shell.id } : {}), ...(shinyNote ? { shinyNote } : {}) };
   }
 
   return {
@@ -741,6 +761,7 @@ G.Park.Evolution = (() => {
     grant,
     addCount,
     onMove,
+    onRecoil,
     onHit,
     onBattleEnd,
     onSteps,

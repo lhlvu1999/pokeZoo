@@ -223,8 +223,8 @@ test('parks and biomes: any of the ten biomes, size 0-7, rename, habitat, upkeep
   D.parks.setHabitat('p1', { fence: 1, clean: 150 });
   assert.equal(p.parks[0].habitats.meadow.fence, 1);
   assert.equal(p.parks[0].habitats.meadow.clean, 100);
+  assert.equal(D.parks.toggleBuilding('p1', 'welcome').built, false, 'a new game starts with the Welcome Center (design 10.2): the first toggle takes it away');
   assert.ok(D.parks.toggleBuilding('p1', 'welcome').built);
-  assert.equal(D.parks.toggleBuilding('p1', 'welcome').built, false);
   assert.equal(D.parks.toggleBuilding('p1', 'nope').ok, false);
   D.parks.setUpkeep('p1', false);
   assert.ok(p.parks[0].upkeep.short > 0);
@@ -852,4 +852,36 @@ test('debug options: toggling one overlay layer keeps the others (a bug the firs
   assert.equal(D.debug.reveal, true);
   D.expedition.setDebug({ overlay: { on: false }, reveal: false });
   assert.equal(D.perf.users, 0, 'the meter loop is released');
+});
+
+test('dev land policy: landPolicy() says which is on and what every park holds; setLandPolicy switches it for the page; a park over the limit is only reported', () => {
+  const { D, P } = dev();
+  const H = P.Habitats;
+  const LP = P.LandPolicy;
+  try {
+    const info = D.parks.landPolicy();
+    assert.deepEqual(Array.from(info.policies, x => x.id), ['A', 'B', 'C']);
+    assert.equal(info.active, 'B');
+    assert.equal(info.shipped, 'B');
+    assert.equal(info.parks.length, D.sandbox.park.parks.length);
+    assert.ok(info.parks.every(x => x.over === false));
+    // a Forest park at its last size step: six slots under B, five under A and C
+    assert.ok(D.parks.add('forest', { size: 7 }).ok);
+    const f = D.sandbox.park.parks.find(x => x.biome === 'forest');
+    assert.equal(H.land(f).total, 6);
+    assert.equal(D.parks.setLandPolicy('A').ok, true);
+    assert.equal(H.land(f).total, 5);
+    assert.equal(D.parks.landPolicy().active, 'A');
+    // five buildings built under B are over the limit under A: reported, not deleted
+    D.parks.setLandPolicy('B');
+    f.buildings = ['welcome', 'berry_garden', 'care_center', 'nursery', 'research_lab'];
+    D.parks.setLandPolicy('A');
+    const over = D.parks.landPolicy().parks.find(x => x.id === f.id);
+    assert.equal(over.over, true);
+    assert.equal(f.buildings.length, 5, 'nothing was deleted');
+    assert.equal(D.parks.setLandPolicy('Q').ok, false);
+    assert.equal(LP.active, 'A');
+  } finally {
+    D.parks.setLandPolicy('B');
+  }
 });

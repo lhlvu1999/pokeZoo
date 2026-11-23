@@ -62,6 +62,8 @@ const FILES = [
   'js/park/building-art.js',
   'js/park/egg-art.js',
   'js/park/habitats.js',
+  'js/park/milestones-config.js',
+  'js/park/milestones.js',
   'js/park/facilities.js',
   'js/park/map.js',
   'js/park/view.js',

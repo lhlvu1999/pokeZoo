@@ -22,9 +22,13 @@ G.ParkFacilitiesUI = (() => {
     if (!F().has(pk, Y.id)) return "";
     const c = F().canPractice(p, r.id);
     const used = Y.perDay - F().sessionsLeft(pk);
+    const role = String(r.role || "").toLowerCase().replace(/[^a-z_]/g, "");
+    const total = (r.cnt && r.cnt[Y.count]) || 0;
+    const asRole = (r.cnt && r.cnt["practice:" + role]) || 0;
     return `<div class="pk-card" data-yard-card>
       <h3>${esc(Y.name)} <span class="pk-muted">${used} of ${Y.perDay} sessions today</span></h3>
       <p class="pk-muted">${Y.stamina} stamina for ${c.xp} experience and ${Y.friend} friendship. Each resident practises once a day and the Yard hosts ${Y.perDay} sessions a day.</p>
+      <p class="pk-muted" data-yard-record>${total ? `Practised <b>${total}</b> time${total === 1 ? "" : "s"}${asRole ? `, ${asRole} as a ${esc(r.role)}` : ""}.` : "Has not practised yet."}</p>
       <div class="pk-actions"><button type="button" class="btn small ${c.ok ? "gold" : ""}" data-act="yard-practice" data-id="${r.id}" ${c.ok ? "" : "disabled"}>Practise</button></div>
       ${c.ok ? "" : `<p class="pk-muted" data-yard-why>${esc(c.why)}</p>`}</div>`;
   }
@@ -64,7 +68,7 @@ G.ParkFacilitiesUI = (() => {
     const r = F().practice(p, id);
     if (!r.ok) return u.toast(r.why);
     const who = P.nameOf(P.find(p, id));
-    u.toast(`${who} practised: +${r.xp} experience${r.up ? `, level ${P.find(p, id).lvl}` : ""}${r.gain ? `, friendship +${r.gain}` : ""}.`);
+    u.toast(`${who} practised: +${r.xp} experience${r.up ? `, level ${P.find(p, id).lvl}` : ""}${r.gain ? `, friendship +${r.gain}` : ""}${r.upside ? ". The world turned upside down" : ""}.`);
     u.changed();
   }
 

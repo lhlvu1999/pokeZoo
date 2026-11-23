@@ -242,62 +242,37 @@ G.Park.EvoConfig = (() => {
 
   /** Teachable moves: type, power for light battles, research cost, and the rank that opens them. */
   const LESSON_LIMIT = 4;
-  const lesson = (name, type, power, rp, rank = 1) => ({
-    name,
-    type,
-    power,
-    rp,
-    rank,
-  });
+  const lesson = (name, type, power, rp, rank = 1, extra = {}) =>
+    Object.assign({ name, type, power, rp, rank }, extra);
   const LESSONS = {
     ancient_power: lesson("Ancient Power", "rock", 8, 15, 2),
     barb_barrage: lesson("Barb Barrage", "poison", 8, 12),
-    double_hit: lesson("Double Hit", "normal", 8, 10),
+    double_hit: lesson("Double Hit", "normal", 8, 10, 1, { style: "agile" }),
     dragon_cheer: lesson("Dragon Cheer", "dragon", 5, 15, 2),
     dragon_pulse: lesson("Dragon Pulse", "dragon", 9, 15, 2),
     hyper_drill: lesson("Hyper Drill", "normal", 9, 15, 2),
-    mimic: lesson("Mimic", "normal", 5, 8),
+    mimic: lesson("Mimic", "normal", 5, 8, 1, { style: "agile" }),
     rollout: lesson("Rollout", "rock", 7, 10),
     stomp: lesson("Stomp", "normal", 8, 10),
-    taunt: lesson("Taunt", "dark", 4, 8),
+    taunt: lesson("Taunt", "dark", 4, 8, 1, { style: "agile" }),
     twin_beam: lesson("Twin Beam", "psychic", 8, 12),
     rage_fist: lesson("Rage Fist", "ghost", 9, 12),
     psyshield_bash: lesson("Psyshield Bash", "psychic", 8, 12),
     disarming_voice: lesson("Disarming Voice", "fairy", 7, 8), // the lesson that counts as "a Fairy-type move"
+    // Recoil moves: the user pays `recoil` stamina every time it uses one (milestones-config.js: recoil_damage:294).
+    double_edge: lesson("Double-Edge", "normal", 11, 15, 2, { recoil: 1 }),
+    head_smash: lesson("Head Smash", "rock", 13, 20, 3, { recoil: 2 }),
   };
 
   // ---------------- achievements ----------------
 
   /** Counters: steps per stop (when a trip does not count its steps), steps per tile walked, damage points per stamina point lost in a battle. */
-  const COUNT = { stepsPerNode: 120, stepsPerTile: 4, damagePerStamina: 25 };
+  const COUNT = { stepsPerNode: 120, stepsPerTile: 4, damagePerStamina: 25, styleUses: 20 };
   /**
    * Achievement ids of G.ACHIEVEMENT_DEFS that the park cannot award yet. They are LISTED, never hidden:
    * the UI says "not available yet" with this reason, so a missing condition never looks like a bug.
    */
-  const DEFERRED = {
-    beauty_showcase:
-      "Needs a visitor showcase event, which the park does not have yet.",
-    coop_session:
-      "Needs a co-op mode between two players; the park is single-player for now.",
-    defeat_bisharp_leaders:
-      "Needs Bisharp leaders as wild encounters; the expeditions do not have them yet.",
-    meltan_candies:
-      "Needs Meltan Candy as a resource, which is not in the economy yet.",
-    "recoil_damage:294":
-      "Needs recoil moves; the light turn-based fights have none yet.",
-    shed_shell:
-      "Needs an evolution that creates a second resident; planned with the nursery.",
-    spin_treat: "Needs the Care Center twirl activity, which is not built yet.",
-    "trade_with:shelmet":
-      "Needs a Shelmet, a species that is not in the Pokédex of the game yet.",
-    "style_move:agile": "Needs move styles; park skills have no styles yet.",
-    tower_of_darkness:
-      "Needs the Tower story event from the real-time expeditions.",
-    tower_of_waters:
-      "Needs the Tower story event from the real-time expeditions.",
-    turn_upside_down:
-      "Needs the upside-down story event, which the park does not have yet.",
-  };
+  const DEFERRED = {}; // empty since the twelve that were listed here got a source of their own (milestones.js, design doc 6.3); the lists and the tests keep the plumbing
 
   return {
     MAX_LEVEL,

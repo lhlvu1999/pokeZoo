@@ -431,6 +431,7 @@ G.Park.Expedition = (() => {
       how,
       node: stops,
       steps,
+      region: exp.region,
     });
 
     // 9. The Shiny Sign: a trip that made a stop adds its points (a shiny trip resets it: the shiny appeared; a seen shiny that was lost

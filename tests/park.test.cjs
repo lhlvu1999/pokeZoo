@@ -616,13 +616,13 @@ test('limits: resident capacity, building and habitat slots, and species rules p
   assert.ok(H.repair(p, lake).ok, 'repairing the fence adds capacity');
   assert.equal(H.health(p, lake).capacity.max, 12);
   assert.ok(P.canHouse(p, 183, lake.id).ok);
-  // (b) Land slots: the Meadow has 4: the habitat, one zone and two buildings fill it.
+  // (b) Land slots: the Meadow has 4: the habitat, the inherited Welcome Center (design 10.2), one zone and one more building fill it.
   const meadow = p.parks[0];
-  assert.deepEqual(clone(H.land(meadow)), { used: 1, total: 4 });
+  assert.deepEqual(clone(H.land(meadow)), { used: 2, total: 4 });
   assert.match(H.canAddZone(p, meadow, 'cave').why, /cannot host a Cave zone/, 'allowed habitat types come from the biome');
   assert.ok(H.addZone(p, meadow, 'forest').ok);
   assert.match(H.addZone(p, meadow, 'forest').why, /already has a Forest zone/);
-  assert.ok(H.build(p, meadow, 'welcome').ok);
+  assert.ok(meadow.buildings.includes('welcome'), 'a new game inherits the Welcome Center');
   assert.match(H.build(p, meadow, 'welcome').why, /already built/);
   assert.ok(H.build(p, meadow, 'berry_garden').ok);
   assert.deepEqual(clone(H.land(meadow)), { used: 4, total: 4 });
@@ -670,7 +670,7 @@ test('limits: resident capacity, building and habitat slots, and species rules p
 test('upkeep: daily coins and berries per park; unpaid upkeep only softens bonuses and never harms anyone', () => {
   const p = P.create(7, 'Calm');
   const meadow = p.parks[0];
-  assert.deepEqual(clone(H.upkeepOf(meadow)), { coins: 1, berries: 0 });
+  assert.deepEqual(clone(H.upkeepOf(meadow)), { coins: 2, berries: 0 }, 'the Meadow\'s own 1 coin and the inherited Welcome Center\'s 1');
   const cave = openPark(p, 'cave');
   assert.deepEqual(clone(H.upkeepOf(cave)), { coins: 3, berries: 0.75 });
   H.build(Object.assign(p, { coins: 999 }), cave, 'welcome');
@@ -681,7 +681,7 @@ test('upkeep: daily coins and berries per park; unpaid upkeep only softens bonus
   q.coins = 100;
   const c0 = q.coins;
   const sum = P.tick(q, 1);
-  assert.equal(sum.upkeepCoins, 1);
+  assert.equal(sum.upkeepCoins, 2);
   assert.ok(q.coins > c0, 'net positive');
   // An empty park earns nothing, so with no coins it cannot pay: it is "overdue" and nothing else happens.
   const r = P.create(7, 'Calm');
@@ -754,7 +754,7 @@ test('offline catch-up is capped: a long absence applies a few park days at most
   assert.equal(p.tickAt, now);
   assert.ok(p.coins - coins <= P.MAX_CATCHUP * 12, 'income is capped too: ' + (p.coins - coins));
   assert.equal(p.residents.length, people);
-  assert.equal(back.upkeepCoins, P.MAX_CATCHUP * 1);
+  assert.equal(back.upkeepCoins, P.MAX_CATCHUP * 2);
   assert.equal(P.catchUp(p, now + 5000), null, 'nothing to report after a few seconds');
   // Resting is free: tired residents recover while the player is away.
   const q = P.create(7, 'Calm');

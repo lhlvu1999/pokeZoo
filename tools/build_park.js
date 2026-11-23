@@ -201,6 +201,12 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/park/land-policy.js', 'js/park/size-config.js'],
     ['js/park/facilities-config.js', 'js/park/habitats.js'],
     ['js/park/habitats.js', 'js/park/facilities.js'],
+    // The evolution achievements' sources: the numbers, then the rules (evolution.js, catch.js and facilities.js call them), then the screens.
+    ['js/park/milestones-config.js', 'js/park/milestones.js'],
+    ['js/park/milestones.js', 'js/park/evolution.js'],
+    ['js/park/milestones.js', 'js/park/facilities.js'],
+    ['js/park/milestones.js', 'js/ui/park-milestones-ui.js'],
+    ['js/ui/park-milestones-ui.js', 'js/ui/park-ui.js'],
     ['js/park/facilities.js', 'js/park/park.js'],
     ['js/park/facilities.js', 'js/ui/park-facilities-ui.js'],
     ['js/ui/park-facilities-ui.js', 'js/ui/park-ui.js'],

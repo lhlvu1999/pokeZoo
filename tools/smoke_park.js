@@ -1211,7 +1211,7 @@ async function main() {
             throw new Error(
               `${tag}: plot ${i} (${arts[i]}) is not drawn at all`,
             );
-          const isBuilt = built && standing[i];
+          const isBuilt = standing[i]; // a building that stands is drawn as itself, the others as their construction site (a new game inherits a Welcome Center)
           const want = artless
             ? "canvas"
             : `/assets/park/ready/buildings/${arts[i]}${isBuilt ? "" : "-construction"}.png`;
@@ -1560,7 +1560,7 @@ async function main() {
         ok =
           ok &&
           (await step(
-            `${lbl}: the five construction sites draw on the plots`,
+            `${lbl}: every plot draws (the inherited Welcome Center as a building, the others as construction sites)`,
             () => checkPlots(false, artless, tag("1-sites")),
           ));
         ok =
@@ -1576,6 +1576,7 @@ async function main() {
                 p.rep = 100; // the Nursery asks for rank 2...
                 pk.size = 7; // ...and the Meadow has land for three buildings until it grows (six slots in all hold the habitat and five buildings)
                 for (const id of Object.keys(P.Habitats.BUILDINGS).slice(0, 5)) {
+                  if (pk.buildings.includes(id)) continue; // the Welcome Center is inherited
                   const r = P.Habitats.build(p, pk, id);
                   if (!r.ok) throw new Error(id + ": " + r.why);
                 }
@@ -2811,6 +2812,13 @@ async function main() {
       alive =
         alive &&
         (await step("the Park popup's Visitors card is locked until a Welcome Center stands, and says how (real clicks)", async () => {
+          // a new game inherits a Welcome Center (design 10.2): this run starts from the bare park a second park is
+          await ev(() => {
+            const pk = G.ParkUI.park.parks[0];
+            pk.buildings = pk.buildings.filter((b) => b !== "welcome");
+            delete pk.board;
+            G.ParkUI.render();
+          });
           await realClick('#park-bar [data-arg="park"]');
           await waitFor(() => !!document.querySelector('[data-card="visitors"]'), "the Visitors card");
           const t = await text('[data-card="visitors"]');
@@ -4096,7 +4104,7 @@ async function main() {
       const closeAll = () => ev(() => G.ParkUI.closeAll());
       let who = 0;
       let alive = await step(
-        `open dev-park.html?dev over ${FACILITIES}://: a rich Meadow of size 7 (six land slots: the habitat and five buildings), nine plots on its map, the bar has seven launchers`,
+        `open dev-park.html?dev over ${FACILITIES}://: a rich Meadow of size 7 (six land slots: the habitat, the inherited Welcome Center and four more buildings), nine plots on its map, the bar has seven launchers`,
         async () => {
           await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
           await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev, "the sandbox park");
@@ -4116,16 +4124,17 @@ async function main() {
           const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
           if (n !== 7) throw new Error(n + " launchers");
           if (st.plots !== 9 || st.found !== 9 || st.land.total !== 6 || st.policy !== "B" || st.n !== 9) throw new Error(JSON.stringify(st));
+          if (st.land.used !== 2) throw new Error("a new game holds the habitat and the Welcome Center: " + JSON.stringify(st.land));
           return `policy ${st.policy}, land ${st.land.used}/${st.land.total}, ${st.found} of ${st.plots} plots found`;
         },
       );
       alive =
         alive &&
-        (await step("the Land card lists nine buildings; the four last are built with REAL clicks (Training Yard, Workshop, Conservation Office, Trade Station) until the land is full", async () => {
+        (await step("the Land card lists the eight buildings that are not built yet (the Welcome Center is inherited); the four last are built with REAL clicks (Training Yard, Workshop, Conservation Office, Trade Station) until the land is full", async () => {
           await ev(() => G.ParkUI.open("land"));
           await waitFor(() => !!document.querySelector('.pk-pop[data-popup="land"] [data-act="build"]'), "the Land popup");
           const all = await page.$$eval('.pk-pop[data-popup="land"] [data-act="build"]', (b) => b.map((x) => x.dataset.arg));
-          if (all.length !== 9) throw new Error("buttons: " + all.join(","));
+          if (all.length !== 8 || all.includes("welcome")) throw new Error("buttons: " + all.join(","));
           await noOverflow("the Land popup");
           await pshot(tag("1-land"));
           for (const id of ["training_yard", "workshop", "conservation_office", "trade_station"]) {
@@ -4133,9 +4142,9 @@ async function main() {
             await waitFor((id) => G.ParkUI.park.parks[0].buildings.includes(id), "the building " + id, id);
           }
           const st = await ev(() => ({ b: G.ParkUI.park.parks[0].buildings.slice(), land: G.Park.Habitats.land(G.ParkUI.park.parks[0]) }));
-          if (st.b.length !== 4 || st.land.used !== 5) throw new Error(JSON.stringify(st));
+          if (st.b.length !== 5 || st.land.used !== 6) throw new Error(JSON.stringify(st));
           const txt = await text('.pk-pop[data-popup="land"]');
-          if (!/Sessions today: 0 of 3/.test(txt) || !/no board to help until this park has a Welcome Center/.test(txt)) throw new Error("the notes: " + txt.slice(0, 200));
+          if (!/Sessions today: 0 of 3/.test(txt) || /no board to help/.test(txt)) throw new Error("the notes: " + txt.slice(0, 200)); // (the inherited Welcome Center gives the Station its board)
           await pshot(tag("2-land-built"));
           return "built " + st.b.join(", ") + `; land ${st.land.used}/${st.land.total}`;
         }));
@@ -4203,6 +4212,36 @@ async function main() {
           await pshot(tag("7-release"));
           await closeAll();
           return "Workshop card and Office note shown";
+        }));
+      alive =
+        alive &&
+        (await step("an evolution milestone with REAL clicks: a Meltan is shared candy (berries become candy), a Kubfu's profile shows the two towers", async () => {
+          await closeAll();
+          const ids = await ev(() => {
+            const p = G.ParkUI.park;
+            const pk = p.parks[0];
+            const m = G.Park.addResident(p, 808, { park: pk.id, seed: 41, noRep: true, noDuty: true });
+            const k = G.Park.addResident(p, 891, { park: pk.id, seed: 42, noRep: true, noDuty: true });
+            k.cnt["tower:dark"] = 2;
+            G.ParkUI.render();
+            return { m: m.id, k: k.id, berries: p.berries };
+          });
+          await ev((id) => G.ParkUI.open("profile", id), ids.m);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="profile"] [data-milestone-card]'), "the milestone card");
+          await realClick('.pk-pop[data-popup="profile"] [data-milestone-card] [data-act="candy-share"]');
+          await waitFor((id) => (G.ParkUI.park.residents.find((x) => x.id === id).cnt.candy || 0) === 1, "the candy", ids.m);
+          const after = await ev(() => G.ParkUI.park.berries);
+          if (after !== ids.berries - 3) throw new Error(`berries ${ids.berries} -> ${after}`);
+          await noOverflow("the Meltan's profile");
+          await pshot(tag("7b-candy"));
+          await closeAll();
+          await ev((id) => G.ParkUI.open("profile", id), ids.k);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="profile"] [data-milestone-card]'), "the Kubfu card");
+          const t = await text('.pk-pop[data-popup="profile"] [data-milestone-card]');
+          if (!/Tower of Darkness: 2 of 3/.test(t) || !/Tower of Waters: 0 of 3/.test(t)) throw new Error(t);
+          await pshot(tag("7c-towers"));
+          await closeAll();
+          return "candy 1 of 40 for 3 berries; " + t.slice(0, 60);
         }));
       alive =
         alive &&

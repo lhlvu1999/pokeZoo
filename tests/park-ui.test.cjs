@@ -543,7 +543,8 @@ test(
   opts,
   async () => {
     const t = await bootClean();
-    assert.deepEqual(alerts(t), [], "nothing to report at the start");
+    assert.deepEqual(alerts(t), ["requests"], "at the start only the visitors of the inherited Welcome Center are waiting (design 10.2)");
+    const mine = () => alerts(t).filter((a) => a !== "requests"); // (the visitors of the inherited Welcome Center are another alert)
     const q = t.park();
     q.residents[0].lvl = 16; // Squirtle can become Wartortle
     q.pending.push({
@@ -556,7 +557,7 @@ test(
     });
     q.parks[0].upkeep.short = true;
     t.ui.render();
-    assert.deepEqual(alerts(t).sort(), ["evolve", "home", "upkeep"]);
+    assert.deepEqual(mine().sort(), ["evolve", "home", "upkeep"]);
     assert.match(
       t.q('#park-bar [data-alert="evolve"]').getAttribute("aria-label"),
       /can evolve/,
@@ -587,7 +588,7 @@ test(
     q.parks[0].upkeep.short = false;
     q.residents[0].lvl = 5;
     t.ui.render();
-    assert.deepEqual(alerts(t), []);
+    assert.deepEqual(mine(), []);
     const team = [
       q.residents[0].id,
       q.residents.find((r) => r.dex === 16).id,
@@ -595,7 +596,7 @@ test(
     ];
     assert.ok(t.G.Park.Expedition.start(q, team, q.parks[0].id, 5).ok);
     t.ui.render();
-    assert.deepEqual(alerts(t), ["expedition"]);
+    assert.deepEqual(mine(), ["expedition"]);
     t.click('#park-bar [data-alert="expedition"]');
     assert.deepEqual(ids(t), ["expedition"]);
     t.close();

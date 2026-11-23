@@ -77,6 +77,7 @@ function grown(G, o = {}) {
   const p = P.create(o.starter || 7, 'Calm');
   Object.assign(p, { rep: 60, coins: 90000, berries: 300, rp: 150 });
   const pk = p.parks[0];
+  pk.buildings = pk.buildings.filter(b => b !== 'welcome'); // a new game inherits a Welcome Center (design 10.2): the golden snapshot starts from the bare park it was recorded on
   pk.size = 3;
   pk.habitats[pk.biome].fence = 1;
   for (const id of ['welcome', 'berry_garden', 'care_center']) H.build(p, pk, id);

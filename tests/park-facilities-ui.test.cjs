@@ -26,11 +26,11 @@ const openLand = t => (t.ui.closeAll(), t.ui.open('land'), live(t));
 const openProfile = (t, id) => (t.ui.closeAll(), t.ui.open('profile', id), live(t));
 const starter = t => t.p.residents.find(r => r.from === 'starter');
 
-test('the Land card offers all nine buildings (the four last with their prices) and the bar keeps seven launchers', opts, async () => {
+test('the Land card offers the eight buildings that are not built yet (the Welcome Center is inherited; the four last with their prices) and the bar keeps seven launchers', opts, async () => {
   const t = await game();
   const d = openLand(t);
   const btns = [...d.querySelectorAll('[data-act="build"]')].map(b => b.dataset.arg);
-  assert.deepEqual(btns, Object.keys(t.P.Habitats.BUILDINGS), 'every unbuilt building has its button, in order');
+  assert.deepEqual(btns, Object.keys(t.P.Habitats.BUILDINGS).filter(id => id !== 'welcome'), 'every unbuilt building has its button, in order: the Welcome Center is already there (design 10.2)');
   for (const [id, price] of [['training_yard', 130], ['workshop', 140], ['conservation_office', 200], ['trade_station', 180]]) {
     const b = d.querySelector(`[data-act="build"][data-arg="${id}"]`);
     assert.ok(b, id);
@@ -77,6 +77,7 @@ test('a profile in a park with a Training Yard shows the practice block; Practis
   const card = d.querySelector('[data-yard-card]');
   assert.ok(card);
   assert.match(card.textContent, /0 of 3 sessions today/);
+  assert.match(card.querySelector('[data-yard-record]').textContent, /Has not practised yet/);
   assert.match(card.textContent, /3 stamina for 14 experience and 2 friendship/);
   const btn = card.querySelector('[data-act="yard-practice"]');
   assert.equal(btn.disabled, false);
@@ -87,6 +88,7 @@ test('a profile in a park with a Training Yard shows the practice block; Practis
   assert.ok(t.toasts.some(m => /practised: \+14 experience/.test(m)), t.toasts.join(' | '));
   d = live(t);
   assert.match(d.querySelector('[data-yard-card]').textContent, /1 of 3 sessions today/);
+  assert.match(d.querySelector('[data-yard-record]').textContent, new RegExp(`Practised 1 time, 1 as a ${r.role}`), 'the role practice counters are shown');
   assert.equal(d.querySelector('[data-yard-card] [data-act="yard-practice"]').disabled, true);
   assert.match(d.querySelector('[data-yard-why]').textContent, /has practised today/);
   // a tired Pokémon is told so
@@ -118,6 +120,7 @@ test('the Workshop popup has a card about the building: how to get it, then what
 
 test('the Trade Station says it has nothing to help without a Welcome Center', opts, async () => {
   const t = await game();
+  t.pk.buildings = t.pk.buildings.filter(b => b !== 'welcome'); // the Welcome Center a new game inherits (design 10.2) would give the Station its board
   t.P.Habitats.build(t.p, t.pk, 'trade_station');
   let d = openLand(t);
   const row = [...d.querySelectorAll('.pk-bld')].find(li => /Trade Station/.test(li.textContent));
@@ -158,10 +161,10 @@ test('under land policy C the Land card says the habitat takes no slot and the u
     let d = openLand(t);
     assert.match(d.textContent, /The main habitat takes no slot/);
     const landH3 = () => [...live(t).querySelectorAll('.pk-card h3')].find(h => /^Land/.test(h.textContent.trim())).textContent;
-    assert.match(landH3(), /0\/6 slots/, 'nothing built: 0 used');
-    t.P.Habitats.build(t.p, t.pk, 'welcome');
+    assert.match(landH3(), /1\/6 slots/, 'only the inherited Welcome Center: 1 used, the habitat is free');
+    t.P.Habitats.build(t.p, t.pk, 'berry_garden');
     t.ui.render();
-    assert.match(landH3(), /1\/6 slots/);
+    assert.match(landH3(), /2\/6 slots/);
   } finally {
     t.P.LandPolicy.use('B');
   }

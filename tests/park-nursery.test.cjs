@@ -65,7 +65,8 @@ test('the Nursery is a real building: rank 2, 150 coins, one per park, one land 
   const q = P.create(7, 'Calm');
   q.rep = 100;
   q.coins = 9999;
-  for (const id of ['welcome', 'berry_garden', 'care_center']) assert.equal(H.build(q, q.parks[0], id).ok, true);
+  assert.ok(q.parks[0].buildings.includes('welcome'), 'a new game inherits the Welcome Center (design 10.2)');
+  for (const id of ['berry_garden', 'care_center']) assert.equal(H.build(q, q.parks[0], id).ok, true);
   assert.match(H.canBuild(q, q.parks[0], 'nursery').why, /no free land/);
   // the map has a plot for it
   const sc = P.Map.build('meadow', 7);

@@ -405,6 +405,14 @@ G.Park.Catch = (() => {
     );
     const dealt = Math.min(dmg, enc.hp - 1);
     enc.hp -= dealt;
+    // A recoil move costs its user stamina (never its last: nobody faints), and counts toward recoil_damage (milestones-config.js).
+    if (mv.recoil) {
+      const paid = Math.min(mv.recoil, Math.max(0, staOf(exp, m) - 1));
+      if (paid > 0) {
+        setSta(exp, m, staOf(exp, m) - paid);
+        P().Evolution.onRecoil(m, paid);
+      }
+    }
     events.push({
       t: "ally-attack",
       id: m.id,

@@ -303,6 +303,7 @@ Object.assign(
         E().START,
       );
       p.balls = G.Park.Balls.fresh(E().START.balls);
+      p.parks[0].buildings.push("welcome"); // design 10.2: the player inherits a small sanctuary with a basic Welcome Center (one land slot)
       if (G.Park.Staff) G.Park.Staff.clean(p); // a new game already holds what sanitize would add (staff, seasons)
       if (G.Park.Seasons) G.Park.Seasons.clean(p);
       const starter = makeResident(p, starterDex, {

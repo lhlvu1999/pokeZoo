@@ -14,7 +14,10 @@ G.CHANGELOG = [
     'A new Sanctuary button in the main menu opens your Pokémon Park (only when that page is available). The park never helps you inside a run: no stats, items, coins or luck.',
     'Shinies you own now also show as shiny in the Pokémon Park (its Pokédex and companions).',
     'Two more profile titles come from the shiny Pokémon of the park: Sparkling Keeper (your first shiny there) and Shiny Collector (five). They are only titles: a shiny of the park never becomes a shiny here.',
-    'Two more profile titles come from the legendary guardians of the park: Guardian Friend (your first guardian) and Legend Keeper (five). They are only titles: a park legendary never becomes a partner or a shiny here.'
+    'Two more profile titles come from the legendary guardians of the park: Guardian Friend (your first guardian) and Legend Keeper (five). They are only titles: a park legendary never becomes a partner or a shiny here.',
+    'Pokémon Park: share your trainer card or a picture of any park with a code, read the codes of other trainers and keep them in a book. A code is only a picture: nothing in it is worth anything.',
+    'Pokémon Park: four more buildings (Training Yard, Workshop, Conservation Office and Trade Station), a Welcome Center from the first day of a new park game, and room for five buildings in every biome at its largest size.',
+    'Pokémon Park: all the evolutions that were waiting for a story event now have a way to be earned (towers, candy, showcase, recoil moves, a night at the Training Yard and more), and the park gained seasons, staff, a favourite partner with dialogue moments and a research tree.'
   ] },
   { d: '2026-10-27', title: 'Rolycoly joins the roster', new: [
     'Rolycoly (#837) is now in the game: there are 967 Pokémon in total.'

@@ -35,6 +35,7 @@ function game(o = {}) {
   const p = P.create(7, 'Calm');
   Object.assign(p, { rep: 100, coins: 90000, berries: 300, rp: o.rp != null ? o.rp : ALL_RP });
   const pk = p.parks[0];
+  pk.buildings = pk.buildings.filter(b => b !== 'welcome'); // a new game inherits a Welcome Center (design 10.2): these tests start from the bare park they were written for
   pk.size = o.size != null ? o.size : 3;
   pk.habitats[pk.biome].fence = 1;
   if (o.lab !== false) assert.equal(H.build(p, pk, 'research_lab').ok, true);
@@ -251,7 +252,8 @@ test('the Lab needs a free land slot: no room, no Lab (a Meadow has it at size 3
   p.rep = 100;
   p.coins = 9999;
   const pk = p.parks[0];
-  for (const id of ['welcome', 'berry_garden', 'care_center']) assert.equal(H.build(p, pk, id).ok, true);
+  assert.ok(pk.buildings.includes('welcome'), 'a new game inherits a Welcome Center (design 10.2)');
+  for (const id of ['berry_garden', 'care_center']) assert.equal(H.build(p, pk, id).ok, true);
   assert.equal(H.land(pk).used, H.land(pk).total, 'the Meadow is full at size 0');
   const no = H.canBuild(p, pk, 'research_lab');
   assert.equal(no.ok, false);

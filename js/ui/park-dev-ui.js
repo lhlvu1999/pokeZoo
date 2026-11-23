@@ -259,6 +259,13 @@
       ${row(...Object.keys(P.Habitats.BUILDINGS).map((b) => btn("park", (pk.buildings.includes(b) ? "✓ " : "") + esc(P.Habitats.BUILDINGS[b].name), pk.id + "|bld|" + b, pk.buildings.includes(b) ? "gold" : "")))}
       ${row(num(k("seed"), pk.seed, 1, 2147483646), btn("park", "Regenerate map with this seed", pk.id + "|seed"), btn("park", "Random seed", pk.id + "|seedr"), btn("park", "Remove park", pk.id + "|remove", "ghost"))}</div>`;
   }
+  function landPolicyRows() {
+    const lp = D.parks.landPolicy();
+    return (
+      row(...lp.policies.map((x) => btn("landPolicy", `${x.id}${x.id === lp.shipped ? " (default)" : ""}`, x.id, x.id === lp.active ? "gold" : "", x.name))) +
+      `<ul class="dv-note" data-land-policy="${lp.active}">${lp.parks.map((x) => `<li>${esc(x.name)}: land ${x.land.used}/${x.land.total}${x.over ? " <b>over the limit</b>" : ""}</li>`).join("")}</ul>`
+    );
+  }
   function tabParks() {
     const p = park(),
       ck = D.clock.info(),
@@ -270,6 +277,7 @@
         p.parks.map(parkCard).join(""),
         `${p.parks.length}/${E.MAX_PARKS} parks (the game keeps that limit).`,
       ) +
+      sec("Land policy", landPolicyRows(), "How much land a park has for buildings (design 22.5): A accept (the habitat takes a slot), B one more slot at the last size step where five buildings do not fit (the default of the game), C the habitat is free. Switches this page only; a park that holds more than the policy allows shows as over and a reload repairs it.") +
       sec(
         "Add a park of any biome",
         row(
@@ -1758,6 +1766,10 @@
       else if (op === "seedr") r = D.parks.regenerate(id, P.newSeed());
       else if (op === "remove") r = D.parks.remove(id);
       say(r, r.ok ? "Done." : r.why);
+    },
+    landPolicy: (arg) => {
+      const r = D.parks.setLandPolicy(arg);
+      say(r, r.ok ? `Land policy ${arg}.` : r.why);
     },
     addPark: () =>
       say(

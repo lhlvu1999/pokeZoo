@@ -130,7 +130,10 @@ test('every achievement id is either obtainable or listed as deferred with a rea
   take(Ev.onSteps(r, 1000));
   take(Ev.onHit(r, 2));
   take(Ev.achievementsOf(p, r));
-  const reachable = ids.filter(id => !EC.DEFERRED[id] && !/^(gender|fate_|stats_|party_with)/.test(id));
+  // (the twelve ids of milestones.js are earned through their own rules: tests/park-milestones.test.cjs earns every one of them)
+  const reachable = ids.filter(id => !EC.DEFERRED[id] && !P.Milestones.IDS.includes(id) && !/^(gender|fate_|stats_|party_with)/.test(id));
+  for (const id of P.Milestones.IDS) assert.ok(G.ACHIEVEMENT_DEFS[id] && Ev.sourceOf(id).kind !== 'deferred' && Ev.sourceOf(id).text.length > 30, id);
+  assert.deepEqual(Object.keys(EC.DEFERRED), [], 'nothing is deferred any more');
   for (const id of reachable) assert.ok(earned.has(id), 'cannot be earned: ' + id);
   // Party achievements come from an expedition team (see the expedition test).
   assert.ok(ids.filter(id => /^party_with/.test(id)).every(id => Ev.sourceOf(id).kind === 'party'));
@@ -510,12 +513,22 @@ test('ACHIEVEMENT: bond exchange between two friendly residents (Machoke -> Mach
   assert.ok(Ev.evolve(p, a.id, 68, { now: NOON }).ok);
   assert.equal(a.dex, 68);
   assert.equal(b.dex, 25, 'the partner is unchanged');
-  // The partner species could matter (Karrablast needs a Shelmet), but Shelmet is not in the Pokédex: deferred.
-  assert.equal(Ev.sourceOf('trade_with:shelmet').kind, 'deferred');
-  assert.match(Ev.sourceOf('trade_with:shelmet').reason, /Pokédex/);
+  // The partner species could matter (Karrablast needs a Shelmet), but Shelmet is not in the Pokédex: a Bug-type friend stands in (milestones.js).
+  assert.equal(Ev.sourceOf('trade_with:shelmet').kind, 'exchange');
+  assert.match(Ev.sourceOf('trade_with:shelmet').text, /Bug-type/);
   const k = add(p, 588, { friend: 80 });
   assert.equal(canNow(p, k, 589, NOON), false);
-  assert.equal(Ev.view(p, k, { now: NOON }).groups[0].edges[0].conditions[0].deferred.length > 20, true);
+  assert.equal(Ev.view(p, k, { now: NOON }).groups[0].edges[0].conditions[0].deferred, undefined, 'it is no longer deferred');
+  const bug = add(p, 10, { friend: 80 }); // a Caterpie
+  const x = Ev.exchange(p, k.id, bug.id);
+  assert.equal(x.ok, true);
+  assert.ok(k.ach['trade_with:shelmet'], 'the Bug-type friend counted as the Shelmet');
+  assert.equal(canNow(p, k, 589, NOON), true);
+  // another Karrablast is no stand-in
+  const k2 = add(p, 588, { friend: 80 }),
+    k3 = add(p, 588, { friend: 80, seed: 2 });
+  Ev.exchange(p, k2.id, k3.id);
+  assert.ok(!k2.ach['trade_with:shelmet'], 'a Karrablast does not stand in for a Shelmet');
 });
 
 test('ACHIEVEMENT: lessons, move counters, steps, damage and party composition', () => {
@@ -601,10 +614,12 @@ test('ACHIEVEMENT: an expedition feeds steps, party achievements and experience;
   assert.equal(canNow(q, man, 226, NOON), true);
 });
 
-test('DEFERRED achievements show as "not available yet" in the view and never count as met', () => {
+test('a DEFERRED achievement (the plumbing stays for any future one) shows as "not available yet" in the view and never counts as met', () => {
   const p = game(7);
   p.items = { prism_scale: 1 };
-  const f = add(p, 349); // Feebas: showcase (deferred) OR Prism Scale + bond exchange
+  const f = add(p, 349); // Feebas: showcase OR Prism Scale + bond exchange
+  EC.DEFERRED.beauty_showcase = 'Needs a visitor showcase event, which the park does not have yet.'; // a pretend deferral
+  try {
   const g = Ev.view(p, f, { now: NOON }).groups[0];
   const showcase = g.edges[0].conditions[0];
   assert.equal(showcase.v, 'beauty_showcase');
@@ -614,6 +629,9 @@ test('DEFERRED achievements show as "not available yet" in the view and never co
   // The research note prefers a way that is possible today (the Prism Scale route).
   assert.match(Ev.view(p, f, { now: NOON }).hint.text, /Bond Exchange/);
   assert.doesNotMatch(Ev.view(p, f, { now: NOON }).hint.text, /not available yet/);
+  } finally {
+    delete EC.DEFERRED.beauty_showcase;
+  }
   // ...and says so honestly when the only way is deferred (Gimmighoul-style: tower events).
   const k = add(p, 891);
   const hint = Ev.view(p, k, { now: NOON }).hint;

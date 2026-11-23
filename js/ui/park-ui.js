@@ -51,6 +51,7 @@ G.ParkUI = (() => {
     BondUI = G.ParkBondUI, // the favourite partner, the speech bubbles and the bond moments (js/ui/park-bond-ui.js)
     ResearchUI = G.ParkResearchUI, // the Research Lab and the research tree: its cards, the tree popup, its confirm step and the alert (js/ui/park-research-ui.js)
     EventsUI = G.ParkEventsUI, // specialist staff, seasons and conservation spotlights (js/ui/park-events-ui.js)
+    MsUI = G.ParkMilestonesUI, // the evolution milestones of a profile: candy, spin, towers, shell, showcase (js/ui/park-milestones-ui.js)
     FacUI = G.ParkFacilitiesUI, // the Training Yard block, the Workshop card and the notes of the last four buildings (js/ui/park-facilities-ui.js)
     TrainerUI = G.ParkTrainerUI, // the trainer card, the park snapshot and the Trainer book (js/ui/park-trainer-ui.js)
     Edit = G.ParkEditUI;
@@ -1332,6 +1333,7 @@ G.ParkUI = (() => {
         ${nickBlock(r)}
         ${BondUI.profileBlock(p, r)}
         ${FacUI.profileBlock(p, r)}
+        ${MsUI.profileBlock(p, r)}
         <p><b>${sk.name}</b>: ${sk.text}</p>
         ${r.legend ? `<p class="pk-muted" data-guardian-note>${name(r)} stays by its own choice and guards ${esc(pk.name)}: it does not work, go on expeditions, move to another park, evolve or have eggs, and it is never released. It can rest in Storage.</p>` : ""}
         <p class="pk-muted">Lives in ${esc(pk.name)}. ${esc(fit.text)}</p>
@@ -1496,6 +1498,16 @@ G.ParkUI = (() => {
     return `<div class="pk-switcher" role="group" aria-label="Your parks (${p.parks.length} of ${E.MAX_PARKS}). Coins, berries and the team are shared.">${chips.join("")}</div>`;
   }
 
+  /** The park's news (js/park/changelog.js): the newest entry open, the others folded; English only, like the rest of the park page. */
+  function newsCard() {
+    const list = (P.Changelog || []).slice(0, 12);
+    if (!list.length) return "";
+    const sec = (label, lines) => (lines && lines.length ? `<h4>${label}</h4><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : "");
+    const entry = (e, i) =>
+      `<details class="pk-why" ${i === 0 ? "open" : ""}><summary>${esc(e.d)} · ${esc(e.title)}</summary>${sec("New", e.new)}${sec("Changed", e.chg)}${sec("Fixed", e.fix)}</details>`;
+    return `<div class="pk-card" data-park-news><h3>What's new in the park</h3>${list.map(entry).join("")}</div>`;
+  }
+
   /** Account and resources popup: the shared resources, reputation rank, and the account actions. */
   function statusBody() {
     const rk = E.rankInfo(p.rep);
@@ -1515,6 +1527,7 @@ G.ParkUI = (() => {
         ${EventsUI ? EventsUI.accountSection(p) : ""}
         ${P.Audio ? P.Audio.settingsHtml() : ""}
         ${TrainerUI.accountCard(p)}
+        ${newsCard()}
         ${BondUI.accountCard(p)}
         ${LinkUI.accountCard()}
         <div class="pk-card"><h3>Account</h3><p class="pk-muted" translate="no">${acct}</p>
@@ -2642,6 +2655,7 @@ G.ParkUI = (() => {
         else if (BondUI.handles(a)) BondUI.act(a, el); // the partner, Talk, the bond moments and the Account switch
         else if (EventsUI && EventsUI.handles(a)) EventsUI.act(a, el, { p }); // staff hire, conservation spotlight
         else if (FacUI.handles(a)) FacUI.act(a, el); // the Training Yard: practise
+        else if (MsUI.handles(a)) MsUI.act(a, el); // the evolution milestones: candy, spin
         else if (TrainerUI.handles(a)) TrainerUI.act(a, el); // the trainer card: profile, share, look at a code, the book
         break;
     }
@@ -3888,6 +3902,7 @@ G.ParkUI = (() => {
     ResearchUI.init({ park: () => p, cur, esc, ico, strip, stat, toast, changed, push: (id, arg) => pushPopup(id, arg), closeTop: () => closePopup(), popupIds: () => stack.map((e) => e.id) });
     if (EventsUI) EventsUI.init({ esc, toast, changed });
     FacUI.init({ park: () => p, esc, toast, changed });
+    MsUI.init({ park: () => p, esc, toast, changed });
     TrainerUI.init({ park: () => p, esc, spr, bar, toast, changed, render });
     LegendsUI.init({
       park: () => p,

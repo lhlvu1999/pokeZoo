@@ -74,7 +74,8 @@ G.Park.Facilities = (() => {
     const day = today(now);
     const ids = yardToday(pk, now).ids.concat(r.id);
     pk.yard = { day, ids };
-    return Object.assign({}, c, { done: true, up, gain: Math.round((r.friend - before) * 10) / 10, left: Math.max(0, Y.perDay - ids.length) });
+    const upside = !!(P().Milestones && P().Milestones.onPractice(r, now)); // an Inkay practising at night: turn_upside_down (milestones.js)
+    return Object.assign({}, c, { done: true, up, gain: Math.round((r.friend - before) * 10) / 10, left: Math.max(0, Y.perDay - ids.length), upside });
   }
 
   // ---------------- Workshop ----------------

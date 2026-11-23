@@ -402,7 +402,8 @@ test('Trade Station: only the park that has one gets the bonus, and the plain bo
   const b = P.makeParkRecord('forest', { id: 'p2', seed: 3 });
   b.size = 7;
   p.parks.push(b);
-  build(p, a, 'welcome', 'trade_station');
+  assert.ok(a.buildings.includes('welcome'), 'a new game inherits the Welcome Center (design 10.2)');
+  build(p, a, 'trade_station');
   build(p, b, 'welcome');
   R.collect(p);
   assert.equal(a.board.slots.length, 5);

@@ -221,7 +221,7 @@ test('edit overlay: the opaque blue block is gone: the plot only gets a tint and
     t.G.Park.BuildingArt.env.canvas = BA.env.canvas;
     pk.size = 7; // land for all four buildings (the Meadow has room for three beside its habitat)
     // the buildings built through the game's own rules; the others stay free plots
-    for (const id of Object.keys(H.BUILDINGS).slice(0, 5)) assert.equal(H.build(p, pk, id).ok, true, id); // the Meadow holds its habitat and five buildings at size 7
+    for (const id of Object.keys(H.BUILDINGS).slice(0, 5)) if (!pk.buildings.includes(id)) assert.equal(H.build(p, pk, id).ok, true, id); // the Meadow holds its habitat and five buildings at size 7 (the Welcome Center is already there)
     t.click('#park-bar [data-act="edit-toggle"]');
     await wait(40);
     assert.equal(t.ui.edit.active, true);

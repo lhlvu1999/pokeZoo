@@ -380,7 +380,7 @@ test('Done shows a summary of the money and each value; Keep saves once; Discard
     assert.match(body, /spent 89 coins, spent 2 research/, 'net money (bench 15 + lamp 14 + shelter 60)');
     for (const v of ['Comfort', 'Food and care', 'Safety', 'Space', 'Overall health', 'Upkeep a day']) assert.match(body, new RegExp(v));
     assert.match(body, /Space \d+ → \d+ \+1/, 'a shelter adds a space unit');
-    assert.match(body, /Upkeep a day 1 coin → 1\.25 coins/);
+    assert.match(body, /Upkeep a day 2 coins → 2\.25 coins/, 'the Welcome Center the park starts with costs 1 coin a day');
     assert.equal(edit(t).active, true, 'still editing behind the summary');
     // Back to editing closes only the popup
     t.click('[data-act="popup-close"]');

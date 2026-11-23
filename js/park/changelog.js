@@ -1,0 +1,77 @@
+/* ============ changelog.js — Pokemon Park: what is new in the park (the "What's new" card of the Account popup) ============
+ * The park's own news, newest first, in English (the park page is not translated yet). The main game's News button (js/data/changelog.js) only carries
+ * what a Survivor player meets: the link, the titles and a few lines about the park. Every milestone of the park goes here, by date and section:
+ *   new  what is new · chg  changes and tweaks · fix  bugs fixed
+ * Add an entry (or lines to the newest one) with every change a park player can see; a server, database or cost change does not belong here.
+ */
+G.Park = G.Park || {};
+G.Park.Changelog = [
+  {
+    d: "2026-11-23",
+    title: "Buildings, land and evolution stories",
+    new: [
+      "Four more buildings: the Training Yard (limited practice sessions for the residents of a park), the Workshop (crafts cost 20% less), the Conservation Office (releases pay 25% more research, with a higher daily limit) and the Trade Station (one more visitor request and free reroll). Each has its own plot on the map.",
+      "A new game starts with a Welcome Center, and the visitors' board is open from the first look.",
+      "Every biome can hold five buildings at its largest size (Forest, Cave, Cold Reserve, Swamp and Desert get a sixth land slot at their last size step).",
+      "The twelve evolutions that were marked \"not available yet\" now have a way: Feebas (a showcase on your trainer card), Finizen (a co-op run of PokéSurvivor), Bisharp (three knocked out), Meltan (a hoard of candy), Basculin (recoil moves), Nincada (room for its shell), Milcery (a spin at the Care Center), Karrablast (an exchange with a Bug-type friend), Stantler (agile moves), Kubfu (the two towers) and Inkay (a night at the Training Yard).",
+      "Two new lessons with recoil, Double-Edge and Head Smash, and styles for Double Hit, Mimic and Taunt.",
+    ],
+    chg: ["A decoration that stood where a new building plot is reserved was taken away and paid back at half its price, once."],
+  },
+  {
+    d: "2026-11-23",
+    title: "Trainer card and park snapshot",
+    new: [
+      "A trainer card with your name, motto, an earned title and up to three Pokémon on show, reached from the Account popup.",
+      "A code to share your card or a picture of any park, a picture file of it, a box to read other trainers' codes (it only shows them) and a book of up to eight kept cards. Nothing in a code is worth anything.",
+    ],
+  },
+  {
+    d: "2026-11-23",
+    title: "Specialist staff, seasons and conservation spotlights",
+    new: [
+      "Specialist staff you can hire with your reputation rank, each with a small effect on the whole sanctuary and an upkeep.",
+      "Calendar seasons with migrants that are easier to meet on expeditions, and a conservation spotlight each season that pays a reward and leaves lasting clues.",
+    ],
+  },
+  {
+    d: "2026-11-23",
+    title: "Favourite partner and dialogue moments",
+    new: [
+      "Choose one favourite partner out of love, not power: four bond tiers that unlock small bounded bonuses, short lines for every personality in speech bubbles, a bond moment the first time a friendship reaches a new tier and animation variations.",
+    ],
+  },
+  {
+    d: "2026-11-23",
+    title: "Legendary quests",
+    new: ["Fifteen five-step stories that end with a legendary or mythical guardian choosing to stay: regional research, restoration objectives, clue fragments, a trust scene, a Guardian shrine and a protected home."],
+  },
+  {
+    d: "2026-11-23",
+    title: "Research Lab and research tree",
+    new: ["The Research Lab and a tree of 19 small permanent bonuses in four branches, bought with research, shared by every park."],
+  },
+  {
+    d: "2026-11-23",
+    title: "Visitor requests and nicknames",
+    new: ["Every park with a Welcome Center has a board of visitor requests with rewards and rerolls, and every resident can be given a nickname."],
+  },
+  {
+    d: "2026-11-23",
+    title: "Shiny encounters and the Survivor link",
+    new: [
+      "Shiny Pokémon on expeditions and in eggs, with the Shiny Sign that raises the rate with play.",
+      "The link with PokéSurvivor: supplies from runs, companions from your collection, a weekly gift and titles, with the rule that nothing of the park ever applies inside a run.",
+    ],
+  },
+  {
+    d: "2026-11-23",
+    title: "Nursery, ten biomes and sound",
+    new: ["The Nursery and eggs with inherited traits, all ten biomes with bigger wild pools, sound and music for the park and the expeditions."],
+  },
+  {
+    d: "2026-11-03",
+    title: "The first park",
+    new: ["The Pokémon Park prototype: a sanctuary you repair and expand, residents with jobs, real-time expeditions with catches, evolution, a Pokédex and an edit mode for decoration."],
+  },
+];
