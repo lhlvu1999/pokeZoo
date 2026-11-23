@@ -597,3 +597,20 @@ test('fuzz: random decoration on every biome and step never cuts off what the se
     }
   }
 });
+
+test('every biome can hold the habitat and all four buildings at some size step (the Desert at its last one)', () => {
+  // land used = 1 habitat + zones + buildings (habitats.js), so the four buildings (Welcome Center, Berry Garden, Care Center,
+  // Nursery) need a total of 5 land slots with no extra zone
+  const first = {};
+  for (const b of BIOMES) {
+    let land = B.get(b).land;
+    for (let step = 0; step <= SC.MAX_STEP; step++) {
+      if (step) land += SC.ROWS[b][step - 1][1];
+      if (land >= 5 && first[b] === undefined) first[b] = step;
+    }
+    assert.ok(first[b] !== undefined, `${b} never gets room for all four buildings`);
+  }
+  assert.equal(first.desert, SC.MAX_STEP, 'the Desert gets it only at its last step (owner default, design doc 7.3)');
+  assert.equal(first.forest, 0);
+  assert.equal(first.cave, 5);
+});

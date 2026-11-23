@@ -954,9 +954,9 @@ After changing any of these run `node --test tests/park-breeding.test.cjs tests/
 | Lake | 4, 4, 4, 4, 5, 5, 5, 6 | step 4 |
 | Cold Reserve, Swamp | 4, 4, 4, 4, 5, 5, 5, 5 | step 4 |
 | Cave | 4, 4, 4, 4, 4, 5, 5, 5 | step 5 |
-| **Desert** | 3, 3, 3, 3, 3, 4, 4, 4 | **never: its land tops out at 4, so a Desert park can hold at most three buildings (and no extra zone with them): the player chooses which three** |
+| **Desert** | 3, 3, 3, 3, 3, 4, 4, 5 | step 7, the last one (until then a Desert park holds at most three buildings: the player chooses which three) |
 
-Until then the Nursery card shows "has no free land (used/total slots used)" (`habitats.js` `canBuild`) and says it needs "a free land slot". This is intended for most biomes (the Nursery is a rank 2 building bought after the first expansions), but the Desert case is a **balance decision for the owner**: either accept that a Desert park trades one building for the Nursery, or raise the Desert's land by one at its last step (`ROWS.desert` in `js/park/size-config.js`, the land column). The fourth plot changes the map's terrain / reserved fingerprint and its plots fingerprint (props, sites, reachable tiles and water are untouched); the golden hashes in `tests/park-size.test.cjs` (`GOLDEN`, the Meadow, Forest, Lake and Cave maps) were regenerated once for it. If a later change moves plots again, regenerate those two hash columns from the failing test's output, check that props, sites, reach and water still match, and note the reason beside the table.
+Until then the Nursery card shows "has no free land (used/total slots used)" (`habitats.js` `canBuild`) and says it needs "a free land slot". This is intended for most biomes (the Nursery is a rank 2 building bought after the first expansions). The Desert is the hardest case, so its last size step (step 7) **also opens a fifth land slot** (`ROWS.desert` in `js/park/size-config.js`, the land column; the owner default of 2026-11-23, checked by a test that every biome reaches room for all four buildings): before that a Desert park chooses three of the four buildings. The fourth plot changes the map's terrain / reserved fingerprint and its plots fingerprint (props, sites, reachable tiles and water are untouched); the golden hashes in `tests/park-size.test.cjs` (`GOLDEN`, the Meadow, Forest, Lake and Cave maps) were regenerated once for it. If a later change moves plots again, regenerate those two hash columns from the failing test's output, check that props, sites, reach and water still match, and note the reason beside the table.
 
 **The 30 optional art ids.** The art is optional: the code-drawn eggs and icons in `js/park/egg-art.js` are shipped and complete, so a missing file is a to-do, never a gap. The ids, with their prompts and cell sizes in `docs/ART_PROMPTS.md` section 14: `props/egg-<type>` for the 18 types (24x24), `props/egg-mystery` and `props/egg-crack-1..3` (24x24), `fx/fx-hatch` (8 frames, a 256x32 sheet), `icons/icon-egg` and `icons/trait-quick_bond`, `trait-keen_scout`, `trait-swift_recovery`, `trait-green_thumb`, `trait-bright_mind`, `trait-sunny_mood` (16x16). Run `node tools/park_art_coverage.js` to list what is still missing: it prints "step 3 art (eggs) not delivered yet ... 30 of 30 ids" and the count drops as files arrive. To deliver: put the PNGs in `assets/park/<group>/`, run `node tools/prepare_park_art.js` (the small clean copies the page loads, also on a double-clicked page) and `node tools/make_park_manifest.js`, then re-run the coverage tool. The release uploads `assets/park/ready/`, `manifest.js` and `manifest.json` together (the whole `assets/park/` folder).
 
@@ -1816,7 +1816,18 @@ The **Tools** tab of the DEV popup has the **Survivor link** sections (`js/park/
 
 `tests/link-rules.test.cjs` (reward table, recording, idempotent claims and merges, companion rules and the no-exploit loop, gift, partners, titles, sanitize / merge, size, `db.js` unchanged for the old fields, `creditOnce`), `tests/link-survivor.test.cjs` (the fairness proofs, the run-end recorder in a real Survivor page on a manual clock, the menu, the collection, the titles), `tests/park-link-ui.test.cjs` (the park cards and flows in jsdom), `tests/link-i18n.test.cjs`, `tests/link-firestore.test.cjs`, `tests/link-build.test.cjs` (both bundles in a temporary copy: no park hint or park code in the published game, `version.json` still written, the guarded load order of `build_park.js`). The browser run is `SMOKE_LINK=http|file node tools/smoke_park.js` (see its header): a REAL Survivor run on a fast virtual clock, then the park, then back, with real clicks, at 1440x900 and 390x844 over http and file://.
 
-### 20.11 Decisions for the owner
+### 20.11 Decisions for the owner (and the defaults in force)
+
+Nothing waits on an answer: these are the **defaults in force since 2026-11-23** (chosen so the build never blocked). Each is one value or one line, so changing a default is cheap, and the tests named here fail on purpose when it moves (update the test and this table together).
+
+| **Decision** | **Default in force** | **Change it here** | **Pinned by** |
+| --- | --- | --- | --- |
+| Re-inviting a companion | Never: one invite per species, ever | `link.companions` is permanent by design (`js/link/link.js`); a 7-day re-invite would mean letting a record expire there | `tests/link-rules.test.cjs`, `tests/link-survivor.test.cjs` |
+| Partner ceiling | Pokédex rarity 3, never legendary, 2 a week, once per species (653 species; rarity 2 would leave 405) | `LinkConfig.PARTNER.maxRarity`, `.perWeek` (`js/link/link-config.js`) | `tests/link-rules.test.cjs` |
+| Co-op runs | Count for supplies (solo, host or guest of a co-op room); guest play (not signed in), runs under 2 minutes and test-shortcut runs do not | `LinkConfig.RUN` | `tests/link-rules.test.cjs` |
+| Weekly gift | 0, 1, 1, 2, 3 tickets for ranks 1 to 5, claimed when the Survivor menu opens, once a week across devices | `LinkConfig.GIFT_BY_RANK` | `tests/link-rules.test.cjs` |
+| Two-device offline race | A payment can be lost (never doubled) | the claim ledger design in 20.8 | `tests/link-rules.test.cjs` |
+
 
 - **Re-inviting a released companion** is not possible (one per species, forever). It was the only way to guarantee that no loop exists even with evolutions; if you want a second chance, the safe version is a re-invite after 7 days with the same "pays nothing" rules.
 - **A payment can be lost in the rare multi-device race** (two devices claim offline, the park copy with the older revision loses the merge). The other choice, re-opening the claim, would allow a double payment. The numbers make the loss small (at most a few coins).
@@ -1913,7 +1924,18 @@ The **Shiny lab** (`js/park/dev-shiny.js`, `G.ParkDev.shiny`; the Tools tab of t
 
 No shiny-specific art exists: everything is code-drawn with fallbacks ready for the owner's pictures, prompts in `docs/ART_PROMPTS.md` section 15: `fx/fx-shiny-glint` (6 frames of 32 x 32, the walk, the park and the catch), `fx/fx-shiny-reveal` (8 frames of 32 x 32, the hatch and the join), `icons/icon-shiny` (16 x 16, the star everywhere) and `items/badge-shiny` (24 x 24, the catch scene badge). `node tools/park_art_coverage.js` prints "step 4 art (shiny encounters) not delivered yet: 4 of 4 ids". Sound is synthesized (21.7).
 
-### 21.13 Decisions for the owner
+### 21.13 Decisions for the owner (and the defaults in force)
+
+These are the **defaults in force since 2026-11-23**; the rationale bullets follow the table. All the numbers are one file, `js/park/shiny-config.js`, and the Shiny lab's simulator shows the effect of a change in a second.
+
+| **Decision** | **Default in force** | **Change it here** | **Pinned by** |
+| --- | --- | --- | --- |
+| When the Shiny Sign resets | When a shiny **appears** (the trip that carried one); 10 points of consolation when one was seen and lost | `Shiny.afterTrip` in `js/park/shiny.js` (one line to reset on catch instead), `SHINY.CONSOLE` | `tests/park-shiny.test.cjs` |
+| Rates | 1 in 256 per placed wild, at most one shiny a trip, 5 sign steps (x1 to x4), Pokédex boosts capped at x2, hard pity after 149 trips | `RATE`, `METER`, `BOOSTS`, `PITY` | `tests/park-shiny.test.cjs` |
+| Eggs | 1 in 1024; 1 in 256 with one shiny parent, 1 in 128 with two | `EGG` | `tests/park-shiny.test.cjs` |
+| Survivor boundary | A park shiny never becomes a Survivor shiny or partner; it gives two titles only | `js/link/link-config.js` titles (`shiny1`, `shiny5`) | `tests/link-survivor.test.cjs` |
+| Catch rules | Odds equal a normal Pokémon's; knocking one out asks twice | `CATCH` | `tests/park-shiny.test.cjs` |
+
 
 - **The meter resets when a shiny appears, not when it is caught.** That is what was asked, and it means a shiny that is never reached still uses the sign up; the consolation (10 points) softens a shiny that was seen and lost. If you prefer, resetting only on a catch is one line in `Shiny.afterTrip`.
 - **Flat rate 1 in 26 trips, with the sign 1 in 12 to 16.** The numbers are one table (`RATE`, `METER`, `BOOSTS`); the simulator shows the effect of any change in a second.

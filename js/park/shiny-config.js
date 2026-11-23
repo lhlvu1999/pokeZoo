@@ -2,6 +2,11 @@
  * Pure data; the rules are js/park/shiny.js and the walk's own plain-data table (js/explore/config.js SHINY). Nothing here is
  * paid for and nothing is a bare gamble: the rate rises with a visible, earned progress meter (the SHINY SIGN) and has a hard bound.
  *
+ * DEFAULTS IN FORCE (owner decisions of 2026-11-23, taken without blocking; design doc 21.13 lists them with their tests):
+ *   the Sign resets when a shiny APPEARS (Shiny.afterTrip; a lost shiny leaves CONSOLE points), never on a catch
+ *   a park shiny never becomes a Survivor shiny or partner (it gives two titles only: js/link/link-config.js)
+ *   catch odds equal a normal Pokémon's; a knock out of a shiny asks twice
+ *
  *   RATE       the base chance of ONE placed wild Pokémon being shiny, and how many the walk places (about ten per trip)
  *   METER      the Shiny Sign: what fills it, its steps and the rate multiplier of each, the daily cap
  *   PITY       the hard pity: after this many trips without a shiny the next trip always carries one

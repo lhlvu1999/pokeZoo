@@ -6,6 +6,12 @@
  * THE FAIRNESS RULE (non-negotiable): nothing the park owns ever applies INSIDE a Survivor run: no stats, damage, health,
  * speed, starting items, luck, starting coins or revive. The link only (1) writes down a delivery when a run ends,
  * (2) pays a weekly ticket and unlocks partners OUTSIDE runs, directly in the save. tests/link-fairness.test.cjs proves it.
+ *
+ * DEFAULTS IN FORCE (owner decisions of 2026-11-23, taken without blocking; design doc 20.11 lists them with their tests):
+ *   companions   invited once per species, ever (no re-invite after a release); a companion pays nothing and is never released for rewards
+ *   partners     rarity <= PARTNER.maxRarity (3), never legendary, PARTNER.perWeek (2) a week, once per species (653 species)
+ *   co-op runs   count for supplies; guests, runs under RUN.minSec and test-shortcut runs do not
+ *   gifts        GIFT_BY_RANK tickets a week, once per week across devices
  */
 G.LinkConfig = (() => {
   // ---------------- 1. runs pay the park (supply deliveries) ----------------

@@ -139,7 +139,9 @@ G.Park.SizeConfig = (() => {
       [2, 0, 1, 0, 8, 960, 4, 0.35, 0.1],
       [2, 1, 0, 1, 8, 1500, 4, 0.35, 0.1],
       [2, 0, 0, 0, 8, 2250, 5, 0.35, 0.1],
-      [2, 0, 1, 0, 8, 3300, 5, 0.35, 0.1],
+      // The last step also opens a fifth land slot (habitat + four buildings): without it a Desert park could never hold the
+      // Nursery together with the other three buildings (design doc 7.3, owner default of 2026-11-23).
+      [2, 1, 1, 0, 8, 3300, 5, 0.35, 0.1],
     ],
   };
 
