@@ -38,6 +38,8 @@
  *     research: { bought: { nodeId: parkDay }, spent },   // the research tree, shared by every park (research.js): permanent small bonuses
  *     reqs: { day, rep },           // the reputation the visitor requests paid on a local day (their daily cap, requests-config.js)
  *     legends: { trails: { <trail id>: { stage, started, day, base, clues, obj, tryDay, wait, done } }, done },   // the legend trails (legends.js): a guardian is a resident with `legend: true`
+ *     staff: { hired: { <id>: parkDay } },   // specialist staff (staff.js): account-wide, permanent
+ *     seasons: { v, catchup: { dex: n }, spotlight: { id, base, prog, claimed } },   // calendar migrations and conservation spotlights (seasons.js)
  *     shiny: { v, meter, since, found, day: { d, pts }, last },   // the Shiny Sign (shiny.js): earned progress that raises the shiny rate
  *     dex: { dex: { seen, own, where, caught, evolved, hatched, bond, ms, shiny, shinyAt, shinySrc } } }  // the Pokédex records of every seen species (dex.js)
  *
@@ -49,7 +51,7 @@
  * old one in progress into a safe return); version 4 -> 5 turns the single `balls` number into the per-tier
  * inventory (the old count becomes Poké Balls) and adds the knock out counters; version 5 -> 6 adds the released log, the
  * conservation counters and stats.released (releasing a resident, section 4.3); version 6 -> 7 adds the Pokédex records `dex`
- * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was); version 12 -> 13 adds the eggs: `eggs: []`, `day`, each park's `nursery` level, each resident's `trait` / `parent`, the hatched counters (stats.hatched, dex.hatched) and the newborn's `from: 'hatched'` (an older save has no eggs and no trait: nothing changes for it). version 14 -> 15 adds the visitor requests: each park's `board` (made on the next look once its Welcome Center stands; an older park has none), `reqs` and `stats.requests`. version 13 -> 14 adds the shiny encounters: the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny` flag and the expedition trail's version 3 (an older save has none: nothing changes for it). version 15 -> 16 adds the research tree: `research` and each park's `lab` level (an older save has none: nothing changes for it, and its revision goes up once). version 16 -> 17 adds the legend trails: `legends` (an older save has none: nothing changes for it, and its revision goes up once). version 17 -> 18 adds the favourite partner and the dialogue moments: `partner`, `settings.moments` and each resident's `bond` / `mem` / `memories` (an older save has none: the tiers its residents already reached are marked as seen, silently, so no moment replays; nothing else changes for it). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
+ * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was); version 12 -> 13 adds the eggs: `eggs: []`, `day`, each park's `nursery` level, each resident's `trait` / `parent`, the hatched counters (stats.hatched, dex.hatched) and the newborn's `from: 'hatched'` (an older save has no eggs and no trait: nothing changes for it). version 14 -> 15 adds the visitor requests: each park's `board` (made on the next look once its Welcome Center stands; an older park has none), `reqs` and `stats.requests`. version 13 -> 14 adds the shiny encounters: the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny` flag and the expedition trail's version 3 (an older save has none: nothing changes for it). version 15 -> 16 adds the research tree: `research` and each park's `lab` level (an older save has none: nothing changes for it, and its revision goes up once). version 16 -> 17 adds the legend trails: `legends` (an older save has none: nothing changes for it, and its revision goes up once). version 17 -> 18 adds the favourite partner and the dialogue moments: `partner`, `settings.moments` and each resident's `bond` / `mem` / `memories` (an older save has none: the tiers its residents already reached are marked as seen, silently, so no moment replays; nothing else changes for it). version 18 -> 19 adds specialist staff and seasons: `staff` and `seasons` (an older save has none: nothing changes for it, and its revision goes up once). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
  *
  * Rules are pure functions of this object. Randomness is seeded (rand below) and the
  * seed is stored with whatever it decides, so reloading the page can never re-roll an outcome.
@@ -67,7 +69,7 @@ Object.assign(
     const Rs_ = () => G.Park.Research;
     const SZ = () => G.Park.SizeConfig;
     const D = () => G.Park.Dex;
-    const VERSION = 18; // 18: the favourite partner, the bond tiers and the dialogue moments (p.partner, p.settings, a resident's bond / mem / memories: partner.js, talk.js);  17: the legend trails and the guardians (p.legends, a resident's `legend` flag: legends.js);  16: the Research Lab and the research tree (p.research, each park's `lab`: research.js);  15: visitor requests (each park's `board`, p.reqs, stats.requests: requests.js);  14: shiny encounters (the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny`, the expedition trail's version 3); 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
+    const VERSION = 19; // 19: specialist staff, seasons and conservation spotlights (p.staff, p.seasons: staff.js, seasons.js);  18: the favourite partner, the bond tiers and the dialogue moments (p.partner, p.settings, a resident's bond / mem / memories: partner.js, talk.js);  17: the legend trails and the guardians (p.legends, a resident's `legend` flag: legends.js);  16: the Research Lab and the research tree (p.research, each park's `lab`: research.js);  15: visitor requests (each park's `board`, p.reqs, stats.requests: requests.js);  14: shiny encounters (the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny`, the expedition trail's version 3); 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
     const EC = () => G.Park.EvoConfig;
     const MAX_STAMINA = 10,
       MAX_RESIDENTS = 60,
@@ -297,6 +299,8 @@ Object.assign(
         E().START,
       );
       p.balls = G.Park.Balls.fresh(E().START.balls);
+      if (G.Park.Staff) G.Park.Staff.clean(p); // a new game already holds what sanitize would add (staff, seasons)
+      if (G.Park.Seasons) G.Park.Seasons.clean(p);
       const starter = makeResident(p, starterDex, {
         from: "starter",
         lvl: 5,
@@ -705,6 +709,8 @@ Object.assign(
       );
       G.Park.Legends.clean(p); // the legend trails (version 17): stages held to the tables, a finished trail's guardian kept, never copied
       if (fromV < 18) G.Park.Partner.markAll(p); // a save from before the bond moments: the tiers its residents reached are seen, silently (no burst of moments)
+      if (G.Park.Staff) G.Park.Staff.clean(p); // specialist staff (version 19)
+      if (G.Park.Seasons) G.Park.Seasons.clean(p); // seasons, migrations and conservation spotlights (version 19)
       p.nextId = Math.max(
         num(p.nextId, 1),
         ...p.residents.map((r) => r.id + 1),
@@ -763,6 +769,7 @@ Object.assign(
       lastReturn = catchUp(p);
       if (G.Park.Requests) G.Park.Requests.collect(p); // a park whose Welcome Center stands has its visitor board from the first look
       if (G.Park.Legends) G.Park.Legends.collect(p); // a trail whose steps are done unlocks, and a waiting guardian whose habitat is ready moves in
+      if (G.Park.Seasons) G.Park.Seasons.sync(p); // align the conservation spotlight with the calendar season
       return p;
     }
 
@@ -833,10 +840,12 @@ Object.assign(
       );
       const Tr = G.Park.Traits;
       const Rs = G.Park.Research; // small permanent bonuses (research.js): 0 when nothing is bought, so the plain numbers stay exactly as they were
+      const Stf = G.Park.Staff;
       for (let i = 0; i < n; i++) {
         const rStam = Rs.effect(p, "stamina"),
           rHappy = Rs.effect(p, "happy");
         p.day = Math.min(1e9, num(p.day) + 1); // the park-day counter: the parents' cooldown is measured in it
+        if (Stf) sum.upkeepCoins += Stf.payUpkeep(p);
         for (const pk of p.parks) {
           const h = H().health(p, pk);
           const pHappy = G.Park.Partner.effect(p, "parkHappy", { park: pk.id }); // the partner's company: a little more happiness in its park (0 without one)

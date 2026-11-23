@@ -50,6 +50,7 @@ G.ParkUI = (() => {
     LegendsUI = G.ParkLegendsUI, // the legend trails: the Legends popup, the trust scene, the cards and the alert (js/ui/park-legends-ui.js)
     BondUI = G.ParkBondUI, // the favourite partner, the speech bubbles and the bond moments (js/ui/park-bond-ui.js)
     ResearchUI = G.ParkResearchUI, // the Research Lab and the research tree: its cards, the tree popup, its confirm step and the alert (js/ui/park-research-ui.js)
+    EventsUI = G.ParkEventsUI, // specialist staff, seasons and conservation spotlights (js/ui/park-events-ui.js)
     Edit = G.ParkEditUI;
   const $ = (id) => document.getElementById(id);
   const esc = (s) =>
@@ -1500,7 +1501,8 @@ G.ParkUI = (() => {
         <div class="pk-card"><h3>Reputation <span class="pk-muted">rank ${rk.n}</span></h3>
           <p><b>${esc(rk.name)}</b></p>
           <div class="pk-rep wide"><span class="bar"><i style="width:${rk.pct}%"></i></span></div>
-          <p class="pk-muted">Reputation ${Math.floor(p.rep)} · ${toNext}. Rank unlocks more parks. It is earned from new residents, catches, expedition returns and thriving parks.</p></div>
+          <p class="pk-muted">Reputation ${Math.floor(p.rep)} · ${toNext}. Rank unlocks more parks, specialist staff and seasonal events. It is earned from new residents, catches, expedition returns and thriving parks.</p></div>
+        ${EventsUI ? EventsUI.accountSection(p) : ""}
         ${P.Audio ? P.Audio.settingsHtml() : ""}
         ${BondUI.accountCard(p)}
         ${LinkUI.accountCard()}
@@ -2627,6 +2629,7 @@ G.ParkUI = (() => {
         else if (ResearchUI.handles(a)) ResearchUI.act(a, el); // the research tree: pick a node, confirm it, upgrade the Lab
         else if (LegendsUI.handles(a)) LegendsUI.act(a, el); // the legend trails: start, answer, a card of the trust scene
         else if (BondUI.handles(a)) BondUI.act(a, el); // the partner, Talk, the bond moments and the Account switch
+        else if (EventsUI && EventsUI.handles(a)) EventsUI.act(a, el, { p }); // staff hire, conservation spotlight
         break;
     }
   }
@@ -3868,6 +3871,7 @@ G.ParkUI = (() => {
     ShinyUI.init({ esc, ico });
     RequestsUI.init({ park: () => p, cur, esc, ico, toast, changed, popupIds: () => stack.map((e) => e.id) });
     ResearchUI.init({ park: () => p, cur, esc, ico, strip, stat, toast, changed, push: (id, arg) => pushPopup(id, arg), closeTop: () => closePopup(), popupIds: () => stack.map((e) => e.id) });
+    if (EventsUI) EventsUI.init({ esc, toast, changed });
     LegendsUI.init({
       park: () => p,
       cur,

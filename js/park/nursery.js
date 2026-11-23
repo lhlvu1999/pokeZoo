@@ -577,6 +577,7 @@ G.Park.Nursery = (() => {
     p.stats.hatched = Math.min(1e6, num(p.stats.hatched) + 1);
     p.flags.first_hatch = 1;
     if (P().Requests) P().Requests.note(p, e.park, "hatch"); // a visitor request that asks for a hatch in this Nursery
+    if (G.Park.Seasons) G.Park.Seasons.note(p, "hatch");
     return out;
   }
 

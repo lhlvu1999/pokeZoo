@@ -80,13 +80,23 @@ G.Park.Wild = (() => {
         : e.when.time === timeOf(ctx.hour));
     return { ok: rank && when, rank, when };
   }
-  /** Clues of a species (0-3), from { dex: n }. */
-  const cluesOf = (ctx, dex) => clamp(+((ctx.clues || {})[dex] || 0) | 0, 0, 3);
+  /** Clues of a species (0-3, or a little more after a conservation catch-up), from { dex: n }. */
+  const cluesOf = (ctx, dex) => {
+    const base = clamp(+((ctx.clues || {})[dex] || 0) | 0, 0, 6);
+    let cap = 3;
+    if (ctx.p && G.Park.Seasons) cap += G.Park.Seasons.clueCapBonus(ctx.p, dex);
+    return clamp(base, 0, cap);
+  };
   /** Weight of an entry in a draw: clues raise it, an active condition raises it. */
-  const drawWeight = (e, ctx, base = 1) =>
-    base *
-    (1 + C().SELECT.clue * cluesOf(ctx, e.dex)) *
-    (e.when ? C().SELECT.inWhen : 1);
+  const drawWeight = (e, ctx, base = 1) => {
+    const mig = ctx.migration && ctx.migration[e.dex] ? ctx.migration[e.dex] : 1;
+    return (
+      base *
+      mig *
+      (1 + C().SELECT.clue * Math.min(3, cluesOf(ctx, e.dex))) *
+      (e.when ? C().SELECT.inWhen : 1)
+    );
+  };
 
   /** Weighted pick from `list` ([{ e, w }]) with the roll r in [0, 1). */
   function pickWeighted(list, r) {
@@ -150,12 +160,15 @@ G.Park.Wild = (() => {
    */
   function forDeparture(p, pk, weatherId, seed, now = Date.now()) {
     const ctx = {
+      p,
       rank: rankOfPark(p),
       weather: walkWeather(weatherId),
       hour: hourAt(now),
       seed,
       clues: p.clues,
       rareMul: G.Park.Research ? G.Park.Research.effect(p, "rareTier") : 1,
+      migration: G.Park.Seasons ? G.Park.Seasons.migrationWeights(p, pk.biome, now) : null,
+      seasonId: G.Park.Seasons ? G.Park.Seasons.seasonAt(now).id : "",
     };
     const SH = G.Park.Shiny;
     return record(pk.biome, ctx, SH ? { p, force: SH.takeForce() } : null);
@@ -173,6 +186,9 @@ G.Park.Wild = (() => {
       const r = G.Park.Shiny.rollTrip(sh.p, s.pool, ctx.seed, { force: sh.force });
       if (r) shiny = [r.dex, r.temper, r.tier];
     }
+    const wildSeason = ctx.migration
+      ? { id: ctx.seasonId || "", migrants: ctx.migration }
+      : null;
     return {
       v: RECORD_V,
       hour: ctx.hour,
@@ -180,6 +196,7 @@ G.Park.Wild = (() => {
       weather: ctx.weather,
       pool: s.pool.map((e) => [e.dex, e.temper, e.w, e.tier]),
       rare: s.rare ? [s.rare.dex, s.rare.tier] : null,
+      ...(wildSeason ? { season: wildSeason } : {}),
       ...(shiny ? { shiny } : {}),
     };
   }
@@ -264,6 +281,22 @@ G.Park.Wild = (() => {
       C().TIER[w.shiny[2]]
         ? [w.shiny[0], w.shiny[1], w.shiny[2]]
         : null;
+    const season =
+      w.season &&
+      typeof w.season === "object" &&
+      typeof w.season.id === "string" &&
+      w.season.migrants &&
+      typeof w.season.migrants === "object"
+        ? {
+            id: String(w.season.id).slice(0, 16),
+            migrants: Object.fromEntries(
+              Object.keys(w.season.migrants)
+                .slice(0, 40)
+                .filter((k) => ok(+k))
+                .map((k) => [k, clamp(+w.season.migrants[k], 1, 2)]),
+            ),
+          }
+        : null;
     return {
       v: w.v,
       hour: clamp(Math.floor(+w.hour) || 0, 0, 23),
@@ -271,6 +304,7 @@ G.Park.Wild = (() => {
       weather: WALK_WEATHERS.includes(w.weather) ? w.weather : "clear",
       pool,
       rare,
+      ...(season && Object.keys(season.migrants).length ? { season } : {}),
       ...(sh ? { shiny: sh } : {}),
     };
   }

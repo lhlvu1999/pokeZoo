@@ -305,6 +305,8 @@ G.DB = (() => {
       if (r.park && loser && G.Park && G.Park.Legends && G.Park.Legends.mergeInto) G.Park.Legends.mergeInto(r.park, loser);
       // (The bond tiers seen and the memories of a Pokémon both copies know are unioned; the winner's partner and settings stay, see js/park/partner.js.)
       if (r.park && loser && G.Park && G.Park.Partner && G.Park.Partner.mergeInto) G.Park.Partner.mergeInto(r.park, loser);
+      if (r.park && loser && G.Park && G.Park.Staff && G.Park.Staff.mergeInto) G.Park.Staff.mergeInto(r.park, loser);
+      if (r.park && loser && G.Park && G.Park.Seasons && G.Park.Seasons.mergeInto) G.Park.Seasons.mergeInto(r.park, loser);
     }
     // Survivor link: a union / max merge (G.Link.merge): no device can undo a claim, a companion or a partner unlock of another.
     if (G.Link && G.Link.merge) r.link = G.Link.merge(r.link, older.link);

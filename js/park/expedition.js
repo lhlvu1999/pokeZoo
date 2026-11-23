@@ -326,20 +326,23 @@ G.Park.Expedition = (() => {
     e.add(p, "rp", got.rp);
 
     // 3. Stamina: what the walk left each member with (the park did not regenerate it while they were away).
+    const tripRest = P().Staff ? P().Staff.effect(p, "tripRest") : 0;
     for (const t of Array.isArray(result.team) ? result.team : []) {
       const r = P().find(p, t && t.id);
-      if (r && exp.team.includes(r.id))
-        r.stamina =
-          Math.round(
-            clamp(num(t.staminaLeft, r.stamina), 0, P().MAX_STAMINA) * 10,
-          ) / 10;
+      if (r && exp.team.includes(r.id)) {
+        let st = clamp(num(t.staminaLeft, r.stamina), 0, P().MAX_STAMINA);
+        if (tripRest > 0 && evoHow !== "exhausted") st = Math.min(P().MAX_STAMINA, st + tripRest);
+        r.stamina = Math.round(st * 10) / 10;
+      }
     }
 
     // 4. Clues (added: the park remembers past trips) and sightings. (New species sighted count for the Shiny Sign, below.)
     const newSightings = [...new Set(Array.isArray(result.sightings) ? result.sightings : [])].filter((d) => S().has(+d) && !p.seen[d]).length;
     for (const d of Object.keys(result.clues || {}))
-      if (S().has(+d))
-        p.clues[d] = Math.min(3, int(p.clues[d], 3) + int(result.clues[d], 3));
+      if (S().has(+d)) {
+        const clueCap = 3 + (P().Seasons ? P().Seasons.clueCapBonus(p, d) : 0);
+        p.clues[d] = Math.min(clueCap, int(p.clues[d], 3) + int(result.clues[d], 3));
+      }
     for (const d of Array.isArray(result.sightings) ? result.sightings : [])
       if (S().has(+d)) P().Dex.seen(p, +d, exp.region);
 
@@ -473,6 +476,7 @@ G.Park.Expedition = (() => {
       R.note(p, exp.park, "rescue", rescued.length);
       R.note(p, exp.park, "sight", new Set((Array.isArray(result.sightings) ? result.sightings : []).filter((d) => S().has(+d))).size);
     }
+    if (P().Seasons && evoHow !== "exhausted" && stops >= 1) P().Seasons.note(p, "trip");
     const items = Object.assign({}, exp.loot.items);
     // The partner (or the leader) says how the trip felt, and a rescue is remarked on (talk.js: lines for the screens, nothing for the rules).
     if (P().Talk) {

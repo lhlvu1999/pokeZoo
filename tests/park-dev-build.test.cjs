@@ -84,6 +84,6 @@ test('no production script or page outside the dev block mentions dev mode (only
   const html = fs.readFileSync(path.join(root, 'dev-park.html'), 'utf8');
   const outside = html.replace(/<!-- dev:begin -->[\s\S]*?<!-- dev:end -->/, '');
   assert.doesNotMatch(outside, DEV);
-  const files = [...html.matchAll(/src="(js\/[^"]+\.js)"/g)].map(m => m[1]).filter(f => !/dev-data|park\/dev\.js|dev-lab|dev-nursery|dev-link|dev-shiny|dev-requests|dev-research|dev-legends|dev-bond|dev-audio|park-dev-ui/.test(f));
+  const files = [...html.matchAll(/src="(js\/[^"]+\.js)"/g)].map(m => m[1]).filter(f => !/dev-data|park\/dev\.js|dev-lab|dev-nursery|dev-link|dev-shiny|dev-requests|dev-research|dev-legends|dev-bond|dev-staff-events|dev-audio|park-dev-ui/.test(f));
   for (const f of files) assert.doesNotMatch(fs.readFileSync(path.join(root, f), 'utf8'), /ParkDev/, f);
 });

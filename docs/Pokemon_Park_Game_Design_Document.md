@@ -1203,6 +1203,15 @@ Files: `js/park/requests-config.js` (every number and the template table), `js/p
 | **4. National Research Park** | A major destination with complex care capability. | Rare expeditions and the legend trails (9.3): ten legend trails, the Guardian shrine (3.5). |
 | **5. World Sanctuary**        | A complete multi-region institution.              | The five mythical trails (9.3), endgame projects, prestige goals, and special events. |
 
+#### Implemented rules (specialist staff, seasons and conservation spotlights)
+
+Files: `js/park/staff-config.js`, `js/park/staff.js`, `js/park/seasons-config.js`, `js/park/seasons.js` (pure rules), `js/ui/park-events-ui.js` (Account popup), `js/park/dev-staff-events.js` (the dev self-check). Tests: `tests/park-staff-seasons.test.cjs`.
+
+- **Specialist staff (8.3).** Four roles unlock at reputation ranks 2–5 and are hired once from the Account popup with shared coins: Park ranger (+1 stamina after a safe return), Veterinarian (+1 stamina from medicine at home), Field naturalist (seasonal migrants weigh more on trails), Conservation coordinator (conservation spotlights progress faster). Hiring is permanent; upkeep is a few coins per park day from shared coins (`p.staff.hired`).
+- **Seasons and migrations (14.1).** The local calendar cycles in **28-day** seasons (spring, summer, autumn, winter). Each season lists migrant species per biome; trails drawn at departure store the season on `wild.season` and apply a modest weight boost (not exclusive spawns). The Field naturalist raises that boost further.
+- **Conservation spotlights (14.1).** One personal goal per season (release, hatch, trips or claim a visitor request): progress is saved on `p.seasons.spotlight`, rewards are coins/research/reputation (no power-only exclusives). Claiming applies **catch-up**: migrants of that season can earn one more clue each (stored in `p.seasons.catchup`).
+- **Save (version 19).** `staff`, `seasons` (account-wide); merge takes the union of hired staff and the better spotlight progress, like the research tree.
+
 ### 8.4 The research tree (implemented)
 
 A tree of **19 small, permanent bonuses** in four branches (the four themes of the first draft), bought with Research Points (8.1) and sometimes coins, in the **Research Lab** (3.3). Files: `js/park/research-config.js` (every number and the table below), `js/park/research.js` (pure rules, no DOM), `js/ui/park-research-ui.js` (the screens), `js/park/dev-research.js` (the dev lab, section 18). Tests: `tests/park-research.test.cjs` (table, accessor, Lab, buying, every hook, equivalence, save), `tests/park-research-ui.test.cjs` (jsdom), `tests/park-research-dev.test.cjs` (the lab, the self-check, the pace model); the browser run is `SMOKE_RESEARCH=http node tools/smoke_park.js`.
@@ -1251,11 +1260,13 @@ The tree is **account-wide**: stored once in the park save (`research`), shared 
 
 | **Milestone** | **Modest player** (default) | **Slow player** | **Fast player** |
 | --- | --- | --- | --- |
-| the first tier 1 node (54 research) | 0.8 h | 1.7 h | 0.4 h |
+| the first tier 1 node (54 research) | 0.7 h | 1.7 h | 0.4 h |
 | all of tier 1 (324) | 4.7 h | 10.3 h | 3.1 h |
-| tier 1 and the Lab's level 2 (459) | 7.0 h | 14.5 h | 4.6 h |
-| tiers 1 and 2 and the Lab's level 2 (1,323) | 19.4 h | 43.1 h | 12.9 h |
-| the whole tree and both Lab upgrades (2,718) | **42.2 h** | **96 h** | 27.1 h |
+| tier 1 and the Lab's level 2 (459) | 6.9 h | 14.5 h | 4.6 h |
+| tiers 1 and 2 and the Lab's level 2 (1,323) | 19.6 h | 43.1 h | 12.9 h |
+| the whole tree and both Lab upgrades (2,718) | **41.9 h** | **95.5 h** | 27.1 h |
+
+(The modest column was re-run after the staff and seasons hooks joined the sources; the slow column was re-run too; the fast column is from the first run and moves by about one percent.)
 
 That is the "one tier 1 node in the first hour, the full tree after many hours" the owner asked for (the decision of 2026-11-23: x9 instead of the x1 first draft, which finished the whole tree in 4.4 hours). Real play also waits for the gates that do not depend on research: the Lab itself (rank 3), level 3 (rank 4) and the land. x5 would be about 22 hours for the modest player; `simulate({ priceMul })` multiplies the shipped prices to try any other factor (the dev section has a field for it), and changing `RP_MUL` itself needs no other edit. The Shiny Sign, tier shares and every other number are unaffected by the scale.
 
@@ -2236,7 +2247,8 @@ What the tree does against what this document promises. Updated whenever a gap i
 | Resident nicknames: the profile field, one pure rule, shown everywhere a resident is named | 4.2 | Built |
 | Legend trails: fifteen five-step stories (ten at rank 4, five mythical at rank 5), the clue collage, the trust scene, the Guardian shrine, the guardians as residents with their presence, rewards and titles | 9.3, 3.5, 10.4 | Built (park save version 17; the art is optional and code-drawn until delivered, ART_PROMPTS 17) |
 | Favourite partner and dialogue moments: one account-wide partner chosen for love, four bond tiers, small bounded team bonuses through one accessor (leader, cooldowns x0.95, camp rests +10%, one energy less, a little park mood), 21 events x 5 personalities x tone by tier (572 lines), speech bubbles, bond moments with Memories and an Account switch, animation variations | 4.2, 6.2, 10.4, 19 | Built (park save version 18; every number is in `bond-config.js`, every word in `dialogue-config.js`; the heart mark `icons/mark-partner` is optional art, ART_PROMPTS 18) |
-| Dev mode (sandbox, evolution self-check, shiny lab, link lab, legends lab, bond lab...) | 18 | Built, never in the release bundle |
+| Specialist staff, seasonal migrations and conservation spotlights | 8.3, 14.1 | Built (park save version 19; staff-config, seasons-config, park-events-ui, dev self-check) |
+| Dev mode (sandbox, evolution self-check, shiny lab, link lab, legends lab, bond lab, staff and events lab...) | 18 | Built, never in the release bundle |
 | Hand-made art pipeline (ready files, manifest, file:// support) | ART_PROMPTS 11 | Built; 256 of 257 pack ids delivered |
 
 ### 22.2 Not built yet, in the order I would build them
@@ -2244,9 +2256,8 @@ What the tree does against what this document promises. Updated whenever a gap i
 | **#** | **Gap** | **Promised in** | **Notes** |
 | --- | --- | --- | --- |
 | 1 | **The other four buildings** | 3.3 | Only Welcome Center, Berry Garden, Care Center, Nursery and Research Lab are buildable. Training Yard, Workshop (today a popup), Conservation Office and Trade Station have delivered art (`assets/park/buildings`) but no rules; land slots are the constraint (7.3 and 8.4: five buildings already need 6 slots, which five of the ten biomes never reach). |
-| 2 | **Specialist staff, seasons and events** | 8.3, 14.1 | Rank unlock text only. |
-| 3 | **Social layer** | 16 | Park snapshot and trainer card; visiting and trading are post-MVP (11.2). |
-| 4 | **Analytics** | 14 | Intentionally none: no server and no paid services (CLAUDE.md). The Dev mode counters stand in for balance questions. |
+| 2 | **Social layer** | 16 | Park snapshot and trainer card; visiting and trading are post-MVP (11.2). |
+| 3 | **Analytics** | 14 | Intentionally none: no server and no paid services (CLAUDE.md). The Dev mode counters stand in for balance questions. |
 
 ### 22.3 Stubs and deferrals inside built features
 

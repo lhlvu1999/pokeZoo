@@ -768,6 +768,7 @@ G.Park.Requests = (() => {
     const next = draw(p, pk, b, i);
     if (next) b.slots[i] = next;
     else b.slots.splice(i, 1);
+    if (G.Park.Seasons) G.Park.Seasons.note(p, "claim", 1, now);
     return { ok: true, reward: rw, template: req.tpl, next: next || null };
   }
 

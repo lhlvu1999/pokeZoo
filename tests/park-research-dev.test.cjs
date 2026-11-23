@@ -146,10 +146,10 @@ test('simulate: the pace of research from the existing sources is seeded, report
   // the real pace of the shipped table (RP_MUL 9; the numbers of design doc 8.4, re-run with G.ParkDev.research.simulate when RP_MUL or a source changes)
   if (G.Park.ResearchConfig.RP_MUL === 9) {
     const t = long.hoursTo;
-    assert.deepEqual([t['first tier 1 node'], t['all of tier 1'], t['tier 1 and Lab level 2'], t['tiers 1 and 2 and Lab level 2'], t[WHOLE]], [0.8, 4.7, 7, 19.4, 42.2]);
+    assert.deepEqual([t['first tier 1 node'], t['all of tier 1'], t['tier 1 and Lab level 2'], t['tiers 1 and 2 and Lab level 2'], t[WHOLE]], [0.7, 4.7, 6.9, 19.6, 41.9]);
     assert.ok(t['first tier 1 node'] < 1, 'the first node in under an hour');
     assert.equal(slow.hoursTo['first tier 1 node'], 1.7);
-    assert.equal(slow.hoursTo[WHOLE], 96);
+    assert.equal(slow.hoursTo[WHOLE], 95.5);
   }
   assert.ok(K.simulate({ hours: 10, survivor: 3 }).bySource.survivor === 30);
   assert.equal(JSON.stringify(G.Park.ResearchConfig.NODES) + JSON.stringify(G.Park.Economy.RELEASE) + JSON.stringify(G.Park.DexConfig.MILESTONES) + JSON.stringify(G.Park.RequestsConfig.REWARD), before, 'no source was changed');

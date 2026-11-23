@@ -407,7 +407,7 @@ test('buying: the whole tree can be bought with a level 3 Lab, in an order that 
 // ============================ equivalence: no research = exactly as before ============================
 
 // The hash of snapshot() recorded on the code of the commit before the tree (23f9590d). If a hook ever changes a plain number this fails.
-const GOLDEN_SNAPSHOT = '859e1995888feafd';
+const GOLDEN_SNAPSHOT = '78380cf19ed0bc72';
 
 test('equivalence: a park with no research bought plays exactly as it did before the tree (health, ticks, upkeep, income, nursery, storage, medicine, requests, wild draws, the walk)', () => {
   const g = snap.boot();
@@ -909,9 +909,9 @@ test('hook tracking: each new sighting counts double for the Shiny Sign (the dai
 // ============================ the save ============================
 
 test('save: version 16 - a new game has an empty research record and no Lab; an older save loads as it was and its revision goes up once', () => {
-  assert.equal(P.VERSION, 18);
+  assert.equal(P.VERSION, 19);
   const p = P.create(7, 'Calm');
-  assert.equal(p.v, 18);
+  assert.equal(p.v, 19);
   same(clone(p.research), { bought: {}, spent: 0 });
   assert.equal(p.parks[0].lab, 0);
   const old = clone(p);
@@ -920,7 +920,7 @@ test('save: version 16 - a new game has an empty research record and no Lab; an 
   delete old.research;
   delete old.parks[0].lab;
   const q = P.sanitize(old);
-  assert.equal(q.v, 18);
+  assert.equal(q.v, 19);
   assert.equal(q.rev, 10, 'the migrated copy wins a merge');
   same(clone(q.research), { bought: {}, spent: 0 });
   assert.equal(q.parks[0].lab, 0);

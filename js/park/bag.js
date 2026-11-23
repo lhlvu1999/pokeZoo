@@ -163,7 +163,9 @@ G.Park.Bag = (() => {
         ok: false,
         why: `${name} does not need medicine (stamina ${Math.floor(r.stamina)}/${max}).`,
       };
-    const more = P().Research ? P().Research.effect(p, "medicine") : 0; // research: status treatment (+2, +1 more: up to +3 stamina; 0 without it)
+    const more =
+      (P().Research ? P().Research.effect(p, "medicine") : 0) +
+      (P().Staff ? P().Staff.effect(p, "medic") : 0); // research + veterinarian (+1 at most)
     const to = Math.min(max, Math.round((r.stamina + M.stamina + more) * 10) / 10);
     const tiredBelow =
       (G.Explore && G.Explore.Config && G.Explore.Config.STAMINA.tiredBelow) ||
