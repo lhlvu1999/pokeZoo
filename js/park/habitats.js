@@ -102,10 +102,10 @@ G.Park.Habitats = (() => {
    * types likes this biome) or 'away' (neither: a comfort penalty, explained, and it counts as a
    * guest). → { level, text }
    */
-  function fitOf(pk, dex) {
+  function fitOf(pk, dex, who) {
     const sp = S().get(dex),
       bio = biomeOf(pk);
-    const name = S().name(dex);
+    const name = who && who.nick ? who.nick : S().name(dex); // a resident's nickname when it has one (the text is about THAT Pokémon)
     const homes = homeTypes(pk);
     if (sp.habitats.some(h => homes.includes(h))) return { level: 'home', text: `${name} feels at home here.` };
     const liked = S()
@@ -216,7 +216,7 @@ G.Park.Habitats = (() => {
     const size = grown(pk);
     const max = def.capacity + size.space + (st.fence ? def.fenceCapacity : 0) + zoneCap + fx.capacity + dec.space;
     const over = Math.max(0, used - max);
-    const fits = rs.map(r => Object.assign({ r }, fitOf(pk, r.dex)));
+    const fits = rs.map(r => Object.assign({ r }, fitOf(pk, r.dex, r)));
     const fit = { home: 0, fine: 0, away: 0, list: fits };
     for (const f of fits) fit[f.level]++;
     const weight = n ? fits.reduce((t, f) => t + FIT_WEIGHT[f.level], 0) / n : 1;

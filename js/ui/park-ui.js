@@ -46,6 +46,7 @@ G.ParkUI = (() => {
     NurseryUI = G.ParkNurseryUI, // the Nursery, eggs, the pair-up flow and the hatch scene (js/ui/park-nursery-ui.js)
     ShinyUI = G.ParkShinyUI, // the Shiny Sign card and the shiny lines of the report (js/ui/park-shiny-ui.js)
     LinkUI = G.ParkLinkUI, // the Survivor link: supplies, companions, partner toasts (js/ui/park-link-ui.js)
+    RequestsUI = G.ParkRequestsUI, // the visitor board: the Visitors card, its popup and the alert (js/ui/park-requests-ui.js)
     Edit = G.ParkEditUI;
   const $ = (id) => document.getElementById(id);
   const esc = (s) =>
@@ -237,10 +238,22 @@ G.ParkUI = (() => {
     const key = el.contains(document.activeElement)
       ? focusKey(document.activeElement)
       : "";
+    // A text field marked data-keep keeps what the player typed (and the caret) when the popup around it is redrawn.
+    const typed = [...el.querySelectorAll("input[data-keep][id]")].map((i) => [i.id, i.value, i.selectionStart, i.selectionEnd]);
     el.innerHTML = html;
     el._html = html;
+    for (const [id, v, a, b] of typed) {
+      const n = el.querySelector(`[id="${id}"]`);
+      if (!n || n.value === v) continue;
+      n.value = v;
+      if (a != null && n === document.activeElement) n.setSelectionRange(a, b);
+    }
     const again = key && el.querySelector(key);
-    if (again) again.focus({ preventScroll: true });
+    if (again) {
+      again.focus({ preventScroll: true });
+      const t = typed.find((x) => x[0] === again.id);
+      if (t && t[2] != null) again.setSelectionRange(t[2], t[3]);
+    }
     return true;
   }
   const focusIn = (sel, root = document) => {
@@ -270,11 +283,13 @@ G.ParkUI = (() => {
   function parkAlert(pk) {
     const waiting = p.pending.filter((w) => w.park === pk.id).length;
     const eggs = NurseryUI.readyEggs(p, pk).length; // eggs ready to hatch in its Nursery
+    const req = RequestsUI.ready(p, pk); // visitor requests that are done and wait to be claimed
     return {
       upkeep: !!pk.upkeep.short,
       waiting,
       eggs,
-      any: !!pk.upkeep.short || waiting > 0 || eggs > 0,
+      req,
+      any: !!pk.upkeep.short || waiting > 0 || eggs > 0 || req > 0,
     };
   }
   /** The parks other than the one on screen that need attention. */
@@ -296,6 +311,8 @@ G.ParkUI = (() => {
     if (egg) out.push(egg);
     const sup = LinkUI.alertEntry(); // supplies from Survivor runs: arrived, or waiting for the day limit
     if (sup) out.push(sup);
+    const vis = RequestsUI.alertEntry(p); // visitor requests: ready to claim, or not looked at yet
+    if (vis) out.push(vis);
     if (p.pending.length)
       out.push({
         id: "home",
@@ -349,7 +366,8 @@ G.ParkUI = (() => {
             ? readyCount
             : s.id === "park"
               ? otherAlerts().length +
-                (NurseryUI.readyEggs(p, cur()).length ? 1 : 0) // an egg ready here counts too: the Nursery card is in the Park popup
+                (NurseryUI.readyEggs(p, cur()).length ? 1 : 0) + // an egg ready here counts too: the Nursery card is in the Park popup
+                (RequestsUI.ready(p, cur()) ? 1 : 0) // and so does a visitor request to claim: the Visitors card is there too
               : 0;
         if (s.act) {
           // The Edit launcher: off (with the reason) during an expedition; pressing it anyway says why.
@@ -357,12 +375,14 @@ G.ParkUI = (() => {
           return `<button type="button" class="pk-btab ${can.ok ? "" : "off"}" data-act="${s.act}" ${can.ok ? "" : `aria-disabled="true" data-why="${esc(can.why)}" title="${esc(can.why)}"`} aria-label="${s.label}${can.ok ? ": edit the park" : ": not available, " + esc(can.why)}">${ico(s.icon, 20)}<span class="pk-lbl">${s.label}</span></button>`;
         }
         const eggsHere = NurseryUI.readyEggs(p, cur()).length,
+          reqHere = RequestsUI.ready(p, cur()),
           others = otherAlerts().length;
         const note =
           s.id === "park"
             ? `, ${[
                 others ? `${others} other ${others === 1 ? "park needs" : "parks need"} attention` : "",
                 eggsHere ? `${eggsHere} ${eggsHere === 1 ? "egg is" : "eggs are"} ready to hatch` : "",
+                reqHere ? `${reqHere} visitor ${reqHere === 1 ? "request is" : "requests are"} ready to claim` : "",
               ]
                 .filter(Boolean)
                 .join(", ")}`
@@ -602,6 +622,7 @@ G.ParkUI = (() => {
   Object.assign(POPUPS, Edit.POPUPS); // the shop, the summary of Done and the discard confirmation of the edit mode
   Object.assign(POPUPS, NurseryUI.POPUPS); // the Nursery, the pair-up flow and the hatch scene
   Object.assign(POPUPS, LinkUI.POPUPS); // the supplies popup and the Invite companion flow
+  Object.assign(POPUPS, RequestsUI.POPUPS); // the visitor requests popup
 
   const stack = []; // the open popups; the last one is the live one
   let popupSeq = 0;
@@ -816,6 +837,11 @@ G.ParkUI = (() => {
       if (short && !cur().upkeep.short) showPark(short.id);
       return openPopup("park", undefined, { returnKey });
     }
+    if (kind === "requests") {
+      // Show the park whose board needs the look, when the one on screen has nothing.
+      const pk = RequestsUI.alertPark(p);
+      if (pk && pk.id !== cur().id) showPark(pk.id);
+    }
     if (kind === "nursery") {
       // Show the park whose egg is ready, when the one on screen has none.
       const pk = NurseryUI.readyPark(p);
@@ -893,6 +919,21 @@ G.ParkUI = (() => {
     const t = e.target;
     if (e.key === "Enter" && t && t.id === "pk-name")
       return act({ dataset: { act: "rename" } });
+    // The nickname field: Enter saves, Esc leaves the field (the saved nickname is put back; a second Esc closes the profile).
+    if (t && t.id === "pk-nick" && e.key === "Enter") {
+      const b = t.closest("[data-nick]").querySelector('[data-act="nick-save"]');
+      stop(e);
+      return b && act(b);
+    }
+    if (t && t.id === "pk-nick" && e.key === "Escape") {
+      const r = P.find(p, +t.dataset.id);
+      t.value = r ? r.nick || "" : "";
+      nickNote = "";
+      stop(e);
+      render();
+      const d = topPopup();
+      return d && d.el.querySelector(".pk-dialog").focus({ preventScroll: true });
+    }
     // The preview of an expansion: Esc leaves it (nothing was bought); the view keys work while it is on.
     if (preview && !popupOpen() && e.key === "Escape")
       return (cancelPreview(), stop(e));
@@ -1195,6 +1236,23 @@ G.ParkUI = (() => {
       : "Resident";
   }
 
+  let nickNote = ""; // why the last nickname was refused (shown under the field)
+  /** The Nickname field of a profile: Save (or Enter) and Clear; the species name stays visible when there is a nickname. */
+  function nickBlock(r) {
+    const sp = S.name(r.dex);
+    const note = nickNote
+      ? `<span class="pk-nick-err" data-nick-why role="alert">${esc(nickNote)}</span>`
+      : r.nick
+        ? `<span class="pk-muted" data-nick-why>It is a ${esc(sp)}. The Pokédex always shows the species name.</span>`
+        : `<span class="pk-muted" data-nick-why>Up to ${P.NICK_MAX} letters, numbers and spaces. Enter saves, Esc leaves the field.</span>`;
+    return `<div class="pk-nick" data-nick="${r.id}">
+        <label for="pk-nick" class="pk-nick-l">Nickname</label>
+        <div class="pk-rename"><input id="pk-nick" class="field" data-keep data-id="${r.id}" maxlength="${P.NICK_MAX}" value="${esc(r.nick || "")}" placeholder="${esc(sp)}" autocomplete="off" spellcheck="false" aria-describedby="pk-nick-note">
+          <button type="button" class="btn small" data-act="nick-save" data-id="${r.id}">Save</button>
+          <button type="button" class="btn small ghost" data-act="nick-clear" data-id="${r.id}" ${r.nick ? "" : "disabled"}>Clear</button></div>
+        <p id="pk-nick-note">${note}</p></div>`;
+  }
+
   /** Profile popup: identity, stamina, happiness, friendship, park skill, actions, and Bonding. Evolution has its own popup. */
   function profileBody(id) {
     const r = P.find(p, id);
@@ -1202,7 +1260,7 @@ G.ParkUI = (() => {
     const sk = S.skill(r.dex),
       pk = P.parkOf(p, r.park),
       hl = H.health(p, pk),
-      fit = H.fitOf(pk, r.dex);
+      fit = H.fitOf(pk, r.dex, r);
     const status = away(r)
       ? "On an expedition"
       : r.job
@@ -1231,6 +1289,7 @@ G.ParkUI = (() => {
           <div class="grow">${G.UI.typeChips(S.types(r.dex))}${shinyChip(r)}<p class="pk-muted">${persIco(r.pers)}${r.pers} · ${roleIco(r.role)}${r.role} · ${status}</p>
             ${r.shiny ? `<p class="pk-muted">${r.shinyKept ? `A shiny, but ${esc(S.name(r.dex))} has no shiny sheets yet: it shows in normal colours and keeps its shine for a later form.` : "A shiny: only its colours are special. Friendship and park skill are the same as any other."}</p>` : ""}
             ${bar("Stamina", r.stamina * 10, `${Math.floor(r.stamina)}/${P.MAX_STAMINA}`)}${bar("Happiness", r.happy, r.happy)}${bar("Friendship", r.friend, Math.floor(r.friend))}</div></div>
+        ${nickBlock(r)}
         <p><b>${sk.name}</b>: ${sk.text}</p>
         <p class="pk-muted">Lives in ${esc(pk.name)}. ${esc(fit.text)}</p>
         <p class="pk-muted">Happiness follows the park's health (${hl.label}, ${hl.overall}%). On duty it recovers stamina at half speed.</p>
@@ -1344,6 +1403,7 @@ G.ParkUI = (() => {
       ) +
       goalsCard() +
       habitatCard(hl) +
+      RequestsUI.parkCard(p, pk) +
       NurseryUI.parkCard(p, pk) +
       LinkUI.parkCard() +
       `<div class="pk-actions pk-links">
@@ -1372,6 +1432,7 @@ G.ParkUI = (() => {
         al.waiting
           ? `${al.waiting} ${al.waiting === 1 ? "newcomer" : "newcomers"} waiting for a home`
           : "",
+        al.req ? `${al.req} visitor ${al.req === 1 ? "request" : "requests"} to claim` : "",
       ].filter(Boolean);
       const label = `${pk.name}, ${s.biome.name}, health ${s.label} ${s.overall} percent${todo.length ? ", " + todo.join(", ") : ""}${on ? ", showing now" : ""}`;
       return `<button type="button" class="pk-chip-park ${on ? "on" : ""}" data-act="park-switch" data-arg="${pk.id}" data-park="${pk.id}" aria-pressed="${on}" aria-label="${esc(label)}" title="${esc(`${s.biome.name} · health ${s.label}${todo.length ? " · " + todo.join(", ") : ""}`)}">
@@ -2472,6 +2533,33 @@ G.ParkUI = (() => {
         changed();
         break;
       }
+      case "nick-save": {
+        const inp = document.getElementById("pk-nick");
+        const r = P.setNick(p, id, inp ? inp.value : "");
+        if (!r.ok) {
+          nickNote = r.why;
+          render();
+          if (inp) focusIn("#pk-nick", topPopup().el);
+          break;
+        }
+        nickNote = "";
+        if (inp) inp.value = r.nick;
+        if (!r.same) toast(r.first ? `Named ${r.nick}.` : `Now called ${r.nick}.`);
+        changed();
+        break;
+      }
+      case "nick-clear": {
+        const r = P.clearNick(p, id);
+        if (!r.ok) {
+          toast(r.why);
+          break;
+        }
+        nickNote = "";
+        const inp = document.getElementById("pk-nick");
+        if (inp) inp.value = "";
+        changed();
+        break;
+      }
       case "save":
         G.DB.saveNow().then((r) =>
           toast(r.ok ? "Game saved." : "Could not save right now."),
@@ -2484,6 +2572,7 @@ G.ParkUI = (() => {
         if (Edit.handles(a)) Edit.act(a, el); // the edit mode: toolbar, selection panel, shop, summary
         else if (NurseryUI.handles(a)) NurseryUI.act(a, el); // the Nursery: pairing, care, hatching, upgrade
         else if (LinkUI.handles(a)) LinkUI.act(a, el); // the Survivor link: claim, invite
+        else if (RequestsUI.handles(a)) RequestsUI.act(a, el); // the visitor board: claim, new idea
         break;
     }
   }
@@ -2523,7 +2612,7 @@ G.ParkUI = (() => {
         5000,
       );
       render();
-    }, wasShiny);
+    }, wasShiny, label);
   }
 
   // ---------------- the walk's hooks: leaving the park scene, the catch scene, the report ----------------
@@ -3683,6 +3772,7 @@ G.ParkUI = (() => {
     });
     DexUI.init({ esc, spr, ico, itm, emb, bar, strip, stat, park: () => p });
     ShinyUI.init({ esc, ico });
+    RequestsUI.init({ park: () => p, cur, esc, ico, toast, changed, popupIds: () => stack.map((e) => e.id) });
     // The game's "calm" setting (less shaking and flashing) also stills the sparkles of the shinies (css/park.css body.calm).
     const applyCalm = () => document.body.classList.toggle("calm", !!(G.Settings && G.Settings.get("calm")));
     applyCalm();
@@ -3839,6 +3929,8 @@ G.ParkUI = (() => {
     edit: Edit,
     /** The Nursery screens (js/ui/park-nursery-ui.js). */
     nursery: NurseryUI,
+    /** The visitor board screens (js/ui/park-requests-ui.js). */
+    requests: RequestsUI,
     get report() {
       return lastReport;
     },

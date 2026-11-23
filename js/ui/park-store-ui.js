@@ -202,7 +202,9 @@ G.ParkStoreUI = (() => {
       .reverse()
       .map((h) => {
         const txt =
-          h.k === "evolve"
+          h.k === "name"
+            ? `Named ${h.n || "it"}`
+            : h.k === "evolve"
             ? `Evolved from ${S.name(h.from)} into ${S.name(h.to)} at level ${h.lvl}`
             : h.k === "bond"
               ? `Bond exchange with ${S.name(h.to)}`

@@ -346,9 +346,11 @@
     cur.started = true;
     cur.tickAt = Date.now();
     cur.expedition = null;
+    const repairs = inspect.diff(before, cleaned); // (before the boards are made: a board made on the first look is not a repair)
+    if (P.Requests) P.Requests.collect(cur); // the visitor boards are made on the first look
     persist();
     afterChange({ scene: true });
-    return ok({ park: cur, repairs: inspect.diff(before, cleaned) });
+    return ok({ park: cur, repairs });
   }
   /** Tells the page the park changed: redraw the screens, or (a new save, a new map) rebuild the scene too. */
   function afterChange(o = {}) {
@@ -1555,7 +1557,35 @@
     Object.assign(sh, { meter: 60, since: 12 });
     for (const d of G.DEX.slice(0, 300)) P.Dex.seen(p, d.dex, "", 1);
   }
-  const CUSTOM = { evolutionLab, expeditionTeams, tampered, nurseryLab, linkLab, shinyLab };
+  /**
+   * The "Request lab": rank 3, a Meadow park with a Welcome Center and a Nursery (an egg developing), a Forest park with its own Welcome Center,
+   * residents of several types at different friendship and happiness, two Pokémon in Storage, a few berries and medicine, one tired resident.
+   * The visitor boards are made on the first look. See js/park/dev-requests.js.
+   */
+  function requestLab(p) {
+    const pk = p.parks[0],
+      fk = p.parks[1];
+    p.rep = E.RANKS[2][0];
+    for (const x of [pk, fk]) if (x && !x.buildings.includes("welcome")) x.buildings.push("welcome");
+    if (!pk.buildings.includes("nursery")) pk.buildings.push("nursery");
+    pk.nursery = 1;
+    pk.habitats[pk.biome].fence = 1;
+    const add = (dex, park, o = {}) => {
+      const r = P.addResident(p, dex, { seed: dex, park: park.id, noRep: true, from: "expedition", ...o });
+      r.friend = 30 + (dex % 45);
+      r.happy = 50 + (dex % 35);
+      return r;
+    };
+    for (const d of [4, 58, 37, 77, 7, 54, 118, 1, 43, 25, 133, 16]) add(d, pk); // fire x4, water x3, grass x2, electric, normal x2
+    for (const d of [10, 46, 48]) add(d, fk);
+    add(1, pk).lvl = 20; // Bulbasaur at 20: ready to evolve
+    P.Nursery.giveEgg(p, pk.id, { dex: 172, prog: 3, pa: 25, pb: 25, pers: "Shy" });
+    for (const d of [95, 63]) P.Storage.putNewcomer(p, { dex: d, lvl: 6, seed: d, from: "expedition", park: pk.id });
+    p.berries = 40;
+    p.supplies.medicine = 2;
+    p.residents[0].stamina = 3;
+  }
+  const CUSTOM = { evolutionLab, expeditionTeams, tampered, nurseryLab, linkLab, shinyLab, requestLab };
 
   /** One park row of a scenario spec, applied (the first replaces the Meadow, the others are added). */
   function specPark(p, row, i) {

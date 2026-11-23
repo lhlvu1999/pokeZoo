@@ -490,7 +490,7 @@ test('every scenario builds a save that loads through sanitize and is valid; the
   const { G, D, P } = dev();
   const E = P.Economy;
   const ids = D.scenarios.list().map(s => s.id);
-  same(ids, ['fresh', 'mid', 'late', 'evo-lab', 'nursery-lab', 'expedition', 'edit-stress', 'box-empty-wait-full', 'balls-low', 'link-lab', 'shiny-lab', 'tampered']);
+  same(ids, ['fresh', 'mid', 'late', 'evo-lab', 'nursery-lab', 'expedition', 'edit-stress', 'box-empty-wait-full', 'balls-low', 'link-lab', 'shiny-lab', 'request-lab', 'tampered']);
   const at = id => {
     const r = D.scenarios.apply(id);
     assert.ok(r.ok, id);
@@ -536,6 +536,9 @@ test('every scenario builds a save that loads through sanitize and is valid; the
   assert.equal(P.Expedition.canStart(p, p.team, p.sel).ok, false);
   ({ p } = at('balls-low'));
   assert.equal(P.Balls.total(p), 1);
+  ({ p } = at('request-lab'));
+  same(p.parks.map(x => x.biome), ['meadow', 'forest']);
+  assert.ok(p.parks.every(x => x.buildings.includes('welcome') && x.board && x.board.slots.length === 3), 'a Welcome Center and a board of three in each park');
   const t = at('tampered');
   assert.ok(t.r.repairs.length > 100, 'sanitize repaired the tampered save: ' + t.r.repairs.length);
   assert.ok(t.r.repairs.some(c => /coins|size|biome|name/.test(c.path)));

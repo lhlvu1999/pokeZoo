@@ -308,6 +308,9 @@ G.Park.AudioConfig = (() => {
     "hatch-skip": "",
     "hatch-done": "ui.confirm",
     "nursery-upgrade": "park.build",
+    // the visitor requests (js/ui/park-requests-ui.js): claiming plays the jingle, a reroll the soft tick
+    "req-claim": "park.request",
+    "req-reroll": "ui.tab",
     save: "ui.confirm",
     logout: "ui.click",
     // the edit mode: placing, removing and turning play their own sound where the rule runs (park-edit-ui.js)
@@ -368,6 +371,8 @@ G.Park.AudioConfig = (() => {
     "egg-warm",
     "egg-turn",
     "nursery-upgrade",
+    "req-claim",
+    "req-reroll",
   ];
   /** The catch scene's rule events (catch.js result.events[].t) -> the effects "catch.<t>" (a test checks both lists agree). */
   C.CATCH_EVENTS = [
@@ -429,6 +434,7 @@ G.Park.AudioConfig = (() => {
     "walk.rescue",
     "walk.finish.returned",
     "park.welcome",
+    "park.request",
     "jingle.hatch",
     "jingle.shiny",
     "jingle.shinyGet",

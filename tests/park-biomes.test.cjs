@@ -444,7 +444,7 @@ test('wild pools: still valid for each biome, a trail is drawn for each at every
 // ---------------- saves ----------------
 
 test('saves: the new biome ids are accepted, unknown ones repaired, repeated ones too; an old save is unchanged and the revision rule holds', () => {
-  assert.equal(P.VERSION, 14, 'the biomes added no stored field of their own: the version moved for the eggs (step 3) and for the shiny encounters (14)');
+  assert.equal(P.VERSION, 15, 'the biomes added no stored field of their own: the version moved for the eggs (step 3), the shiny encounters (14) and the visitor requests (15)');
   const p = P.create(7, 'Calm');
   p.rep = 999;
   p.coins = 1e6;

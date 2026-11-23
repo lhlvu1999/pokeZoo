@@ -49,6 +49,13 @@
  * (its frames are timed: the median / p95 / max rAF interval and the scene's own CPU per frame are printed), a second one skipped, the newborn's
  * profile (trait, history), the Pokédex entry with the egg group and the eggs of several types and the mystery egg. SMOKE_SHOTS gets the screenshots.
  *   SMOKE_NURSERY=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-nursery node tools/smoke_park.js   (and 390x844; and =file for both)
+ * SMOKE_REQUESTS=http (or =file) runs the VISITOR REQUESTS and NICKNAME steps (design doc 8.2 and 4.2; dev-park.html?dev so the dev API can mark a
+ * request as met): the Park popup's Visitors card locked until the Welcome Center stands, the Welcome Center built from Land and buildings with a real
+ * click, the bar's "visitors waiting" badge (seven launchers still), the Visitor requests popup from the badge, a request made ready (the badge says
+ * "request ready to claim", the Park launcher counts it) and a REAL click on Claim that changes the coins, a free reroll and a paid one, the stacked
+ * popup (Back, outside click, reduced motion), a nickname typed with the real keyboard (Enter saves, a refusal says why, Esc leaves the field, the
+ * roster and the title use it) and the Pokédex entry that still says the species. SMOKE_SHOTS gets the screenshots.
+ *   SMOKE_REQUESTS=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-requests node tools/smoke_park.js   (and 390x844; and =file for both)
  * SMOKE_AUDIO=http (or =file, the page opened by its file:// URL) runs the SOUND steps instead (design doc, section 19): no AudioContext before the
  * first gesture; after the first real click the context runs, the park's nodes are added and the theme plays; the park scene, mute button,
  * Account sliders (by keyboard) and Pokédex cries; the burst of effects and its voices; an expedition with its walk music, a catch scene, the
@@ -218,6 +225,9 @@ async function main() {
   const NURSERY = process.env.SMOKE_NURSERY || ""; // "file" or "http": the Nursery run (eggs, breeding, the hatch scene) instead of the normal one
   const SHINY = process.env.SMOKE_SHINY || ""; // "file" or "http": the shiny encounters run (a forced shiny trip, the catch scene, the park, the Pokédex, a hatch)
   const LINK = process.env.SMOKE_LINK || ""; // "file" or "http": the Survivor link run (a Survivor run, then the park, then back) instead of the normal one
+  const REQUESTS = process.env.SMOKE_REQUESTS || ""; // "file" or "http": the visitor requests and nicknames run (the board, a claim, a reroll, a nickname)
+  if (REQUESTS && REQUESTS !== "file" && REQUESTS !== "http")
+    throw new Error('SMOKE_REQUESTS must be "file" or "http"');
   if (LINK && LINK !== "file" && LINK !== "http")
     throw new Error('SMOKE_LINK must be "file" or "http"');
   if (SHINY && SHINY !== "file" && SHINY !== "http")
@@ -226,7 +236,7 @@ async function main() {
     throw new Error('SMOKE_NURSERY must be "file" or "http"');
   if (AUDIO && AUDIO !== "file" && AUDIO !== "http")
     throw new Error('SMOKE_AUDIO must be "file" or "http"');
-  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
+  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
   if (PLOTS && PLOTS !== "file" && PLOTS !== "http")
     throw new Error('SMOKE_PLOTS must be "file" or "http"');
   const FILE_ROOT = require("url").pathToFileURL(ROOT).href + "/";
@@ -2711,10 +2721,201 @@ async function main() {
       return alive;
     };
 
+    // ---------------- VISITOR REQUESTS and NICKNAMES run (SMOKE_REQUESTS=file|http): real clicks on the board, a claim, a reroll, a nickname ----------------
+    const requestsRun = async () => {
+      const base = REQUESTS === "file" ? FILE_ROOT : server.url + "/";
+      const tag = (n) => `requests-${REQUESTS}-${vw}x${vh}-${n}`;
+      const ev = (fn, ...a) => page.evaluate(fn, ...a);
+      /** A screenshot once the popup stopped sliding in (it fades and rises for a moment). */
+      const pshot = async (n) => (await sleep(420), shot(n));
+      /** The Visitors card in the middle of the Park popup, for a screenshot. */
+      const cardShot = async (n) => {
+        await page.$eval('[data-card="visitors"]', (e) => e.scrollIntoView({ block: "center" })).catch(() => {});
+        return pshot(n);
+      };
+      /** Nothing of the popup's content may stick out sideways (a phone must never scroll sideways inside a card). */
+      const noOverflow = (what) =>
+        ev(() => {
+          const d = document.querySelector(".pk-pop:not(.under) .pk-dlg-body");
+          return d ? d.scrollWidth - d.clientWidth : 0;
+        }).then((over) => {
+          if (over > 1) throw new Error(what + " sticks out sideways by " + over + " px");
+        });
+      let alive = await step(
+        `open dev-park.html?dev over ${REQUESTS}://: the sandbox starts at once, the bar has seven launchers`,
+        async () => {
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev && window.G.ParkDev.requests, "the sandbox park and the requests dev API");
+          await ev(() => {
+            G.ParkUI.closeAll();
+            const p = G.ParkUI.park;
+            Object.assign(p, { rep: 30, coins: 900, berries: 60 });
+            G.ParkUI.render();
+          });
+          const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
+          if (n !== 7) throw new Error(n + " launchers");
+          return "7 launchers";
+        },
+      );
+      alive =
+        alive &&
+        (await step("the Park popup's Visitors card is locked until a Welcome Center stands, and says how (real clicks)", async () => {
+          await realClick('#park-bar [data-arg="park"]');
+          await waitFor(() => !!document.querySelector('[data-card="visitors"]'), "the Visitors card");
+          const t = await text('[data-card="visitors"]');
+          if (!/Welcome Center/.test(t) || !/80 coins/.test(t)) throw new Error("the card says: " + t);
+          await noOverflow("the Park popup");
+          await cardShot(tag("1-locked"));
+          return t.slice(0, 100);
+        }));
+      alive =
+        alive &&
+        (await step("build the Welcome Center from Land and buildings with a real click: the board appears and the bar shows 'visitors waiting'", async () => {
+          await realClick('[data-card="visitors"] [data-act="goto"][data-arg="land"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="land"] [data-act="build"][data-arg="welcome"]'), "the Land popup");
+          await realClick('[data-act="build"][data-arg="welcome"]');
+          await waitFor(() => !!G.ParkUI.park.parks[0].board, "the board");
+          await ev(() => G.ParkUI.closeAll());
+          await waitFor(() => !!document.querySelector('#park-bar [data-alert="requests"]'), "the visitors badge");
+          const t = await page.$eval('#park-bar [data-alert="requests"]', (e) => e.getAttribute("aria-label")); // (the visible label is left out on a narrow bar)
+          if (!/Visitors have left|A visitor has left/.test(t)) throw new Error("the badge says: " + t);
+          const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
+          if (n !== 7) throw new Error(n + " launchers");
+          await sleep(300);
+          await shot(tag("2-badge"));
+          return t;
+        }));
+      alive =
+        alive &&
+        (await step("the badge opens the Visitor requests popup (real click); it shows every request with a progress bar, Claim and a new idea", async () => {
+          await realClick('#park-bar [data-alert="requests"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="requests"]'), "the requests popup");
+          const rows = await page.$$eval('[data-card="visitors-popup"] .pk-req', (e) => e.length);
+          if (rows < 2) throw new Error(rows + " requests");
+          const bars = await page.$$eval('[data-card="visitors-popup"] [role="progressbar"]', (e) => e.length);
+          if (bars !== rows) throw new Error("progress bars: " + bars);
+          await noOverflow("the Visitor requests popup");
+          await pshot(tag("3-popup"));
+          await page.keyboard.press("Escape");
+          await waitFor(() => !document.querySelector(".pk-pop"), "Esc to close it");
+          return `${rows} requests`;
+        }));
+      alive =
+        alive &&
+        (await step("the Visitors card: a request is made ready (dev), the badge says 'request ready to claim', a REAL click on Claim changes the coins", async () => {
+          await ev(() => G.ParkDev.requests.complete(0));
+          await waitFor(() => /ready to claim/.test((document.querySelector('#park-bar [data-alert="requests"]') || {}).getAttribute("aria-label") || ""), "the ready badge");
+          const cnt = await page.$eval('#park-bar-tabs [data-arg="park"] .pk-count', (e) => e.textContent).catch(() => "");
+          if (cnt !== "1") throw new Error("the Park launcher count is '" + cnt + "'");
+          await realClick('#park-bar [data-arg="park"]');
+          await waitFor(() => !!document.querySelector('[data-card="visitors"] .pk-req.ready'), "a ready request on the card");
+          await cardShot(tag("4-ready"));
+          const before = await ev(() => ({ coins: G.ParkUI.park.coins, rp: G.ParkUI.park.rp, rep: G.ParkUI.park.rep, done: G.ParkUI.park.parks[0].board.done }));
+          const reward = await ev(() => G.Park.Requests.rewardOf(G.ParkUI.park, G.ParkUI.park.parks[0].board.slots[0], Date.now()));
+          await realClick('[data-card="visitors"] .pk-req.ready [data-act="req-claim"]');
+          await waitFor(() => G.ParkUI.park.parks[0].board.done === 1, "the claim");
+          const after = await ev(() => ({ coins: G.ParkUI.park.coins, rp: G.ParkUI.park.rp, rep: G.ParkUI.park.rep }));
+          if (after.coins !== before.coins + reward.coins || after.rp !== before.rp + reward.rp) throw new Error(`coins ${before.coins} -> ${after.coins}, wanted +${reward.coins}`);
+          await waitFor(() => !document.querySelector('[data-card="visitors"] .pk-req.ready'), "the claimed request to be replaced");
+          await cardShot(tag("5-claimed"));
+          return `coins ${before.coins} -> ${after.coins} (+${reward.coins}), research +${reward.rp}, reputation +${Math.round((after.rep - before.rep) * 100) / 100}`;
+        }));
+      alive =
+        alive &&
+        (await step("a new idea: the first reroll is free, the second costs 12 coins, with real clicks; nothing counts as a completed request", async () => {
+          const c0 = await ev(() => G.ParkUI.park.coins);
+          const seed0 = await ev(() => G.ParkUI.park.parks[0].board.slots[1].seed);
+          await realClick('[data-card="visitors"] .pk-req[data-req="1"] [data-act="req-reroll"]');
+          await waitFor((s) => G.ParkUI.park.parks[0].board.slots[1].seed !== s, "the new request", seed0);
+          if ((await ev(() => G.ParkUI.park.coins)) !== c0) throw new Error("the free reroll cost coins");
+          const label = await text('[data-card="visitors"] .pk-req[data-req="0"] [data-act="req-reroll"]');
+          if (!/12 coins/.test(label)) throw new Error("the next button says: " + label);
+          await realClick('[data-card="visitors"] .pk-req[data-req="0"] [data-act="req-reroll"]');
+          await waitFor((c) => G.ParkUI.park.coins === c - 12, "12 coins paid", c0);
+          if ((await ev(() => G.ParkUI.park.parks[0].board.done)) !== 1) throw new Error("a reroll counted as a done request");
+          await cardShot(tag("6-rerolled"));
+          return "free, then 12 coins";
+        }));
+      alive =
+        alive &&
+        (await step("the card opens the stacked popup (Back closes it, focus returns); outside click and Esc close; reduced motion stops the bars", async () => {
+          await realClick('[data-card="visitors"] [data-act="push"][data-arg="requests"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="requests"]'), "the popup");
+          const stack = await popups();
+          if (stack.join() !== "park,requests") throw new Error("stack: " + stack);
+          await realClick(".pk-back [data-act=\"popup-close\"]");
+          await waitFor(() => document.querySelectorAll(".pk-pop").length === 1, "Back to close the popup");
+          const back = await ev(() => document.activeElement && document.activeElement.dataset.arg);
+          if (back !== "requests") throw new Error("the focus is on " + back);
+          await realClick('[data-card="visitors"] [data-act="push"][data-arg="requests"]');
+          await waitFor(() => document.querySelectorAll(".pk-pop").length === 2, "the popup again");
+          await clickBackdrop();
+          await waitFor(() => document.querySelectorAll(".pk-pop").length === 1, "an outside click to close only the top popup");
+          await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+          const dur = await ev(() => getComputedStyle(document.querySelector(".pk-req-bar i")).transitionDuration);
+          await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
+          if (!/^0s(, 0s)*$/.test(dur)) throw new Error("the bar still animates with reduced motion: " + dur);
+          await ev(() => G.ParkUI.closeAll());
+          return "stack, Back, outside click and reduced motion fine";
+        }));
+      alive =
+        alive &&
+        (await step("a nickname from the profile with the real keyboard: type, Enter saves, the roster and the title use it, Esc leaves the field", async () => {
+          await realClick('#park-bar [data-arg="residents"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="residents"] [data-act="select"]'), "the roster");
+          const id = await ev(() => G.ParkUI.park.residents[0].id);
+          await realClick(`[data-act="select"][data-id="${id}"]`);
+          await waitFor(() => !!document.getElementById("pk-nick"), "the Nickname field");
+          await noOverflow("the profile");
+          await realClick("#pk-nick");
+          await page.keyboard.type("  Bolt the Brave  ");
+          await page.keyboard.press("Enter");
+          await waitFor((i) => G.ParkUI.park.residents.find((r) => r.id === i).nick === "Bolt the Brave", "the nickname to be saved", id);
+          const title = await text('.pk-pop:not(.under) h2');
+          if (!/Bolt the Brave/.test(title)) throw new Error("the title says: " + title);
+          await pshot(tag("7-nickname-field"));
+          // a refusal says why and keeps the text
+          await realClick("#pk-nick");
+          await page.$eval("#pk-nick", (e) => e.select()); // (select all: the next keys replace the text)
+          await page.keyboard.type("???");
+          await page.keyboard.press("Enter");
+          await waitFor(() => /letter or number/.test((document.querySelector("[data-nick-why]") || {}).textContent || ""), "the reason");
+          await page.keyboard.press("Escape"); // leaves the field: the profile stays, the saved nickname is back
+          await sleep(150);
+          const left = await ev(() => ({ open: document.querySelectorAll(".pk-pop").length, value: document.getElementById("pk-nick").value, field: document.activeElement && document.activeElement.id }));
+          if (left.open !== 2 || left.value !== "Bolt the Brave" || left.field === "pk-nick") throw new Error("Esc in the field: " + JSON.stringify(left));
+          await page.keyboard.press("Escape"); // the second Esc closes the profile
+          await waitFor(() => document.querySelectorAll(".pk-pop").length === 1, "the profile to close");
+          const roster = await text('.pk-pop[data-popup="residents"] .pk-grid');
+          if (!/Bolt the Brave/.test(roster)) throw new Error("the roster says: " + roster);
+          await pshot(tag("8-nickname-roster"));
+          return "named Bolt the Brave";
+        }));
+      alive =
+        alive &&
+        (await step("the Pokédex entry of that species still says the species name, and its list of your Pokémon says the nickname", async () => {
+          const dex = await ev(() => G.ParkUI.park.residents[0].dex);
+          await ev((d) => {
+            G.ParkUI.closeAll();
+            G.ParkUI.open("dexentry", d);
+          }, dex);
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="dexentry"]'), "the entry");
+          const title = await text('.pk-pop:not(.under) h2');
+          const name = await ev((d) => G.Park.Species.name(d), dex);
+          if (!title.includes(name) || /Bolt/.test(title)) throw new Error("the entry is titled " + title);
+          const body = await text('.pk-pop:not(.under) .pk-dlg-body');
+          if (!/Bolt the Brave/.test(body)) throw new Error("the individuals list does not name it");
+          await ev(() => G.ParkUI.closeAll());
+          return title;
+        }));
+      return alive;
+    };
+
     let alive = true;
     if (DEV) alive = await devRun();
     else if (LINK) alive = await linkRun();
     else if (NURSERY) alive = await nurseryRun();
+    else if (REQUESTS) alive = await requestsRun();
     else if (SHINY) alive = await shinyRun();
     else if (PLOTS) alive = await plotsRun();
     else if (AUDIO) alive = await audioRun();
@@ -3764,6 +3965,39 @@ async function main() {
               window.__camBefore = JSON.stringify(G.ParkUI.view.state());
             });
             return `size 7/7 (44 x 28), ${filled.objects} objects and ${filled.residents} residents, frame ${avg.toFixed(2)} ms average, ${fs.max.toFixed(1)} ms worst of ${fs.n}`;
+          },
+        ));
+
+      alive =
+        alive &&
+        (await step(
+          "visitors and nicknames: the Park popup's Visitors card says what it needs, a nickname typed with the keyboard shows in the roster",
+          async () => {
+            const ev = (fn, ...a) => page.evaluate(fn, ...a);
+            await ev(() => G.ParkUI.closeAll());
+            await realClick('#park-bar [data-arg="park"]');
+            await waitFor(() => !!document.querySelector('[data-card="visitors"]'), "the Visitors card");
+            const card = await text('[data-card="visitors"]');
+            const board = await ev(() => G.Park.Requests.hasWelcome(G.ParkUI.park.parks[0]));
+            if (!board && !/Welcome Center/.test(card)) throw new Error("the card says: " + card);
+            const wide = await ev(() => document.querySelector(".pk-pop:not(.under) .pk-dlg-body").scrollWidth - document.querySelector(".pk-pop:not(.under) .pk-dlg-body").clientWidth);
+            if (wide > 1) throw new Error("the Park popup sticks out sideways by " + wide + " px");
+            await ev(() => G.ParkUI.closeAll());
+            await realClick('#park-bar [data-arg="residents"]');
+            const id = await ev(() => G.ParkUI.park.residents[0].id);
+            await waitFor(() => !!document.querySelector('.pk-pop[data-popup="residents"] [data-act="select"]'), "the roster");
+            await realClick(`[data-act="select"][data-id="${id}"]`);
+            await waitFor(() => !!document.getElementById("pk-nick"), "the Nickname field");
+            await realClick("#pk-nick");
+            await page.keyboard.type("Sprout");
+            await page.keyboard.press("Enter");
+            await waitFor((i) => G.ParkUI.park.residents.find((r) => r.id === i).nick === "Sprout", "the nickname", id);
+            await shot("nickname-field");
+            await page.keyboard.press("Escape"); // leaves the field
+            await page.keyboard.press("Escape"); // closes the profile
+            await waitFor(() => /Sprout/.test((document.querySelector('.pk-pop[data-popup="residents"] .pk-grid') || { innerText: "" }).innerText), "the roster to show it");
+            await ev(() => G.ParkUI.closeAll());
+            return "Visitors card " + (board ? "with a board" : "locked") + "; named Sprout";
           },
         ));
 

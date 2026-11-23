@@ -262,6 +262,7 @@ G.Park.Storage = (() => {
       name,
       now: o.now,
     });
+    if (P().Requests) P().Requests.note(p, null, "release"); // a visitor request that asks for a release from Storage
     return { ok: true, reward, name, dex: rec.dex, parkId: rec.park };
   }
 

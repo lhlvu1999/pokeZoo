@@ -443,7 +443,7 @@ G.ParkNurseryUI = (() => {
       info.innerHTML = `<div class="pk-card" data-hatch-card><p><b>${esc(res.name)}</b>${res.shiny ? ` <span class="pk-chip shiny" data-hatch-shiny>${u.ico("shiny", 12)} Shiny</span>` : ""} ${esc(S.types(res.dex).join(" / "))} · ${esc(res.pers)}${res.resident ? ` · ${res.resident.gender === "male" ? "male" : "female"}` : ""}</p>
         <p>Trait: ${tr ? `${traitChip(res.trait)} <span class="pk-muted">${esc(tr.text)}</span>` : '<span class="pk-muted">none: that is fine, it is just as good</span>'}</p>
         <p class="pk-muted">Level 1 · friendship ${CF.HATCH.friend}, a strong start. ${esc(where)}</p>${res.warn ? `<p class="pk-muted">${esc(res.warn)}</p>` : ""}</div>`;
-      actions.innerHTML = `${res.resident ? `<button type="button" class="btn gold" data-act="hatch-done" data-arg="profile" data-id="${res.resident.id}">Meet ${esc(res.name)}</button>` : ""}<button id="hatch-btn" type="button" class="btn ${res.resident ? "" : "gold"}" data-act="hatch-done">Continue</button>`;
+      actions.innerHTML = `${res.resident ? `<button type="button" class="btn gold" data-act="hatch-done" data-arg="profile" data-id="${res.resident.id}">Meet ${esc(res.name)}</button><button type="button" class="btn small ghost" data-act="hatch-done" data-arg="name" data-id="${res.resident.id}">Give it a name</button>` : ""}<button id="hatch-btn" type="button" class="btn ${res.resident ? "" : "gold"}" data-act="hatch-done">Continue</button>`;
       const b = actions.querySelector("button");
       if (b) b.focus({ preventScroll: true });
     };
@@ -626,11 +626,13 @@ G.ParkNurseryUI = (() => {
       case "hatch-done": {
         const rid = id;
         sceneEnd();
-        if (arg === "profile" && rid && P.find(p, rid)) {
+        if ((arg === "profile" || arg === "name") && rid && P.find(p, rid)) {
           const r = P.find(p, rid);
           if (r.park !== u.cur().id) u.showPark(r.park);
           u.select(rid);
           u.push("profile", rid);
+          const f = arg === "name" && document.getElementById("pk-nick"); // the optional one-tap naming: the field is ready to type in
+          if (f) f.focus({ preventScroll: true });
         }
         break;
       }

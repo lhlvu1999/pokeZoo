@@ -973,7 +973,61 @@
       ) +
       sec("Survivor link", '<p class="dv-note">The sandbox plays the PokéSurvivor side with a fake Survivor save. The scenario "Link lab" sets it up.</p>') +
       tabLnk() + // the link lab (js/park/dev-link.js), sections of Tools
-      tabShiny() // the Shiny lab (js/park/dev-shiny.js)
+      tabShiny() + // the Shiny lab (js/park/dev-shiny.js)
+      tabRequests() // the visitor requests lab (js/park/dev-requests.js)
+    );
+  }
+
+  // ================= the visitor requests lab (Tools) =================
+
+  /** The visitor board of a park with every parameter, the time controls, the counters and the generator report. */
+  function tabRequests() {
+    const k = D.requests,
+      C = P.RequestsConfig;
+    const st = k.state(fv("rqPark", park().sel));
+    const li = st.slots
+      .map(
+        (s) =>
+          `<tr data-rq="${s.i}"><td>${s.i + 1}</td><td><b>${esc(s.tpl)}</b><br><span class="dv-note">tier ${s.tier} · rank ${s.rk}</span></td><td><code>${esc(JSON.stringify(s.params))}</code><br><span class="dv-note">base <code>${esc(JSON.stringify(s.base))}</code></span></td>
+            <td>${esc(s.title)}<br><span class="dv-note">${s.have}/${s.need} (${Math.round(s.frac * 100)}%) · ${s.state}${s.latched ? " · latched" : ""} · ${s.feasible ? "feasible" : "NOT FEASIBLE"}</span></td>
+            <td>${esc(s.reward.coins)} coins${s.reward.rp ? `, ${s.reward.rp} rp` : ""}${s.reward.rep ? `, +${s.reward.rep} rep` : ""}${s.reward.berries ? `, ${s.reward.berries} berries` : ""}${s.reward.itemName ? `, ${esc(s.reward.itemName)}` : ""}</td>
+            <td>${btn("rqComplete", "Complete", s.i)} ${btn("rqClaim", "Claim", s.i, "gold")} ${btn("rqReroll", "Reroll (no limit)", s.i)} ${btn("rqRemove", "Remove", s.i, "ghost")}</td></tr>`,
+      )
+      .join("");
+    const g = ui.rqGen,
+      ck = ui.rqCheck;
+    const spread = (o) =>
+      Object.entries(o)
+        .sort((a, b) => b[1] - a[1])
+        .map(([n, v]) => `${esc(n)} ${v}`)
+        .join(" · ");
+    return (
+      sec(
+        "Visitor requests lab: the board",
+        row(sel("rqPark", parkOpts(), park().sel, "Park"), btn("rqWelcome", "Build the Welcome Center here (free)", "", "ghost"), btn("rqResetBoard", "Throw the board away (a new one is made)", "", "ghost")) +
+          `<p class="dv-note" data-rq-state>${esc(st.park)} (${esc(st.biome)}) · rank ${st.rank} · board size ${st.size} · requests claimed ${st.done} · park day ${st.day} · local day ${st.today} (moved ${st.offset}) · rerolls today ${st.reroll.used}/${st.reroll.max} (next ${st.reroll.free ? "free" : st.reroll.cost + " coins"}) · reputation from requests today ${st.rep.today}/${st.rep.cap} · counters ${esc(JSON.stringify(st.cnt))}</p>` +
+          (st.locked
+            ? `<p class="dv-note">${esc(st.why)}</p>`
+            : `<table class="dv-table" data-rq-board><tr><th>#</th><th>Template</th><th>Parameters</th><th>Request and progress</th><th>Reward</th><th></th></tr>${li}</table>`),
+        "Complete marks a request as met (it stays to claim, like a real one). Claim and Reroll use the real rules; Reroll here has no daily limit and no price.",
+      ) +
+      sec(
+        "Move time and count events",
+        row("Park day", num("rqDay", st.day, 0, 1e9), btn("rqDay", "Set"), "Local day", btn("rqToday", "-1", "-1", "ghost"), btn("rqToday", "+1", "1"), btn("rqToday", "Back to today", "0", "ghost")) +
+          row(...C.COUNTERS.map((c) => btn("rqBump", "+1 " + c, c, "ghost"))),
+        "The park day decides what the next draws are (seed, day, slot); the local day decides the free reroll and the reputation limit of a day. Counters are what the event requests measure.",
+      ) +
+      sec(
+        "Generator: many boards",
+        row(sel("rqBiome", k.BIOMES.map((b) => [b, b]), "meadow", "Biome"), sel("rqRank", [1, 2, 3, 4, 5].map((r) => [r, "rank " + r]), 3, "Rank"), num("rqN", 1000, 10, 20000), btn("rqGen", "Generate and check", "", "gold"), btn("rqCheck", "Self-check all biomes and ranks")) +
+          (g
+            ? `<p class="dv-msg ${g.ok ? "ok" : "bad"}" data-rq-gen>${g.boards} boards (${g.requests} requests) in ${esc(g.biome)} at rank ${g.rank}: ${g.ok ? "all feasible, new, unique and deterministic" : g.bad.length + " problems"} · empty boards ${g.empty} · sizes ${esc(JSON.stringify(g.sizes))} · tiers ${esc(JSON.stringify(g.tiers))}<br>Templates: ${spread(g.kinds)}<br>By state: ${spread(g.perState)}${g.bad.length ? `<br>${g.bad.map(esc).join("<br>")}` : ""}</p>`
+            : "") +
+          (ck
+            ? `<p class="dv-msg ${ck.ok ? "ok" : "bad"}" data-rq-check>${ck.cells} cells (10 biomes x 5 ranks): ${ck.boards} boards, ${ck.requests} requests, ${ck.empty} empty · ${ck.ok ? "every request feasible, new, unique and deterministic; every template appears" : "PROBLEMS"} · ${spread(ck.spread)}${ck.missing.length ? `<br>Never generated: ${esc(ck.missing.join(", "))}` : ""}${ck.bad.length ? `<br>${ck.bad.map(esc).join("<br>")}` : ""}</p>`
+            : ""),
+        "Builds scratch parks in seven states (empty, with residents, no Nursery, a Nursery and an egg, stocked Storage, crowded, poor) and draws boards from many seeds and park days. The sandbox is not touched.",
+      )
     );
   }
 
@@ -1978,6 +2032,36 @@
       const max = Math.max(...worst.map((w) => w.max));
       ui.shCheck = { ok: max <= P.ShinyConfig.PITY.hard, text: `Longest wait over 5 x 20,000 trips at the flat rate: ${max} (bound ${P.ShinyConfig.PITY.hard}).` };
       say(ui.shCheck.ok, ui.shCheck.text);
+    },
+    // visitor requests lab
+    rqComplete: (arg) => say(D.requests.complete(+arg, field("rqPark") || undefined), "Request met: it waits to be claimed"),
+    rqClaim(arg) {
+      const r = D.requests.claim(+arg, field("rqPark") || undefined);
+      say(r, r.ok ? `Claimed: ${r.reward.coins} coins, ${r.reward.rp} research` : r.why);
+    },
+    rqReroll(arg) {
+      const r = D.requests.reroll(+arg, field("rqPark") || undefined);
+      say(r, r.ok ? "A new request" : r.why);
+    },
+    rqRemove: (arg) => say(D.requests.remove(+arg, field("rqPark") || undefined), "Removed: the next look fills the place"),
+    rqWelcome: () => say(D.requests.welcome(field("rqPark") || undefined), "Welcome Center built"),
+    rqResetBoard: () => say(D.requests.resetBoard(field("rqPark") || undefined), "A new board"),
+    rqDay: () => say(D.requests.setDay(val("rqDay", 0)), "Park day set"),
+    rqToday(arg) {
+      const r = +arg ? D.requests.shiftToday(+arg) : D.requests.resetToday();
+      say(r, "The local day is moved by " + r.offset + " day(s)");
+    },
+    rqBump(arg) {
+      const r = D.requests.bump(arg, 1, field("rqPark") || undefined);
+      say(r, r.ok ? `+1 ${arg}` : r.why);
+    },
+    rqGen() {
+      ui.rqGen = D.requests.generate(Math.max(10, Math.min(20000, +val("rqN", 1000))), { biome: field("rqBiome") || "meadow", rank: +field("rqRank") || 3 });
+      say(ui.rqGen.ok, `${ui.rqGen.boards} boards: ${ui.rqGen.ok ? "all fine" : ui.rqGen.bad.length + " problems"}`);
+    },
+    rqCheck() {
+      ui.rqCheck = D.requests.selfCheck(70);
+      say(ui.rqCheck.ok, `${ui.rqCheck.boards} boards over ${ui.rqCheck.cells} cells: ${ui.rqCheck.ok ? "all fine" : "problems"}`);
     },
     // scenarios
     scLoad(arg) {

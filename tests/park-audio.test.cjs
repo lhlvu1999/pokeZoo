@@ -399,7 +399,7 @@ test('the tables of audio-config.js only name effects, acts and events that exis
   for (const n of [...C.JINGLES, ...C.MIX.priority, ...Object.keys(C.GAP).filter(k => k !== 'default'), ...Object.keys(C.GROUP), ...Object.keys(C.STOPS)]) assert.ok(known(n) || S.RECIPES[n], n);
   for (const n of C.JINGLES) assert.ok(S.analyze(S.RECIPES[n] || [['t', 'sine', 440, 440, 0.1, 0.01]]).end < 3.3);
   // acts: every key names an act of the park's screens (a typo would be a silent click forever)
-  const ui = read('js/ui/park-ui.js') + read('js/ui/park-edit-ui.js') + read('js/ui/park-dex-ui.js') + read('js/ui/park-bag-ui.js') + read('js/ui/park-store-ui.js') + read('js/ui/park-evo-ui.js') + read('js/ui/park-nursery-ui.js');
+  const ui = read('js/ui/park-ui.js') + read('js/ui/park-edit-ui.js') + read('js/ui/park-dex-ui.js') + read('js/ui/park-bag-ui.js') + read('js/ui/park-store-ui.js') + read('js/ui/park-evo-ui.js') + read('js/ui/park-nursery-ui.js') + read('js/ui/park-requests-ui.js');
   for (const act of Object.keys(C.ACT).map(a => a.split('@')[0])) assert.ok(ui.includes(`"${act}"`) || ui.includes(`'${act}'`) || ui.includes(`data-act="${act}"`), 'act ' + act + ' exists');
   for (const r of C.RESULT) assert.ok(r in C.ACT, 'RESULT act ' + r + ' has an ACT entry');
   // weather: every park and walk weather id has a bed list (an empty one is a decision)
@@ -1127,4 +1127,16 @@ test('the release build bundles the sound, keeps its dev panel out, and refuses 
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('the visitor requests: the claim plays a jingle under its own name (it ducks the music), a reroll the soft tick, and both are known acts that can be refused', () => {
+  const { P, C } = world({ click: false });
+  const S = P.Sfx;
+  assert.ok(S.RECIPES['park.request'], 'the recipe exists');
+  assert.ok(C.JINGLES.includes('park.request'));
+  assert.equal(C.ACT['req-claim'], 'park.request');
+  assert.equal(C.ACT['req-reroll'], 'ui.tab');
+  assert.ok(S.RECIPES['ui.tab'] && S.resolve('park.request', {}));
+  assert.ok(C.RESULT.includes('req-claim') && C.RESULT.includes('req-reroll'));
+  assert.ok(S.analyze(S.RECIPES['park.request']).end < 3.3);
 });

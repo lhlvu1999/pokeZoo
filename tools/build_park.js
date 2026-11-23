@@ -164,6 +164,10 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     // The Shiny Sign card and the shiny lines of the report, before the page that draws them.
     ['js/park/shiny.js', 'js/ui/park-shiny-ui.js'],
     ['js/ui/park-shiny-ui.js', 'js/ui/park-ui.js'],
+    // The visitor requests: the numbers, the rules (they read the habitats, decoration, nursery and evolution rules when called), then the screens before the page.
+    ['js/park/requests-config.js', 'js/park/requests.js'],
+    ['js/park/requests.js', 'js/ui/park-requests-ui.js'],
+    ['js/ui/park-requests-ui.js', 'js/ui/park-ui.js'],
     ['js/link/link.js', 'js/ui/park-ui.js']
   ];
   const leaked = files.find(f => DEV_FILE.test(f));

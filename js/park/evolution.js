@@ -298,6 +298,7 @@ G.Park.Evolution = (() => {
     const gain = P().Traits.bond(r, EC().BOND.berry.find(([below]) => r.friend < below)[1]); // quick bond: +25%
     E().add(p, "berries", -1);
     r.friend = Math.min(100, Math.floor(r.friend) + gain);
+    if (P().Requests) P().Requests.note(p, null, "feed"); // a visitor request that asks for berries shared
     return { ok: true, gain };
   }
 
@@ -705,6 +706,7 @@ G.Park.Evolution = (() => {
     if (S().skill(to)) r.skill = sp.skill;
     P().Dex.evolved(p, from, to);
     p.stats.evolutions++;
+    if (P().Requests) P().Requests.note(p, r.park, "evolve"); // a visitor request that asks for an evolution in this park
     note(r, { k: "evolve", from, to, park: r.park });
     const first = !p.evos[to];
     const reward = first

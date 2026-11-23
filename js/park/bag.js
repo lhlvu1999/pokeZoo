@@ -182,6 +182,7 @@ G.Park.Bag = (() => {
     const r = P().find(p, resId);
     add(p, "medicine", -1);
     r.stamina = c.to;
+    if (P().Requests) P().Requests.note(p, null, "medicine"); // a visitor request that asks for medicine used
     return c;
   }
 

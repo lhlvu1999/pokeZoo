@@ -728,6 +728,8 @@ G.Park.Sfx = (() => {
       ["mel", "bell", 150, "G5:2 C6:2 E6:2 G6:6", 0.06],
       ["mel", "pluck", 150, "C5:2 E5:2 G5:2 C6:6", 0.05],
     ],
+    // A visitor request was claimed (requests.js): the catch jingle, the same bells, under a name of its own.
+    "park.request": [["inc", "jingle.catch"]],
     "jingle.rescue": [
       ["mel", "bell", 120, "G4:2 B4:2 D5:2 G5:4 B5:6", 0.06],
       ["pad", 196, 1.6, 0.03],

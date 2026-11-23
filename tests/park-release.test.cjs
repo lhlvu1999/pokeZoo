@@ -316,7 +316,7 @@ test('save version 6: the released log and the conservation counters are filled 
   assert.deepEqual(clone(s.conserve), { day: '', rp: 0, species: { 25: 5, 41: 999 } });
   assert.equal(s.stats.released, 0);
   const short = P.sanitize({ ...clone(q), released: rawLog.slice(0, 3) });
-  assert.deepEqual(clone(short.released.map(e => [e.dex, e.name, e.at, e.parkId])), [[25, 'Sparky', 0, ''], [41, 'x'.repeat(P.NAME_MAX), 7, 'p1']]);
+  assert.deepEqual(clone(short.released.map(e => [e.dex, e.name, e.at, e.parkId])), [[25, 'Sparky', 0, ''], [41, 'x'.repeat(P.NICK_MAX), 7, 'p1']]);
 });
 
 test('the log keeps at most 50 farewells; the rev merge rule still lets the newest revision win', () => {

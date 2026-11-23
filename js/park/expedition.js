@@ -433,6 +433,13 @@ G.Park.Expedition = (() => {
 
     p.stats.expeditions++;
     p.flags.first_expedition = 1;
+    if (P().Requests) {
+      // The visitor requests count a trip made from the park (any outcome but exhaustion, with at least one stop), its rescues and its sightings.
+      const R = P().Requests;
+      if (evoHow !== "exhausted" && stops >= 1) R.note(p, exp.park, "trip");
+      R.note(p, exp.park, "rescue", rescued.length);
+      R.note(p, exp.park, "sight", new Set((Array.isArray(result.sightings) ? result.sightings : []).filter((d) => S().has(+d))).size);
+    }
     const items = Object.assign({}, exp.loot.items);
     p.expedition = null;
     return {

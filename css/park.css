@@ -786,6 +786,26 @@
   min-width: 0;
   margin: 0;
 }
+/* The Nickname field of a profile (js/ui/park-ui.js nickBlock). */
+.pk-nick {
+  margin: 8px 0 4px;
+}
+.pk-nick-l {
+  display: block;
+  font-family: var(--font);
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.pk-nick p {
+  margin: 2px 0 0;
+  min-height: 1.3em;
+  font-size: 12px;
+}
+.pk-nick-err {
+  color: #ff9d8a;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
 .pk-alert {
   border-color: var(--gold);
   background: rgba(255, 210, 63, 0.1);
@@ -1525,6 +1545,87 @@
 }
 body.calm .pk-spark { animation: none; }
 body.calm .pk-sparkle i { animation: none; opacity: 0.85; }
+
+/* ---- The visitor board (js/ui/park-requests-ui.js): the Visitors card and its popup ---- */
+.pk-req-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pk-req {
+  border: 2px solid rgba(244, 248, 255, 0.18);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.pk-req.ready {
+  border-color: var(--gold);
+  background: rgba(255, 210, 63, 0.1);
+}
+.pk-req-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pk-req-title {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 14px;
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.pk-req-prog {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 4px;
+}
+.pk-req-bar {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(244, 248, 255, 0.14);
+  border: 1px solid rgba(244, 248, 255, 0.25);
+  overflow: hidden;
+}
+.pk-req-bar i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  transition: width 0.3s;
+}
+.pk-req.ready .pk-req-bar i {
+  background: var(--gold);
+}
+.pk-req-prog b {
+  font-family: var(--font-body);
+  font-size: 12px;
+  min-width: 56px;
+  text-align: right;
+}
+.pk-req-reward,
+.pk-req-detail {
+  margin: 2px 0;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+.pk-req .pk-actions {
+  margin-top: 6px;
+}
+.pk-req .pk-actions .btn {
+  min-height: 44px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-req-bar i {
+    transition: none;
+  }
+}
+body.calm .pk-req-bar i {
+  transition: none;
+}
 
 /* ============ Pokédex (see js/ui/park-dex-ui.js) ============
  * The grid popup has a fixed height: the header and the filters stay put and only the grid scrolls (a virtual list: the cells

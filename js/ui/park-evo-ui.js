@@ -221,7 +221,9 @@ G.ParkEvoUI = (() => {
       .map((h) => {
         const when = new Date(h.at).toLocaleDateString();
         const txt =
-          h.k === "evolve"
+          h.k === "name"
+            ? `Named ${h.n || "it"}`
+            : h.k === "evolve"
             ? `Evolved from ${S.name(h.from)} into ${S.name(h.to)} at level ${h.lvl}`
             : h.k === "bond"
               ? `Bond exchange with ${S.name(h.to)}`
@@ -402,7 +404,7 @@ G.ParkEvoUI = (() => {
    * form appears with a ring of light. A click on Skip (or anywhere on the picture) jumps to the end.
    * The change itself has already been made by the rule: this is only the show.
    */
-  function playScene(box, from, to, done, shiny = false) {
+  function playScene(box, from, to, done, shiny = false, label = "") {
     const cv = box.querySelector("#evo-cv"),
       msg = box.querySelector("#evo-msg"),
       btn = box.querySelector("#evo-skip");
@@ -443,7 +445,7 @@ G.ParkEvoUI = (() => {
       ctx.globalAlpha = 1;
     }
     const finish = () => {
-      msg.textContent = `${S.name(from)} evolved into ${S.name(to)}!`;
+      msg.textContent = `${label || S.name(from)} evolved into ${S.name(to)}!`; // the nickname when it has one
       btn.textContent = "Continue";
       btn.dataset.act = "evo-done";
       btn.classList.add("gold");

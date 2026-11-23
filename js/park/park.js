@@ -1,7 +1,7 @@
 /* ============ park.js — Pokemon Park: parks, residents, tick, save ============
  * The park game lives in ONE namespaced section of the PokéSurvivor save: G.DB.save.park.
  * It is plain JSON, so the existing local/cloud save layer carries it unchanged
- * (G.DB.commit(), merge across devices, sanitize on load). Shape (version 14):
+ * (G.DB.commit(), merge across devices, sanitize on load). Shape (version 15):
  *
  *   { v, rev, started, tickAt, coins, rp, rep, berries, balls, nextId, nextParkId, sel,
  *     balls: { poke, great, ultra, master },   // Poké Ball tiers (balls.js); before version 5 it was one number
@@ -13,7 +13,8 @@
  *                size: 0..7,         // expansion steps bought (size-config.js): the map, space, slots and upkeep grow with it
  *                decor: [ { id, kind, x, y, rot, variant, placedAt } ],  // objects placed in the edit mode (decor.js)
  *                removedBase: [ 'b<hash>' ], dseq,        // seeded props taken away (stable ids), next object id
- *                nursery: 0..3 } ],       // the Nursery's level (0 = none built): its eggs are in `eggs` (nursery.js)
+ *                nursery: 0..3,           // the Nursery's level (0 = none built): its eggs are in `eggs` (nursery.js)
+ *                board: { day, gen, slots: [ { tpl, seed, params, base, rk, done? } ], rerolls: { day, n }, done, cnt, last } } ],   // the visitor board (requests.js): only once the Welcome Center stands
  *     residents: [ { id, park, dex, nick, lvl, xp, friend, stamina, happy, pers, role, skill, job, from, at,
  *                    gender, fate,          // 'male'|'female' and 'a'|'b': decided once from the seed, never change
  *                    ach, cnt, learned,     // achievements it earned, its counters (steps, moves used...), lessons
@@ -30,6 +31,7 @@
  *     seen: { dex: 1 }, caught: { dex: 1 }, clues: { dex: n }, flags, stats: { ... },
  *     released: [ { dex, name, at, parkId } ],   // the farewell log of conservation releases (newest last, at most 50)
  *     conserve: { day, rp, species: { dex: n } }, // release research paid today (local date) and releases per species
+ *     reqs: { day, rep },           // the reputation the visitor requests paid on a local day (their daily cap, requests-config.js)
  *     shiny: { v, meter, since, found, day: { d, pts }, last },   // the Shiny Sign (shiny.js): earned progress that raises the shiny rate
  *     dex: { dex: { seen, own, where, caught, evolved, hatched, bond, ms, shiny, shinyAt, shinySrc } } }  // the Pokédex records of every seen species (dex.js)
  *
@@ -41,7 +43,7 @@
  * old one in progress into a safe return); version 4 -> 5 turns the single `balls` number into the per-tier
  * inventory (the old count becomes Poké Balls) and adds the knock out counters; version 5 -> 6 adds the released log, the
  * conservation counters and stats.released (releasing a resident, section 4.3); version 6 -> 7 adds the Pokédex records `dex`
- * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was); version 12 -> 13 adds the eggs: `eggs: []`, `day`, each park's `nursery` level, each resident's `trait` / `parent`, the hatched counters (stats.hatched, dex.hatched) and the newborn's `from: 'hatched'` (an older save has no eggs and no trait: nothing changes for it). version 13 -> 14 adds the shiny encounters: the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny` flag and the expedition trail's version 3 (an older save has none: nothing changes for it). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
+ * (first times, counters, best bond, milestones paid: section 9.4; what was already done is credited without a payout); version 7 -> 8 adds the edit mode's per-park `decor`, `removedBase` and `dseq` (an older park has none: it looks the same until the player edits); version 9 -> 10 adds each park's `size` (the expansion step: an older park is step 0, exactly the park it was); version 12 -> 13 adds the eggs: `eggs: []`, `day`, each park's `nursery` level, each resident's `trait` / `parent`, the hatched counters (stats.hatched, dex.hatched) and the newborn's `from: 'hatched'` (an older save has no eggs and no trait: nothing changes for it). version 14 -> 15 adds the visitor requests: each park's `board` (made on the next look once its Welcome Center stands; an older park has none), `reqs` and `stats.requests`. version 13 -> 14 adds the shiny encounters: the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny` flag and the expedition trail's version 3 (an older save has none: nothing changes for it). An older save loads unchanged and its revision goes up once, so the upgraded copy wins a merge.
  *
  * Rules are pure functions of this object. Randomness is seeded (rand below) and the
  * seed is stored with whatever it decides, so reloading the page can never re-roll an outcome.
@@ -58,7 +60,7 @@ Object.assign(
     const Bi = () => G.Park.Biomes;
     const SZ = () => G.Park.SizeConfig;
     const D = () => G.Park.Dex;
-    const VERSION = 14; // 14: shiny encounters (the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny`, the expedition trail's version 3); 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
+    const VERSION = 15; // 15: visitor requests (each park's `board`, p.reqs, stats.requests: requests.js);  14: shiny encounters (the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny`, the expedition trail's version 3); 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
     const EC = () => G.Park.EvoConfig;
     const MAX_STAMINA = 10,
       MAX_RESIDENTS = 60,
@@ -70,6 +72,7 @@ Object.assign(
       MOVE_COINS = 8; // ...or, when it is too tired to walk, coins
     const OVERFLOW_TOLERANCE = 8; // size units above capacity that sanitize leaves alone (older crowded saves)
     const NAME_MAX = 20;
+    const NICK_MAX = 16; // characters of a resident's nickname
     const LEGACY_SEED = 7; // the map seed of the one Meadow park before there were several
     const ID_RE = /^p\d{1,3}$/;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -108,6 +111,61 @@ Object.assign(
       return s || fallback;
     }
     const defaultName = (biomeId) => `${Bi().get(biomeId).name} Park`;
+
+    // ---------------- nicknames (design doc 4.2) ----------------
+
+    /**
+     * A nickname as it is stored and shown: letters of any script, digits, single spaces and the marks ' - . ! ? only, at most
+     * NICK_MAX characters, with at least one letter or digit ('' when nothing is left). Emoji, control and bidi characters, symbols
+     * and a pasted tag (<b>...</b>, dropped whole) are removed, runs of white space become one space and a pile of combining marks is
+     * cut to two per letter. Pure; the screens still HTML-escape whatever they show.
+     */
+    function cleanNick(v) {
+      if (typeof v !== "string") return "";
+      let s = v
+        .normalize("NFKC")
+        .replace(/<[^>]*>/g, "")
+        .replace(/\s+/g, " ")
+        .replace(/[^\p{L}\p{M}\p{N} '\-.!?]/gu, "")
+        .replace(/^[\p{M} ]+/u, "")
+        .replace(/(\p{M}{2})\p{M}+/gu, "$1")
+        .replace(/ {2,}/g, " ");
+      s = Array.from(s.trim()).slice(0, NICK_MAX).join("").trim();
+      return /[\p{L}\p{N}]/u.test(s) ? s : "";
+    }
+
+    /**
+     * Gives a resident a nickname. The first time a Pokémon is named, its history gets a "Named X" line.
+     * → { ok, nick, why?, first?, same? } (a rejected text changes nothing)
+     */
+    function setNick(p, id, text) {
+      const r = find(p, id);
+      if (!r) return { ok: false, nick: "", why: "Unknown Pokémon." };
+      const raw = typeof text === "string" ? text : "";
+      const nick = cleanNick(raw);
+      if (!nick)
+        return {
+          ok: false,
+          nick: "",
+          why: raw.trim()
+            ? `A nickname needs at least one letter or number (${NICK_MAX} characters at most).`
+            : "Type a nickname first, or use Clear to remove it.",
+        };
+      if (nick === r.nick) return { ok: true, nick, same: true };
+      const first = !r.nick && !r.hist.some((h) => h.k === "name");
+      r.nick = nick;
+      if (first) r.hist = r.hist.concat({ at: Date.now(), k: "name", from: 0, to: 0, lvl: r.lvl, park: r.park, n: nick }).slice(-24);
+      return { ok: true, nick, first };
+    }
+
+    /** Takes the nickname away (its species name shows again). → { ok, why? } */
+    function clearNick(p, id) {
+      const r = find(p, id);
+      if (!r) return { ok: false, why: "Unknown Pokémon." };
+      if (!r.nick) return { ok: false, why: `${S().name(r.dex)} has no nickname.` };
+      r.nick = "";
+      return { ok: true };
+    }
 
     /** A new park in a biome. `id` is assigned by the caller (unique inside the save). */
     function makePark(biomeId, o = {}) {
@@ -218,7 +276,9 @@ Object.assign(
             evolutions: 0,
             released: 0,
             hatched: 0,
+            requests: 0,
           },
+          reqs: { day: 0, rep: 0 },
         },
         E().START,
       );
@@ -278,7 +338,7 @@ Object.assign(
     /** Cleans one resident record in place (numbers clamped, role/skill from the species). */
     function cleanResident(r) {
       const sp = S().get(r.dex);
-      r.nick = typeof r.nick === "string" ? r.nick.slice(0, 16) : "";
+      r.nick = cleanNick(r.nick);
       r.lvl = Math.floor(clamp(num(r.lvl, 3), 1, 100));
       r.friend = Math.floor(clamp(num(r.friend, 20), 0, 100));
       r.stamina =
@@ -347,7 +407,7 @@ Object.assign(
           (h) =>
             h &&
             typeof h === "object" &&
-            ["evolve", "bond", "lesson", "rescue", "hatch", "invite"].includes(h.k),
+            ["evolve", "bond", "lesson", "rescue", "hatch", "invite", "name"].includes(h.k),
         )
         .slice(-24)
         .map((h) => {
@@ -360,6 +420,7 @@ Object.assign(
           };
           if (ID_RE.test(h.park)) e.park = h.park;
           if (ec.LESSONS[h.m]) e.m = h.m;
+          if (h.k === "name") e.n = cleanNick(h.n); // "Named Bolt": the nickname it was first given
           return e;
         });
     }
@@ -375,7 +436,7 @@ Object.assign(
           name:
             e.name === S().name(+e.dex)
               ? e.name
-              : cleanName(e.name, S().name(+e.dex)), // a species name (Nidoran♀...) is kept as is
+              : cleanNick(e.name) || S().name(+e.dex), // a species name (Nidoran♀...) is kept as is; a nickname is cleaned like a nickname
           at: num(e.at, 0, 4e12),
           parkId: ID_RE.test(e.parkId) ? e.parkId : "",
         }));
@@ -460,6 +521,7 @@ Object.assign(
         removedBase: [],
         dseq: 1,
       };
+      if (raw.board && typeof raw.board === "object") pk.board = raw.board; // repaired at the end of sanitize (requests.js clean)
       // The edit mode's objects: validated against the map and the rank's decoration capacity (decor.js).
       if (G.Park.Decor)
         Object.assign(pk, G.Park.Decor.clean(raw, pk, E().rank(p.rep)));
@@ -635,10 +697,12 @@ Object.assign(
         evolutions: num(p.stats && p.stats.evolutions),
         released: num(p.stats && p.stats.released),
         hatched: num(p.stats && p.stats.hatched),
+        requests: num(p.stats && p.stats.requests),
       };
       cleanRelease(p);
       D().clean(p, fromV < 7);
       G.Park.Shiny.clean(p); // the Shiny Sign (version 14; an older save starts with an empty meter)
+      if (G.Park.Requests) G.Park.Requests.clean(p); // the visitor boards (version 15; an older park has none: it makes one on the next look)
       p.expedition = G.Park.Expedition
         ? G.Park.Expedition.sanitize(p.expedition, p)
         : null;
@@ -654,6 +718,7 @@ Object.assign(
       if (!p) return null;
       save.park = p;
       lastReturn = catchUp(p);
+      if (G.Park.Requests) G.Park.Requests.collect(p); // a park whose Welcome Center stands has its visitor board from the first look
       return p;
     }
 
@@ -695,6 +760,7 @@ Object.assign(
     function commit(p) {
       p.rev++;
       D().collect(p); // Pokédex milestones met by what just happened are paid, once (dex.js)
+      if (G.Park.Requests) G.Park.Requests.collect(p); // the visitor boards: made, filled and latched when a request is met (requests.js)
       G.DB.commit();
     }
 
@@ -746,6 +812,7 @@ Object.assign(
         }
       }
       sum.pausedParks = paused.size;
+      if (G.Park.Requests) G.Park.Requests.collect(p);
       for (const res of p.residents)
         res.stamina = Math.round(res.stamina * 10) / 10;
       return sum;
@@ -776,7 +843,10 @@ Object.assign(
       const r = makeResident(p, dex, opts);
       p.residents.push(r);
       D().own(p, dex);
-      if (!(opts && opts.noRep)) E().add(p, "rep", E().REP.resident); // a companion from Survivor gives no reputation
+      if (!(opts && opts.noRep)) {
+        E().add(p, "rep", E().REP.resident); // a companion from Survivor gives no reputation
+        if (G.Park.Requests) G.Park.Requests.note(p, r.park, "welcome"); // and it is no newcomer for a visitor request either
+      }
       H().setDuty(p, r.id, true); // quietly fails when all duty slots are taken
       return r;
     }
@@ -1169,6 +1239,10 @@ Object.assign(
       addResident,
       setTeam,
       nameOf,
+      NICK_MAX,
+      cleanNick,
+      setNick,
+      clearNick,
       canHouse,
       canMove,
       travelCost,

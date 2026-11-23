@@ -283,6 +283,12 @@
         spec: { fresh: true, rank: 3, custom: "shinyLab", res: { coins: 2000, berries: 200, rp: 100 }, parks: [{ biome: "meadow", size: 3, fence: true }] },
       },
       {
+        id: "request-lab",
+        name: "Request lab",
+        text: "Visitor requests: rank 3, a Meadow park with a Welcome Center, a Nursery with an egg, fire / water / grass residents at different friendship and happiness, a tired one, two in Storage, medicine, and a Forest park with its own Welcome Center. Use the Visitor requests lab section of the Tools tab (complete, claim, reroll without limit, move the day, generate 1000 boards).",
+        spec: { fresh: true, rank: 3, custom: "requestLab", res: { coins: 1500, berries: 40 }, parks: [{ biome: "meadow", size: 3, fence: true }, { biome: "forest", size: 1 }] },
+      },
+      {
         id: "tampered",
         name: "Tampered save",
         text: "Deliberately broken values (negative coins, unknown species, a park of an unknown biome, size 99, duplicate ids...). Loading it shows what sanitize repaired.",
