@@ -3140,3 +3140,64 @@ button,
   align-items: center;
   gap: 8px;
 }
+
+/* The trainer card, the park snapshot and the Trainer book (js/ui/park-trainer-ui.js) */
+.pk-trainer {
+  display: grid;
+  gap: 10px;
+}
+.pk-tcard h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pk-tmotto {
+  font-style: italic;
+  margin: 2px 0 6px;
+}
+.pk-tmons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pk-tmon {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 84px;
+  padding: 6px;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+.pk-tmon small {
+  opacity: 0.8;
+}
+.pk-ttitles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pk-ttitles .btn {
+  min-height: 44px;
+}
+.pk-tcode {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.35;
+  resize: vertical;
+  word-break: break-all;
+}
+.pk-tbook-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.pk-tbook-row .btn {
+  min-height: 44px;
+}

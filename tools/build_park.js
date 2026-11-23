@@ -196,6 +196,11 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/park/partner.js', 'js/park/residents.js'],
     ['js/park/talk.js', 'js/ui/park-bond-ui.js'],
     ['js/ui/park-bond-ui.js', 'js/ui/park-ui.js'],
+    // The trainer card: the numbers, then the rules (the park save repairs and merges through them), then the screens before the page.
+    ['js/park/trainer-config.js', 'js/park/trainer.js'],
+    ['js/park/trainer.js', 'js/park/park.js'],
+    ['js/park/trainer.js', 'js/ui/park-trainer-ui.js'],
+    ['js/ui/park-trainer-ui.js', 'js/ui/park-ui.js'],
     ['js/link/link.js', 'js/ui/park-ui.js']
   ];
   const leaked = files.find(f => DEV_FILE.test(f));

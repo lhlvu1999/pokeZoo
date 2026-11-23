@@ -1757,7 +1757,7 @@ This game ships as a **separate page in the same repository** (`park.html` / `de
 | **Resident population**  | Limit visible active residents per habitat; rotate background residents intelligently.                                                                                  |
 | **Breeding time**        | Progresses in real time, accelerated by care and nursery quality, never by paid randomness.                                                                             |
 | **Player avatar**        | Simple trainer profile and card in MVP; walking avatar can follow later.                                                                                                |
-| **Social layer**         | Shareable park snapshot and trainer card before visits, trade, or multiplayer.                                                                                          |
+| **Social layer**         | Shareable park snapshot and trainer card before visits, trade, or multiplayer. Built (16.2): codes and a picture, nothing of value in them, no server.
 | **Commercial direction** | Decide early whether this remains a private fan project or transitions to original IP.                                                                                  |
 | **Evolution**            | Optional and player-confirmed, all six triggers playable; rules and numbers in 6.3 (Implemented rules). Open: real-time expedition feeds for the deferred achievements. |
 
@@ -1776,6 +1776,21 @@ This game ships as a **separate page in the same repository** (`park.html` / `de
 > **PRODUCT TEST - North-star test**
 >
 > After one expedition, the player should care about the Pokemon they met, understand why it belongs in the park, and look forward to the next habitat or discovery.
+
+### 16.2 Trainer card and park snapshot (built)
+
+The first social step needs no server, no account link and no shared economy: a player can show another player who they are and what a park looks like, and nothing else changes. Rules: `js/park/trainer.js`, numbers and the title table: `js/park/trainer-config.js`, screens: `js/ui/park-trainer-ui.js`, tests: `tests/park-trainer.test.cjs` and `tests/park-trainer-ui.test.cjs`, browser run: `SMOKE_SOCIAL=http|file node tools/smoke_park.js`.
+
+- **Where it lives.** The Account popup has a "Trainer card" entry that opens one popup (`trainer`). The bar keeps its seven launchers. The popup has five parts: your card, the profile, Share, Look at a code, the Trainer book.
+- **The profile** (`p.trainer`, account-wide, cosmetic; park save version 20): a name (16 letters, numbers and spaces; the same character rules as a nickname), a motto (40), one title and up to three Pokémon "on show". The name is never taken from the login: nothing about the account (email, uid, display name) is on a card unless the player types it. A title is earned by one number of the save and pays nothing: Newcomer, Collector (25 species), Curator (100), Archivist (300), Trail Ranger (10 expeditions), Egg Keeper (10 hatched), Conservationist (10 released), Field Scholar (12 research nodes), Shiny Spotter, Sanctuary Builder (3 parks), Legend Keeper. An unearned title is refused and a faked one is reset by `sanitize`.
+- **The card** shows the name, motto, title, reputation rank, the park day, the counts (species owned of all and seen, parks, residents, shiny species, legend trails, research nodes, staff, achievements, hatched, expeditions), the partner and the Pokémon on show (species, nickname, level, shiny, bond tier).
+- **The snapshot** of one park shows its name and biome, size step, residents (count, species, the six best: shiny first, then friendship, then level), buildings, Nursery and Lab levels, decoration (total and the five most placed kinds) and the mood (overall, comfort, food, safety, with the habitat words).
+- **The code.** `PPK1-<base64url of the JSON>-<8 hex>`: about 1,000 to 2,000 characters (the limit is 3,000; the longest possible one, with multi-byte names everywhere, is tested to stay under 85% of it). It can be pasted over several lines. The 8 hex digits catch a mistyped or cut code; they are **not a signature**, because a code is a picture of a moment and never worth anything. Share also saves the same view as a PNG (text and bars only, so it works from a `file://` page) and Copy falls back to "select and press Ctrl+C" when there is no clipboard.
+- **Reading a code is safe.** `decode` rebuilds the view field by field from a whitelist (`cleanView`): unknown species, buildings, decoration, biomes and titles are dropped (own keys only, so `__proto__` or `constructor` find nothing), every text is cleaned and cut, every number clamped and every list capped, a text over the length limit is refused before it is parsed, and the screens HTML-escape what is left. A code holds no coins, items, Pokémon or rewards, and **nothing in the game changes when one is read or kept** (tested: the save is identical apart from the book and its revision).
+- **The Trainer book** keeps up to eight cards or snapshots (`p.trainer.book`: the code and the park day). Keeping a newer code of the same trainer or park replaces the older one. A save repair drops invalid or duplicate entries; a merge of two copies keeps the winner's profile (a blank name or motto takes the other's) and joins the books.
+- **Fairness.** No reward, no ranking, no effect inside PokéSurvivor: the trainer files read nothing of `G.Link`, `G.DB` or the network (tested by a source scan).
+- **Defaults chosen** (change `trainer-config.js` and the tests that follow it): 3 Pokémon on show, 8 book entries, the title table above, and no automatic name from the account.
+- **Still after the MVP** (design 11.2): visiting another park, trading, friends lists and any server, which would be the moment to revisit a signature on the code.
 
 **APPENDIX**
 
@@ -2248,6 +2263,7 @@ What the tree does against what this document promises. Updated whenever a gap i
 | Legend trails: fifteen five-step stories (ten at rank 4, five mythical at rank 5), the clue collage, the trust scene, the Guardian shrine, the guardians as residents with their presence, rewards and titles | 9.3, 3.5, 10.4 | Built (park save version 17; the art is optional and code-drawn until delivered, ART_PROMPTS 17) |
 | Favourite partner and dialogue moments: one account-wide partner chosen for love, four bond tiers, small bounded team bonuses through one accessor (leader, cooldowns x0.95, camp rests +10%, one energy less, a little park mood), 21 events x 5 personalities x tone by tier (572 lines), speech bubbles, bond moments with Memories and an Account switch, animation variations | 4.2, 6.2, 10.4, 19 | Built (park save version 18; every number is in `bond-config.js`, every word in `dialogue-config.js`; the heart mark `icons/mark-partner` is optional art, ART_PROMPTS 18) |
 | Specialist staff, seasonal migrations and conservation spotlights | 8.3, 14.1 | Built (park save version 19; staff-config, seasons-config, park-events-ui, dev self-check) |
+| Trainer card and park snapshot: a profile with titles and Pokémon on show, safe share codes, a picture, a look-at-a-code box and the Trainer book | 16, 16.2 | Built (park save version 20; trainer-config, trainer, park-trainer-ui; no server, nothing of value in a code) |
 | Dev mode (sandbox, evolution self-check, shiny lab, link lab, legends lab, bond lab, staff and events lab...) | 18 | Built, never in the release bundle |
 | Hand-made art pipeline (ready files, manifest, file:// support) | ART_PROMPTS 11 | Built; 256 of 257 pack ids delivered |
 
@@ -2256,8 +2272,7 @@ What the tree does against what this document promises. Updated whenever a gap i
 | **#** | **Gap** | **Promised in** | **Notes** |
 | --- | --- | --- | --- |
 | 1 | **The other four buildings** | 3.3 | Only Welcome Center, Berry Garden, Care Center, Nursery and Research Lab are buildable. Training Yard, Workshop (today a popup), Conservation Office and Trade Station have delivered art (`assets/park/buildings`) but no rules; land slots are the constraint (7.3 and 8.4: five buildings already need 6 slots, which five of the ten biomes never reach). |
-| 2 | **Social layer** | 16 | Park snapshot and trainer card; visiting and trading are post-MVP (11.2). |
-| 3 | **Analytics** | 14 | Intentionally none: no server and no paid services (CLAUDE.md). The Dev mode counters stand in for balance questions. |
+| 2 | **Analytics** | 14 | Intentionally none: no server and no paid services (CLAUDE.md). The Dev mode counters stand in for balance questions. |
 
 ### 22.3 Stubs and deferrals inside built features
 
@@ -2267,6 +2282,7 @@ What the tree does against what this document promises. Updated whenever a gap i
 - **Visitor requests (8.2):** there is no weekend crowd or any other timer (by design: "before the weekend crowd arrives" is only a flavour of a habitat request); the **Welcome Center is not built at the start**, so a new game shows the Visitors card locked until the player builds it; the brief's "fill the box" is folded into the Bag use request; the art uses existing icons (no new art ids). **Nicknames (4.2):** a stored Pokémon's profile is read-only, so it cannot be renamed until it is sent back to a park.
 - **Research tree (8.4):** the four branch icons (`icons/research-habitat`, `research-field`, `research-care`, `research-ops`, ART_PROMPTS 16) are code-drawn until delivered; the Lab's own art is delivered. The Lab is the fifth building plot: on 30 of 60 Coast seeds, 17 of 60 Lake seeds and 15 of 60 Swamp seeds the open ground of the original park has no free place for it at size 0, so it is drawn only once the park has grown one step (the plot is then found in the first strip with room). The research prices are the authored base times `RP_MUL = 9` (8.4), about 42 hours of play for the whole tree and the Lab for the modest player model, 96 for a slow one. The Lab, like the Nursery, competes for land: five biomes never hold all five buildings in one park.
 - **Partner and dialogue (6.2):** the lines are English only (the park page is not translated); a bond moment that was queued and not shown when the page was reloaded is lost (its memory stays); there is no way to trigger a moment for a stored Pokémon (a stored profile is read-only); the heart mark and the bubble tail are code-drawn (the optional `icons/mark-partner`, ART_PROMPTS 18).
+- **Trainer card (16.2):** the texts are English only; a code carries no signature, so a stranger's code can claim anything about its own card (harmless: it holds nothing of value, and it is only shown); the saved picture is text and bars, with no Pokémon art; there is no dev-mode lab for it (the rules are covered by tests); the Pokémon on show are picked from the 24 best friends plus those already on show.
 - **The walk has no time of day**: the park clock hour only selects wild pools and evolution time conditions.
 - **Roadmap (section 13):** phases 0 to 2 are done; phase 3 (content beta) has its content, audio and polish, with onboarding limited to the "first steps" list and no analytics (by design); phase 4 is post-MVP.
 

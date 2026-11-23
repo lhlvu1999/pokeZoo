@@ -51,6 +51,7 @@ G.ParkUI = (() => {
     BondUI = G.ParkBondUI, // the favourite partner, the speech bubbles and the bond moments (js/ui/park-bond-ui.js)
     ResearchUI = G.ParkResearchUI, // the Research Lab and the research tree: its cards, the tree popup, its confirm step and the alert (js/ui/park-research-ui.js)
     EventsUI = G.ParkEventsUI, // specialist staff, seasons and conservation spotlights (js/ui/park-events-ui.js)
+    TrainerUI = G.ParkTrainerUI, // the trainer card, the park snapshot and the Trainer book (js/ui/park-trainer-ui.js)
     Edit = G.ParkEditUI;
   const $ = (id) => document.getElementById(id);
   const esc = (s) =>
@@ -243,7 +244,7 @@ G.ParkUI = (() => {
       ? focusKey(document.activeElement)
       : "";
     // A text field marked data-keep keeps what the player typed (and the caret) when the popup around it is redrawn.
-    const typed = [...el.querySelectorAll("input[data-keep][id]")].map((i) => [i.id, i.value, i.selectionStart, i.selectionEnd]);
+    const typed = [...el.querySelectorAll("input[data-keep][id], textarea[data-keep][id]")].map((i) => [i.id, i.value, i.selectionStart, i.selectionEnd]);
     el.innerHTML = html;
     el._html = html;
     for (const [id, v, a, b] of typed) {
@@ -639,6 +640,7 @@ G.ParkUI = (() => {
   Object.assign(POPUPS, ResearchUI.POPUPS); // the research tree and its confirm step
   Object.assign(POPUPS, LegendsUI.POPUPS); // the legend trails
   Object.assign(POPUPS, BondUI.POPUPS); // the bond moment popup
+  Object.assign(POPUPS, TrainerUI.POPUPS); // the trainer card (reached from the Account popup: the bar keeps its seven launchers)
 
   const stack = []; // the open popups; the last one is the live one
   let popupSeq = 0;
@@ -952,6 +954,10 @@ G.ParkUI = (() => {
     const t = e.target;
     if (e.key === "Enter" && t && t.id === "pk-name")
       return act({ dataset: { act: "rename" } });
+    if (e.key === "Enter" && t && (t.id === "pk-tname" || t.id === "pk-tmotto")) {
+      stop(e);
+      return TrainerUI.act("trainer-save", t);
+    }
     // The nickname field: Enter saves, Esc leaves the field (the saved nickname is put back; a second Esc closes the profile).
     if (t && t.id === "pk-nick" && e.key === "Enter") {
       const b = t.closest("[data-nick]").querySelector('[data-act="nick-save"]');
@@ -1504,6 +1510,7 @@ G.ParkUI = (() => {
           <p class="pk-muted">Reputation ${Math.floor(p.rep)} · ${toNext}. Rank unlocks more parks, specialist staff and seasonal events. It is earned from new residents, catches, expedition returns and thriving parks.</p></div>
         ${EventsUI ? EventsUI.accountSection(p) : ""}
         ${P.Audio ? P.Audio.settingsHtml() : ""}
+        ${TrainerUI.accountCard(p)}
         ${BondUI.accountCard(p)}
         ${LinkUI.accountCard()}
         <div class="pk-card"><h3>Account</h3><p class="pk-muted" translate="no">${acct}</p>
@@ -2630,6 +2637,7 @@ G.ParkUI = (() => {
         else if (LegendsUI.handles(a)) LegendsUI.act(a, el); // the legend trails: start, answer, a card of the trust scene
         else if (BondUI.handles(a)) BondUI.act(a, el); // the partner, Talk, the bond moments and the Account switch
         else if (EventsUI && EventsUI.handles(a)) EventsUI.act(a, el, { p }); // staff hire, conservation spotlight
+        else if (TrainerUI.handles(a)) TrainerUI.act(a, el); // the trainer card: profile, share, look at a code, the book
         break;
     }
   }
@@ -3728,6 +3736,7 @@ G.ParkUI = (() => {
     showPark(P.currentPark(p).id);
     P.Talk.reset(); // another account's session must not leave lines or moments behind
     BondUI.reset();
+    TrainerUI.reset(); // a code looked at in another account's session is not shown here
     BondUI.onStart(); // the partner (or the closest friend) says hello in a moment
     const starter = p.residents.find((r) => r.from === "starter");
     if (fresh && starter) {
@@ -3872,6 +3881,7 @@ G.ParkUI = (() => {
     RequestsUI.init({ park: () => p, cur, esc, ico, toast, changed, popupIds: () => stack.map((e) => e.id) });
     ResearchUI.init({ park: () => p, cur, esc, ico, strip, stat, toast, changed, push: (id, arg) => pushPopup(id, arg), closeTop: () => closePopup(), popupIds: () => stack.map((e) => e.id) });
     if (EventsUI) EventsUI.init({ esc, toast, changed });
+    TrainerUI.init({ park: () => p, esc, spr, bar, toast, changed, render });
     LegendsUI.init({
       park: () => p,
       cur,
@@ -4060,6 +4070,8 @@ G.ParkUI = (() => {
     legends: LegendsUI,
     /** The favourite partner, the speech bubbles and the bond moments (js/ui/park-bond-ui.js). */
     bond: BondUI,
+    /** The trainer card, the park snapshot and the Trainer book (js/ui/park-trainer-ui.js). */
+    trainer: TrainerUI,
     get report() {
       return lastReport;
     },

@@ -1,0 +1,356 @@
+/* ============ park-trainer-ui.js — Pokemon Park: the trainer card, the park snapshot and the Trainer book (design doc 16.2) ============
+ * The screens of trainer.js (the rules, the codes and every limit are there). One popup, "trainer", reached from the Account popup
+ * (the bar keeps its seven launchers). Its parts: your card, the profile (name, motto, title, the Pokémon to show), Share (a code and a
+ * picture of your card or of one park), Look at a code (a stranger's code is only read and shown; it changes nothing) and the Trainer book.
+ * park-ui.js routes the clicks (`handles` / `act`). Every text that comes from a code is HTML-escaped before it is shown.
+ */
+G.ParkTrainerUI = (() => {
+  const P = G.Park;
+  const T = () => P.Trainer;
+  let u = null;
+  let sel = "card"; // what Share shows: 'card' or the id of a park
+  let look = null; // { view, code } or { why }: the last code read in "Look at a code"
+  let note = ""; // why the last profile edit was refused
+  let copied = "";
+
+  function init(helpers) {
+    u = helpers;
+  }
+  const esc = (s) => u.esc(s);
+  const reset = () => {
+    sel = "card";
+    look = null;
+    note = "";
+    copied = "";
+  };
+
+  // ---------------- views ----------------
+
+  const monHtml = (m) => {
+    const sp = P.Species.name(m.dex);
+    const nm = m.nick || sp;
+    return `<span class="pk-tmon" data-dex="${m.dex}">${u.spr(m.dex, 48, { shiny: !!m.shiny, scale: 1 })}
+      <b>${esc(nm)}${m.shiny ? ' <span class="pk-chip shiny">Shiny</span>' : ""}</b>
+      <small>Lv ${m.lvl}${m.tier ? ` · bond ${m.tier}` : ""}${m.nick ? ` · ${esc(sp)}` : ""}</small></span>`;
+  };
+  const stat = (k, v) => `<span><b>${esc(String(v))}</b> ${esc(k)}</span>`;
+
+  function cardHtml(v) {
+    const c = v.counts;
+    const t = P.TrainerConfig.TITLE_BY_ID[v.title];
+    return `<div class="pk-card pk-tcard" data-view="card">
+      <h3>${esc(v.name)} <span class="pk-chip">${esc(t ? t.name : "Newcomer")}</span></h3>
+      ${v.motto ? `<p class="pk-tmotto">“${esc(v.motto)}”</p>` : ""}
+      <p class="pk-muted">Rank ${v.rank}: ${esc(P.Economy.rankName(v.rank))}${v.day ? ` · park day ${v.day}` : ""}</p>
+      <div class="pk-res">${stat("species owned of " + c.total, c.owned)}${stat("seen", c.seen)}${stat(c.parks === 1 ? "park" : "parks", c.parks)}${stat(c.residents === 1 ? "resident" : "residents", c.residents)}</div>
+      <div class="pk-res">${[
+        c.shiny && stat("shiny species", c.shiny),
+        c.legends && stat(c.legends === 1 ? "legend trail" : "legend trails", c.legends),
+        c.research && stat("research nodes", c.research),
+        c.staff && stat("staff", c.staff),
+        c.hatched && stat("hatched", c.hatched),
+        c.expeditions && stat("expeditions", c.expeditions),
+        c.achievements && stat("achievements", c.achievements),
+      ]
+        .filter(Boolean)
+        .join("")}</div>
+      ${v.partner ? `<h4>Partner</h4><div class="pk-tmons">${monHtml(v.partner)}</div>` : ""}
+      ${v.showcase.length ? `<h4>On show</h4><div class="pk-tmons">${v.showcase.map(monHtml).join("")}</div>` : ""}</div>`;
+  }
+
+  function parkHtml(v) {
+    const b = P.Biomes.get(v.biome);
+    const H = P.Habitats;
+    const D = P.DecorConfig;
+    const m = v.mood;
+    return `<div class="pk-card pk-tcard" data-view="park">
+      <h3>${esc(v.name)} <span class="pk-chip">${esc(b ? b.name : v.biome)}</span></h3>
+      <p class="pk-muted">A park of ${esc(v.owner)} · size ${v.size.step}/${v.size.max} · ${v.residents.count} residents of ${v.residents.species} species</p>
+      ${u.bar("Mood", m.overall, `${esc(P.Trainer.moodLabel(m.overall))}`)}
+      <p class="pk-muted">Comfort ${m.comfort} · food ${m.food} · safety ${m.safety}</p>
+      ${v.buildings.length || v.nursery || v.lab ? `<h4>Buildings</h4><p>${v.buildings.map((id) => `<span class="pk-chip">${esc(H.BUILDINGS[id].name)}</span>`).join(" ")}</p>` : ""}
+      ${v.decor.total ? `<h4>Decoration</h4><p class="pk-muted">${v.decor.total} objects${v.decor.top.length ? ": " + v.decor.top.map((d) => `${esc(D.ITEMS[d.id].name)} ×${d.n}`).join(", ") : ""}</p>` : ""}
+      ${v.residents.featured.length ? `<h4>Residents</h4><div class="pk-tmons">${v.residents.featured.map(monHtml).join("")}</div>` : ""}</div>`;
+  }
+  const viewHtml = (v) => (v.kind === "card" ? cardHtml(v) : parkHtml(v));
+
+  // ---------------- the popup ----------------
+
+  function profileCard(p) {
+    const pr = T().get(p);
+    const titles = T().titles(p);
+    const residents = p.residents
+      .slice()
+      .sort((a, b) => b.friend - a.friend || b.lvl - a.lvl || a.id - b.id)
+      .slice(0, 24);
+    const shown = new Set(pr.showcase);
+    // The ones on show come first even when they are not among the 24 best friends.
+    for (const id of pr.showcase) {
+      const r = p.residents.find((x) => x.id === id);
+      if (r && !residents.includes(r)) residents.unshift(r);
+    }
+    const L = P.TrainerConfig.LIMITS;
+    return `<div class="pk-card" id="pk-tprofile"><h3>Your profile</h3>
+      <div class="pk-nick"><label for="pk-tname" class="pk-nick-l">Name</label>
+        <div class="pk-rename"><input id="pk-tname" class="field" data-keep maxlength="${L.name}" value="${esc(pr.name)}" placeholder="Trainer" autocomplete="off" spellcheck="false"></div>
+        <label for="pk-tmotto" class="pk-nick-l">Motto</label>
+        <div class="pk-rename"><input id="pk-tmotto" class="field" data-keep maxlength="${L.motto}" value="${esc(pr.motto)}" placeholder="A few words about you" autocomplete="off" spellcheck="false">
+          <button type="button" class="btn small" data-act="trainer-save">Save</button></div>
+        <p class="pk-muted" id="pk-tnote" ${note ? 'role="alert"' : ""}>${note ? `<span class="pk-nick-err">${esc(note)}</span>` : `Up to ${L.name} and ${L.motto} letters, numbers and spaces. It is only shown on the codes you share.`}</p></div>
+      <h4>Title</h4>
+      <div class="pk-ttitles" role="group" aria-label="Title">${titles
+        .map((t) =>
+          t.earned
+            ? `<button type="button" class="btn small ${pr.title === t.id ? "gold" : "ghost"}" data-act="trainer-title" data-id="${t.id}" aria-pressed="${pr.title === t.id}" title="${esc(t.text)}">${esc(t.name)}</button>`
+            : `<button type="button" class="btn small ghost" disabled title="${esc(t.text)}">${esc(t.name)} ${t.have}/${t.need}</button>`,
+        )
+        .join(" ")}</div>
+      <h4>On show <span class="pk-muted">(${pr.showcase.length} of ${L.showcase})</span></h4>
+      <div class="pk-ttitles" role="group" aria-label="Pokémon on show">${
+        residents.length
+          ? residents
+              .map((r) => `<button type="button" class="btn small ${shown.has(r.id) ? "gold" : "ghost"}" data-act="trainer-show" data-id="${r.id}" aria-pressed="${shown.has(r.id)}">${esc(P.nameOf(r))}</button>`)
+              .join(" ")
+          : '<span class="pk-muted">No Pokémon live in your parks yet.</span>'
+      }</div></div>`;
+  }
+
+  function shareCard(p) {
+    if (sel !== "card" && !p.parks.some((k) => k.id === sel)) sel = "card";
+    const r = T().share(p, sel === "card" ? "card" : "park", sel);
+    const chips = [`<button type="button" class="btn small ${sel === "card" ? "gold" : "ghost"}" data-act="trainer-sel" data-id="card" aria-pressed="${sel === "card"}">Trainer card</button>`]
+      .concat(
+        p.parks.map(
+          (k) =>
+            `<button type="button" class="btn small ${sel === k.id ? "gold" : "ghost"}" data-act="trainer-sel" data-id="${esc(k.id)}" aria-pressed="${sel === k.id}">${esc(k.name)}</button>`,
+        ),
+      )
+      .join(" ");
+    return `<div class="pk-card" id="pk-tshare"><h3>Share</h3>
+      <p class="pk-muted">A code is a picture of your card or of one park at this moment. Anyone can read it in their own game; it holds no coins, items or Pokémon, and nobody gains anything from it.</p>
+      <div class="pk-ttitles" role="group" aria-label="What to share">${chips}</div>
+      ${r.ok ? viewHtml(r.view) : ""}
+      ${
+        r.ok
+          ? `<label for="pk-tcode" class="pk-nick-l">Code</label>
+        <textarea id="pk-tcode" class="field pk-tcode" readonly rows="4" spellcheck="false" aria-describedby="pk-tcopied">${esc(r.code)}</textarea>
+        <div class="pk-actions"><button type="button" class="btn small" data-act="trainer-copy">Copy code</button>
+          <button type="button" class="btn small ghost" data-act="trainer-image">Save picture</button></div>
+        <p class="pk-muted" id="pk-tcopied" role="status">${esc(copied)}</p>`
+          : `<p class="pk-muted">${esc(r.why || "")}</p>`
+      }</div>`;
+  }
+
+  function lookCard() {
+    const res = look
+      ? look.view
+        ? `${viewHtml(look.view)}<div class="pk-actions"><button type="button" class="btn small" data-act="trainer-keep">Keep in my book</button></div>`
+        : `<p class="pk-nick-err" role="alert">${esc(look.why)}</p>`
+      : "";
+    return `<div class="pk-card" id="pk-tlook"><h3>Look at a code</h3>
+      <p class="pk-muted">Paste the code of another trainer's card or park. Reading it only shows it: nothing in your game changes.</p>
+      <label for="pk-timport" class="pk-nick-l">Code</label>
+      <textarea id="pk-timport" class="field pk-tcode" data-keep rows="3" spellcheck="false" placeholder="PPK1-…" maxlength="${P.TrainerConfig.LIMITS.code + 200}"></textarea>
+      <div class="pk-actions"><button type="button" class="btn small" data-act="trainer-look">Look</button></div>
+      ${res}</div>`;
+  }
+
+  function bookCard(p) {
+    const list = T().book(p);
+    const L = P.TrainerConfig.LIMITS;
+    return `<div class="pk-card" id="pk-tbook"><h3>Trainer book <span class="pk-muted">${list.length} of ${L.book}</span></h3>
+      ${
+        list.length
+          ? `<ul class="pk-list">${list
+              .map((e) => {
+                const v = e.view;
+                const what = v.kind === "card" ? `${esc(v.name)} · rank ${v.rank}, ${v.counts.owned} species` : `${esc(v.name)} · ${esc(P.Biomes.get(v.biome).name)} park of ${esc(v.owner)}`;
+                return `<li class="pk-tbook-row" data-index="${e.index}"><span class="grow">${what} <span class="pk-muted">kept on park day ${e.day}</span></span>
+                  <button type="button" class="btn small" data-act="trainer-open" data-id="${e.index}">Open</button>
+                  <button type="button" class="btn small ghost" data-act="trainer-forget" data-id="${e.index}" aria-label="Remove ${what.replace(/<[^>]*>/g, "")} from the book">Remove</button></li>`;
+              })
+              .join("")}</ul>`
+          : `<p class="pk-muted">Empty. Keep a code you looked at and it waits here, up to ${L.book} of them.</p>`
+      }</div>`;
+  }
+
+  function body() {
+    const p = u.park();
+    return `<div class="pk-trainer">${cardHtml(T().card(p))}${profileCard(p)}${shareCard(p)}${lookCard()}${bookCard(p)}</div>`;
+  }
+
+  const POPUPS = {
+    trainer: { title: "Trainer card", icon: "account", dismissOutside: true, body: () => body() },
+  };
+
+  /** The entry in the Account popup: the only way in, so the bar keeps its seven launchers. */
+  function accountCard(p) {
+    const pr = T().get(p);
+    return `<div class="pk-card" data-trainer-card><h3>Trainer card</h3>
+      <p class="pk-muted">${esc(pr.shown)} · your name, a title and the Pokémon you like to show, and a code to share a picture of your card or of a park. Nothing in a code is worth anything.</p>
+      <div class="pk-actions"><button type="button" class="btn small" data-act="push" data-arg="trainer">Open trainer card</button></div></div>`;
+  }
+
+  // ---------------- the picture ----------------
+
+  /** The share view drawn as a picture (text and bars only: no Pokémon art, so a file:// page can still save it). → the canvas, or null. */
+  function picture(view) {
+    const lines = T().summary(view);
+    const cv = document.createElement("canvas");
+    const W = 720;
+    const H = 150 + lines.length * 32 + (view.kind === "park" ? 70 : 0);
+    cv.width = W;
+    cv.height = H;
+    const g = cv.getContext && cv.getContext("2d");
+    if (!g) return null;
+    const grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, "#27483f");
+    grad.addColorStop(1, "#14222a");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = "#d9b95b";
+    g.lineWidth = 4;
+    g.strokeRect(8, 8, W - 16, H - 16);
+    g.fillStyle = "#d9b95b";
+    g.font = "bold 18px system-ui, sans-serif";
+    g.fillText(view.kind === "card" ? "POKÉMON PARK · TRAINER CARD" : "POKÉMON PARK · PARK SNAPSHOT", 32, 46);
+    g.fillStyle = "#ffffff";
+    g.font = "bold 30px system-ui, sans-serif";
+    g.fillText(lines[0] || "", 32, 92, W - 64);
+    g.font = "20px system-ui, sans-serif";
+    let y = 132;
+    for (const line of lines.slice(1)) {
+      g.fillStyle = "#e6efe9";
+      g.fillText(line, 32, y, W - 64);
+      y += 32;
+    }
+    if (view.kind === "park") {
+      const m = view.mood;
+      [["Comfort", m.comfort], ["Food", m.food], ["Safety", m.safety]].forEach(([k, v], i) => {
+        const x = 32 + i * 220;
+        g.fillStyle = "#e6efe9";
+        g.font = "16px system-ui, sans-serif";
+        g.fillText(`${k} ${v}`, x, y + 14);
+        g.fillStyle = "#0b1318";
+        g.fillRect(x, y + 22, 190, 12);
+        g.fillStyle = v < 35 ? "#d86a6a" : v < 60 ? "#d9b95b" : "#6fcf8f";
+        g.fillRect(x, y + 22, Math.round((190 * v) / 100), 12);
+      });
+    }
+    return cv;
+  }
+  const fileName = (view) => "pokemon-park-" + (view.kind === "card" ? "card-" + view.name : "park-" + view.name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".png";
+
+  function savePicture(view) {
+    let cv = null;
+    try {
+      cv = picture(view);
+    } catch (e) {
+      cv = null;
+    }
+    if (!cv || !cv.toBlob) return u.toast("Pictures cannot be made here. Copy the code instead.");
+    cv.toBlob((blob) => {
+      if (!blob) return u.toast("Pictures cannot be made here. Copy the code instead.");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName(view);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      u.toast("Picture saved.");
+    }, "image/png");
+  }
+
+  function copyCode(code) {
+    const done = () => {
+      copied = "Code copied.";
+      u.render();
+    };
+    const fail = () => {
+      const ta = document.getElementById("pk-tcode");
+      if (ta) {
+        ta.focus();
+        ta.select();
+      }
+      copied = "Select the code and copy it with Ctrl+C.";
+      u.render();
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(code).then(done, fail);
+    } catch (e) {
+      /* fall through to the manual way */
+    }
+    fail();
+  }
+
+  // ---------------- clicks ----------------
+
+  const ACTS = new Set(["trainer-save", "trainer-title", "trainer-show", "trainer-sel", "trainer-copy", "trainer-image", "trainer-look", "trainer-keep", "trainer-open", "trainer-forget"]);
+  const handles = (a) => ACTS.has(a);
+  const value = (id) => {
+    const el = document.getElementById(id);
+    return el ? el.value : "";
+  };
+
+  function act(a, el) {
+    const p = u.park();
+    const id = el && el.getAttribute ? el.getAttribute("data-id") : null;
+    switch (a) {
+      case "trainer-save": {
+        const r = T().setProfile(p, { name: value("pk-tname"), motto: value("pk-tmotto") });
+        note = r.ok ? "" : r.why;
+        if (!r.ok) return u.render();
+        u.toast("Profile saved.");
+        return u.changed();
+      }
+      case "trainer-title": {
+        const r = T().setProfile(p, { title: id });
+        if (!r.ok) return u.toast(r.why);
+        return u.changed();
+      }
+      case "trainer-show": {
+        const r = T().toggleShowcase(p, id);
+        if (!r.ok) return u.toast(r.why);
+        return u.changed();
+      }
+      case "trainer-sel":
+        sel = id || "card";
+        copied = "";
+        return u.render();
+      case "trainer-copy": {
+        const r = T().share(p, sel === "card" ? "card" : "park", sel);
+        return r.ok ? copyCode(r.code) : u.toast(r.why);
+      }
+      case "trainer-image": {
+        const r = T().share(p, sel === "card" ? "card" : "park", sel);
+        return r.ok ? savePicture(r.view) : u.toast(r.why);
+      }
+      case "trainer-look": {
+        const d = T().decode(value("pk-timport"));
+        look = d.ok ? { view: d.view, code: T().encode(d.view) } : { why: d.why };
+        return u.render();
+      }
+      case "trainer-keep": {
+        if (!look || !look.view) return;
+        const r = T().keep(p, look.code);
+        if (!r.ok) return u.toast(r.why);
+        u.toast(r.replaced ? "Updated in your book." : "Kept in your book.");
+        return u.changed();
+      }
+      case "trainer-open": {
+        const e = T().book(p).find((x) => String(x.index) === String(id));
+        if (e) look = { view: e.view, code: T().encode(e.view) };
+        return u.render();
+      }
+      case "trainer-forget": {
+        const r = T().forget(p, id);
+        if (!r.ok) return u.toast(r.why);
+        return u.changed();
+      }
+    }
+  }
+
+  return { init, POPUPS, accountCard, handles, act, reset };
+})();

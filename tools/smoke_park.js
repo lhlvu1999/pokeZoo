@@ -97,6 +97,11 @@
  * (Expedition popup, real clicks) leading the walk with its bonuses, and the partner's words in the report; on a phone every button is 44 px and nothing
  * scrolls sideways. SMOKE_SHOTS gets the screenshots.
  *   SMOKE_BOND=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-bond node tools/smoke_park.js   (and 390x844; and =file for both)
+ * SMOKE_SOCIAL=http (or =file) runs the TRAINER CARD steps (design doc 16.2; dev-park.html?dev so the Bond lab scenario sets the residents up): the Account popup's
+ * Trainer card entry opened with a REAL click (the bar keeps seven launchers), a name and a motto typed with the keyboard (Enter saves), two Pokémon put on show, Share
+ * (the card and a park: their views and codes, Copy, Save picture), a code typed into Look at a code (its card is shown and nothing of the game changes), a stranger's
+ * markup shown as plain text, Keep and Remove in the Trainer book; on a phone every button is 44 px and nothing scrolls sideways. SMOKE_SHOTS gets the screenshots.
+ *   SMOKE_SOCIAL=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-social node tools/smoke_park.js   (and 390x844; and =file for both)
  * It serves the repository root itself (Node's http module only) on a free port of 127.0.0.1 and stops that server at
  * the end. Requests to any other host (Firebase, fonts...) are blocked, so the run never touches the network.
  */
@@ -249,6 +254,9 @@ async function main() {
   const RESEARCH = process.env.SMOKE_RESEARCH || ""; // "file" or "http": the Research Lab and research tree run (build the Lab, buy nodes with real clicks, see the effect)
   const LEGENDS = process.env.SMOKE_LEGENDS || ""; // "file" or "http": the legend trails run (a trail, the trust scene, the shrine, the guardian moving in)
   const BOND = process.env.SMOKE_BOND || ""; // "file" or "http": the favourite partner and dialogue moments run (a partner, Talk, a bubble, a moment, the walk's leader)
+  const SOCIAL = process.env.SMOKE_SOCIAL || ""; // "file" or "http": the trainer card run (profile, Pokémon on show, Share, Look at a code, the Trainer book)
+  if (SOCIAL && SOCIAL !== "file" && SOCIAL !== "http")
+    throw new Error('SMOKE_SOCIAL must be "file" or "http"');
   if (BOND && BOND !== "file" && BOND !== "http")
     throw new Error('SMOKE_BOND must be "file" or "http"');
   if (LEGENDS && LEGENDS !== "file" && LEGENDS !== "http")
@@ -265,7 +273,7 @@ async function main() {
     throw new Error('SMOKE_NURSERY must be "file" or "http"');
   if (AUDIO && AUDIO !== "file" && AUDIO !== "http")
     throw new Error('SMOKE_AUDIO must be "file" or "http"');
-  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || RESEARCH === "file" || LEGENDS === "file" || BOND === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
+  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || RESEARCH === "file" || LEGENDS === "file" || BOND === "file" || SOCIAL === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
   if (PLOTS && PLOTS !== "file" && PLOTS !== "http")
     throw new Error('SMOKE_PLOTS must be "file" or "http"');
   const FILE_ROOT = require("url").pathToFileURL(ROOT).href + "/";
@@ -3898,8 +3906,167 @@ async function main() {
       return alive;
     };
 
+
+    // ---------------- SOCIAL run (SMOKE_SOCIAL=file|http): the trainer card, Share, Look at a code and the Trainer book, with real clicks and typing ----------------
+    const socialRun = async () => {
+      const base = SOCIAL === "file" ? FILE_ROOT : server.url + "/";
+      const tag = (n) => `social-${SOCIAL}-${vw}x${vh}-${n}`;
+      const ev = (fn, ...a) => page.evaluate(fn, ...a);
+      const pshot = async (n) => (await sleep(420), shot(n));
+      const noOverflow = (what, sel = ".pk-pop:not(.under) .pk-dlg-body") =>
+        ev((sel) => {
+          const d = document.querySelector(sel);
+          return d ? d.scrollWidth - d.clientWidth : 0;
+        }, sel).then((over) => {
+          if (over > 1) throw new Error(what + " sticks out sideways by " + over + " px");
+        });
+      const tooSmall = (sel) => ev((sel) => [...document.querySelectorAll(sel)].filter((b) => b.getBoundingClientRect().height < 43.5 && b.getBoundingClientRect().width > 0).map((b) => (b.dataset.act || b.className) + ":" + Math.round(b.getBoundingClientRect().height)), sel);
+      const closeAll = () => ev(() => G.ParkUI.closeAll());
+      const typeInto = async (sel, value, clear = true) => {
+        await realClick(sel);
+        if (clear) await page.$eval(sel, (e) => ((e.value = ""), e.dispatchEvent(new Event("input", { bubbles: true }))));
+        await page.type(sel, value, { delay: 0 });
+      };
+      let alive = await step(
+        `open dev-park.html?dev over ${SOCIAL}://: the Bond lab scenario sets the residents up, the bar has seven launchers`,
+        async () => {
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev && window.G.ParkDev.bond, "the sandbox park and the dev API");
+          await ev(() => {
+            G.ParkUI.closeAll();
+            G.ParkDev.scenarios.apply("bond-lab");
+            G.ParkUI.trainer.reset();
+            G.ParkUI.closeAll();
+            G.ParkUI.render();
+          });
+          const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
+          if (n !== 7) throw new Error(n + " launchers");
+          return "7 launchers";
+        },
+      );
+      alive =
+        alive &&
+        (await step("the Account popup has the Trainer card entry; a REAL click opens the trainer popup on top (still seven launchers)", async () => {
+          await ev(() => G.ParkUI.open("status"));
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="status"] [data-trainer-card]'), "the entry");
+          await realClick('.pk-pop[data-popup="status"] [data-trainer-card] [data-arg="trainer"]');
+          await waitFor(() => !!document.querySelector('.pk-pop[data-popup="trainer"] [data-view="card"]'), "the trainer popup");
+          const n = await page.$$eval("#park-bar-tabs .pk-btab", (e) => e.length);
+          if (n !== 7) throw new Error(n + " launchers");
+          await noOverflow("the trainer popup");
+          await pshot(tag("1-trainer"));
+          return "opened from the Account popup";
+        }));
+      alive =
+        alive &&
+        (await step("a name and a motto are TYPED, Enter saves; the card shows them; a title that is not earned is disabled", async () => {
+          await typeInto("#pk-tname", "Zoë Nakamura");
+          await typeInto("#pk-tmotto", "Gotta keep going!");
+          await page.keyboard.press("Enter");
+          await waitFor(() => G.ParkUI.park.trainer.name === "Zoë Nakamura" && G.ParkUI.park.trainer.motto === "Gotta keep going!", "the profile to be saved");
+          await waitFor(() => /Zoë Nakamura/.test(document.querySelector('.pk-pop[data-popup="trainer"] [data-view="card"]').innerText), "the card");
+          const st = await ev(() => ({ off: document.querySelectorAll("#pk-tprofile .pk-ttitles button[disabled]").length, saved: G.DB.save.park.trainer.name }));
+          if (st.off < 5 || st.saved !== "Zoë Nakamura") throw new Error(JSON.stringify(st));
+          return `saved "${st.saved}", ${st.off} titles still to earn`;
+        }));
+      alive =
+        alive &&
+        (await step("two Pokémon are put on show with real clicks; the card lists them; at most three", async () => {
+          const ids = await ev(() => G.ParkUI.park.residents.slice(0, 4).map((r) => r.id));
+          for (const id of ids.slice(0, 2)) await realClick(`#pk-tprofile [data-act="trainer-show"][data-id="${id}"]`);
+          await waitFor(() => G.ParkUI.park.trainer.showcase.length === 2, "two on show");
+          const n = await page.$$eval('.pk-pop[data-popup="trainer"] [data-view="card"] .pk-tmon', (e) => e.length);
+          if (n < 2) throw new Error("the card shows " + n);
+          await pshot(tag("2-showcase"));
+          return n + " on the card";
+        }));
+      alive =
+        alive &&
+        (await step("Share: the card's code is the real one; a park's snapshot has its own view and code; Copy answers; Save picture makes a PNG", async () => {
+          const code = () => ev(() => document.getElementById("pk-tcode").value);
+          const real = await ev(() => G.Park.Trainer.share(G.ParkUI.park, "card").code);
+          if ((await code()) !== real) throw new Error("the code on screen is not the card's code");
+          const pid = await ev(() => G.ParkUI.park.parks[0].id);
+          await realClick(`#pk-tshare [data-act="trainer-sel"][data-id="${pid}"]`);
+          await waitFor(() => !!document.querySelector('#pk-tshare [data-view="park"]'), "the snapshot");
+          const kind = await ev(() => G.Park.Trainer.decode(document.getElementById("pk-tcode").value).view.kind);
+          if (kind !== "park") throw new Error("the code is a " + kind);
+          await realClick('#pk-tshare [data-act="trainer-copy"]');
+          await waitFor(() => document.getElementById("pk-tcopied").innerText.trim().length > 0, "an answer to Copy");
+          const said = await text("#pk-tcopied");
+          await ev(() => {
+            window.__downloads = [];
+            HTMLAnchorElement.prototype.click = function () {
+              window.__downloads.push({ name: this.download, blob: String(this.href).slice(0, 5) });
+            };
+          });
+          await realClick('#pk-tshare [data-act="trainer-image"]');
+          await waitFor(() => window.__downloads.length === 1, "the picture");
+          const d = await ev(() => window.__downloads[0]);
+          if (!/^pokemon-park-park-.*\.png$/.test(d.name) || d.blob !== "blob:") throw new Error(JSON.stringify(d));
+          await pshot(tag("3-share"));
+          return `Copy said "${said}"; picture ${d.name}`;
+        }));
+      alive =
+        alive &&
+        (await step("Look at a code: a code is TYPED in, its card is shown, nothing of the game changes; Keep puts it in the book", async () => {
+          const theirs = await ev(() => {
+            const o = G.Park.create(25, "Calm");
+            G.Park.Trainer.setProfile(o, { name: "Misty", motto: "Water first" });
+            window.__before = JSON.stringify({ ...G.ParkUI.park, trainer: undefined, rev: undefined, tickAt: undefined });
+            return G.Park.Trainer.share(o, "card").code;
+          });
+          await typeInto("#pk-timport", theirs);
+          await realClick('#pk-tlook [data-act="trainer-look"]');
+          await waitFor(() => !!document.querySelector('#pk-tlook [data-view="card"]'), "the card of the other trainer");
+          const t0 = await text('#pk-tlook [data-view="card"]');
+          if (!/Misty/.test(t0) || !/Water first/.test(t0)) throw new Error(t0);
+          await realClick('#pk-tlook [data-act="trainer-keep"]');
+          await waitFor(() => G.ParkUI.park.trainer.book.length === 1, "the book entry");
+          const same = await ev(() => JSON.stringify({ ...G.ParkUI.park, trainer: undefined, rev: undefined, tickAt: undefined }) === window.__before);
+          if (!same) throw new Error("looking at a code and keeping it changed something besides the book");
+          await pshot(tag("4-look"));
+          return "Misty kept; the game is unchanged";
+        }));
+      alive =
+        alive &&
+        (await step("a stranger's markup is only text; a damaged code says so; Remove empties the book", async () => {
+          const evil = await ev(() => {
+            const T = G.Park.Trainer;
+            const json = JSON.stringify({ v: 1, kind: "card", name: '<img src=x onerror="window.__pwned=1">Eve', motto: "<b>hi</b>", counts: {}, showcase: [] });
+            const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+            return "PPK1-" + b64 + "-" + T.codec.hash(json);
+          });
+          await typeInto("#pk-timport", evil);
+          await realClick('#pk-tlook [data-act="trainer-look"]');
+          await waitFor(() => /Eve/.test(document.getElementById("pk-tlook").innerText), "the card");
+          const bad = await ev(() => ({ el: document.querySelectorAll("#pk-tlook img, #pk-tlook [onerror]").length, pwned: window.__pwned }));
+          if (bad.el || bad.pwned) throw new Error("markup came out of a code: " + JSON.stringify(bad));
+          await typeInto("#pk-timport", "PPK1-abc");
+          await realClick('#pk-tlook [data-act="trainer-look"]');
+          await waitFor(() => !!document.querySelector('#pk-tlook [role="alert"]'), "the reason");
+          const why = await text('#pk-tlook [role="alert"]');
+          await realClick('#pk-tbook [data-act="trainer-forget"]');
+          await waitFor(() => G.ParkUI.park.trainer.book.length === 0, "the book to be empty");
+          await pshot(tag("5-markup-and-book"));
+          return `text only; "${why}"`;
+        }));
+      alive =
+        alive &&
+        (await step("on a phone every button of the trainer popup is 44 px and nothing scrolls sideways; no console errors", async () => {
+          await noOverflow("the trainer popup");
+          const small = await tooSmall(".pk-pop:not(.under) .btn");
+          if (vw < 700 && small.length) throw new Error(small.length + " buttons are under 44 px: " + small.slice(0, 4).join(", "));
+          if (vw < 700) await pshot(tag("6-phone"));
+          await closeAll();
+          return vw < 700 ? "44 px buttons on the phone" : "no overflow";
+        }));
+      return alive;
+    };
+
     let alive = true;
     if (DEV) alive = await devRun();
+    else if (SOCIAL) alive = await socialRun();
     else if (BOND) alive = await bondRun();
     else if (LEGENDS) alive = await legendsRun();
     else if (RESEARCH) alive = await researchRun();

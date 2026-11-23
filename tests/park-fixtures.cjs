@@ -52,6 +52,8 @@ const FILES = [
   'js/park/staff.js',
   'js/park/seasons-config.js',
   'js/park/seasons.js',
+  'js/park/trainer-config.js',
+  'js/park/trainer.js',
   'js/park/art-reduce.js',
   'js/park/art.js',
   'js/park/art-ui.js',
