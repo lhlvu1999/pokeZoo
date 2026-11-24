@@ -19,6 +19,51 @@ G.Explore.Objectives = (() => {
     };
   }
 
+  // The things the team can carry home, in the order the screens show them. `units`: what one counts toward the haul (coins one per 10,
+  // research none: it is paid on top). `art`: the picture of the pack, when it has one ([group, id]); berries have none.
+  const HAUL_ROWS = [
+    { key: "berries", label: "Berries", color: "#ff8fa3", per: 1 },
+    { key: "herbs", label: "Herbs", color: "#b8f0a0", per: 1, art: ["icons", "res-herbs"] },
+    { key: "ore", label: "Ore", color: "#cfd8e8", per: 1, art: ["icons", "res-ore"] },
+    { key: "wood", label: "Wood", color: "#e6c18a", per: 1, art: ["icons", "res-wood"] },
+    { key: "coins", label: "Coins", color: "#ffd23f", per: 0.1, art: ["icons", "res-coin"] },
+    { key: "balls", label: "Poké Balls", color: "#ff7b7b", per: 1, art: ["items", "ball-poke"] },
+    { key: "rp", label: "Research", color: "#9fd8ff", per: 0, art: ["icons", "res-research"] },
+  ];
+  const labelOf = (k) => (HAUL_ROWS.find((r) => r.key === k) || { label: k }).label;
+  const colorOf = (k) => (HAUL_ROWS.find((r) => r.key === k) || { color: "#f4d65c" }).color;
+  /** "3 berries, 2 Poké Balls": a yield in words (what a gather prompt promises). */
+  const describe = (y) =>
+    Object.keys(y)
+      .filter((k) => y[k] > 0)
+      .map((k) => `${y[k]} ${labelOf(k).toLowerCase()}`)
+      .join(", ");
+
+  /**
+   * What the team carries and what it is worth, for the HUD: { units, need, done, rows: [{ key, label, color, art, n, units, counts }] (every
+   * kind, zeros included), clues (fragments), clueSpecies, sightings, hidden (items found), sites (gathered), rareHint (evolution items are
+   * rolled at the end of the trip, so none can be shown here) }. Pure.
+   */
+  function haul(sess) {
+    const res = sess.res,
+      rows = HAUL_ROWS.map((r) => {
+        const n = res[r.key] || 0;
+        return { key: r.key, label: r.label, color: r.color, art: r.art || null, n, units: Math.floor(n * r.per + 1e-9), counts: r.per > 0 };
+      });
+    const clues = Object.values(sess.clues || {}).reduce((t, v) => t + v, 0);
+    return {
+      units: haulUnits(res),
+      need: sess.obj.haul.need,
+      done: haulUnits(res) >= sess.obj.haul.need,
+      rows,
+      clues,
+      clueSpecies: Object.keys(sess.clues || {}).length,
+      sightings: (sess.sightings || []).length,
+      hidden: sess.found ? sess.found.size : 0,
+      sites: sess.taken ? sess.taken.size : 0,
+    };
+  }
+
   /** Resource units that count toward the haul: goods count one each, coins one per 10. */
   const haulUnits = (res) =>
     res.berries +
@@ -191,5 +236,10 @@ G.Explore.Objectives = (() => {
     surveyDone,
     rewards,
     haulUnits,
+    haul,
+    HAUL_ROWS,
+    labelOf,
+    colorOf,
+    describe,
   };
 })();

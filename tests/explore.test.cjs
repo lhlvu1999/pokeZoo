@@ -1368,3 +1368,74 @@ test("a bot that only follows the always-open route can physically walk from the
       assert.ok(s.t < 300, "a straight walk takes a few minutes at most: " + s.t.toFixed(0));
     }
 });
+
+// ---------------- the haul in the walk: what the team carries is shown, not only counted ----------------
+test("haul: the breakdown names every kind carried, its units toward the trail bonus, clues, sightings and gathered sites", () => {
+  const { s } = make();
+  const h0 = E.Objectives.haul(s);
+  assert.equal(h0.units, 0);
+  assert.equal(h0.need, s.obj.haul.need);
+  assert.ok(h0.rows.every((r) => r.n === 0), "nothing gathered, every count is zero");
+  Object.assign(s.res, { berries: 3, ore: 2, coins: 25, balls: 1, rp: 2 });
+  s.clues = { 25: 2, 16: 1 };
+  s.sightings = [143];
+  s.taken.add(7);
+  const h = E.Objectives.haul(s);
+  assert.deepEqual(
+    Array.from(h.rows.filter((r) => r.n > 0).map((r) => r.key)),
+    ["berries", "ore", "coins", "balls", "rp"],
+  );
+  assert.equal(h.units, 3 + 2 + 2 + 1, "coins count 1 per 10; research does not count");
+  assert.equal(h.units, E.Objectives.haulUnits(s.res), "the same number the objective and the trail bonus use");
+  assert.equal(h.rows.find((r) => r.key === "coins").units, 2);
+  assert.equal(h.rows.find((r) => r.key === "rp").units, 0);
+  assert.equal(h.clues, 3);
+  assert.equal(h.clueSpecies, 2);
+  assert.equal(h.sightings, 1);
+  assert.equal(h.sites, 1);
+  assert.ok(h.done);
+});
+
+test("haul: yieldOf previews a pickup (Gatherer included) without touching the pack, and addYield keeps what it gave", () => {
+  const g = make({ team: [mk(1, 1, "Gatherer"), mk(2, 16, "Scout"), mk(3, 25, "Charmer")] }).s;
+  arena(g);
+  const y = g.yieldOf({ berries: 3, rp: 1 }, true);
+  assert.equal(y.berries, 4, "+20% rounded up, as the real pickup");
+  assert.equal(g.res.berries, 0, "a preview takes nothing");
+  g.addYield({ berries: 3, rp: 1 }, true);
+  assert.equal(g.res.berries, y.berries);
+  assert.deepEqual(JSON.parse(JSON.stringify(g.lastYield)), JSON.parse(JSON.stringify(y)));
+  assert.equal(E.Objectives.describe({ berries: 4, ore: 1 }), "4 berries, 1 ore");
+});
+
+test("haul: a pickup floats '+N resource' where it happened, and the log says once when the haul is big enough", () => {
+  const { s } = make();
+  arena(s);
+  s.drainFx();
+  s.addYield({ herbs: 2, ore: 1 }, false);
+  s.gainFx(s.lastYield, 100, 200);
+  const texts = s.drainFx().filter((e) => e.t === "text");
+  assert.deepEqual(
+    Array.from(texts.map((e) => e.text)),
+    ["+2 herbs", "+1 ore"],
+  );
+  assert.ok(texts.every((e) => e.x === 100 && e.y < 200 && e.color));
+  const done = () => s.log.filter((q) => /big enough/.test(q.text)).length;
+  assert.equal(done(), 0);
+  s.addYield({ berries: s.obj.haul.need }, false);
+  assert.equal(done(), 1);
+  s.addYield({ berries: 3 }, false);
+  assert.equal(done(), 1, "said once, when the haul crosses the line");
+});
+
+test("haul: the gather prompt shows what the site will give", () => {
+  const { s } = make();
+  arena(s);
+  s.map.sites.push({ id: 0, kind: "berries", tx: 40, ty: 40, yield: { berries: 3 }, pocket: -1 });
+  const l = s.leader();
+  l.x = 40.5 * TS;
+  l.y = 40.5 * TS + 8;
+  s.update(DT, idle());
+  const f = s.focus;
+  assert.ok(f && /Gather: .*\(3 berries\)/.test(f.label), f && f.label);
+});

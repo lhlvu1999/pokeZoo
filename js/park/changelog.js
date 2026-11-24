@@ -8,6 +8,15 @@ G.Park = G.Park || {};
 G.Park.Changelog = [
   {
     d: "2026-11-23",
+    title: "Walk: see what you gather",
+    new: [
+      "A pickup now floats \"+3 berries\" (or herbs, ore, wood, coins, Poké Balls, research) where it happens, and the gather prompt says what the site will give, Gatherer bonus included.",
+      "The haul line of the objectives shows its count (4/6), a thin bar and a chip for each kind carried. Tap it (on a phone, tap the Haul pill) to open a card with every kind, the clues, rare sightings, hidden items and sites gathered, and what counts toward the trail bonus; tap again to close it.",
+      "The log says once when the haul is big enough for the trail bonus.",
+    ],
+  },
+  {
+    d: "2026-11-23",
     title: "Buildings, land and evolution stories",
     new: [
       "Four more buildings: the Training Yard (limited practice sessions for the residents of a park), the Workshop (crafts cost 20% less), the Conservation Office (releases pay 25% more research, with a higher daily limit) and the Trade Station (one more visitor request and free reroll). Each has its own plot on the map.",

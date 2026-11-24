@@ -47,7 +47,7 @@ test('the Account popup has the What\'s new card: the newest entry open, the oth
   assert.equal(ds.length, Math.min(12, t.G.Park.Changelog.length));
   assert.equal(ds[0].open, true);
   assert.ok(ds.slice(1).every(x => !x.open));
-  assert.match(ds[0].textContent, /Training Yard/);
+  assert.ok(ds[0].textContent.includes(t.G.Park.Changelog[0].title));
   assert.equal(card.querySelectorAll('script, img').length, 0);
   assert.equal(t.errors.length, 0, t.errors.join('\n'));
   t.close();

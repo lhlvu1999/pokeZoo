@@ -4384,6 +4384,54 @@ async function main() {
         }));
       alive =
         alive &&
+        (await step("the walk shows what is gathered: a pickup floats \"+N resource\", the haul row lists what is carried, and a tap on the haul row (desktop) or the Haul pill (phone) opens the card of the haul", async () => {
+          await page.goto(base + "dev-explore.html?biome=forest&seed=7&auto=1&reveal=1", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.__explore && window.__explore.session, "the walk");
+          await ev(() => {
+            const P = CanvasRenderingContext2D.prototype;
+            window.__ft = { texts: [], at: {} };
+            if (!window.__ftOrig) window.__ftOrig = P.fillText;
+            P.fillText = function (t, x, y, ...r) {
+              const q = String(t);
+              if (window.__ft.texts.length < 4000) window.__ft.texts.push(q);
+              if (q === "OBJECTIVES" || /^Haul \d+\/\d+$/.test(q)) window.__ft.at[q === "OBJECTIVES" ? "obj" : "pill"] = [x, y];
+              return window.__ftOrig.call(this, t, x, y, ...r);
+            };
+            const sess = window.__explore.session;
+            Object.assign(sess.res, { berries: 3, herbs: 1, ore: 2, coins: 25 });
+            sess.clues = { 25: 2 };
+            sess.drainFx();
+            sess.addYield({ berries: 2 }, false);
+            sess.gainFx(sess.lastYield, sess.leader().x, sess.leader().y);
+          });
+          await sleep(700);
+          const at = await ev(() => window.__ft.at);
+          const compact = vw < 700 || vh < 460;
+          const target = compact ? at.pill && [at.pill[0], at.pill[1] - 3] : at.obj && [vw - 60, at.obj[1] + 18];
+          if (!target) throw new Error("the HUD drew no haul row or pill: " + JSON.stringify(at));
+          const seen = (re) => ev((src) => window.__ft.texts.some((t) => new RegExp(src).test(t)), re.source);
+          if (!(await seen(/^\+2 berries$/))) throw new Error("the pickup did not float '+2 berries'");
+          await ev(() => (window.__ft.texts.length = 0));
+          await page.mouse.click(target[0], target[1]);
+          await sleep(500);
+          const open = await seen(/^GATHERED THIS TRIP$/);
+          const rows = await ev(() => ["Berries", "Herbs", "Ore", "Coins"].filter((k) => window.__ft.texts.includes(k)));
+          await shot(tag("3-haul-card"));
+          await page.mouse.click(target[0], target[1]); // a second tap closes it
+          await sleep(500);
+          await ev(() => (window.__ft.texts.length = 0));
+          await sleep(300);
+          const stillOpen = await seen(/^GATHERED THIS TRIP$/);
+          await ev(() => {
+            CanvasRenderingContext2D.prototype.fillText = window.__ftOrig;
+          });
+          if (!open) throw new Error("a tap on " + (compact ? "the Haul pill" : "the haul row") + " did not open the card of the haul");
+          if (rows.length < 4) throw new Error("the card lists only " + rows.join(", "));
+          if (stillOpen) throw new Error("a second tap did not close the card");
+          return "float, haul row and card (" + (compact ? "phone pill" : "desktop row") + ")";
+        }));
+      alive =
+        alive &&
         (await step("every id the walk can ever build loads from the art when it has a file: all 8 obstacle kinds open and closed, both gates, both camps, the 10 site states and the scenery of every biome", async () => {
           await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
           await waitFor(() => window.G && window.G.Explore && window.G.Explore.Render && window.G.Park && window.G.Park.Art && window.G.Park.Biomes, "the walk and the art");

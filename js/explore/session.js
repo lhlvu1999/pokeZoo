@@ -525,7 +525,7 @@ G.Explore.Session = (() => {
         const d = dT((s.tx + 0.5) * TS, (s.ty + 0.5) * TS);
         if (d <= C.MOVE.interact)
           push("site", s.id, d, {
-            label: `Gather: ${C.SITES[s.kind].name}`,
+            label: `Gather: ${C.SITES[s.kind].name} (${E().Objectives.describe(this.yieldOf(s.yield, true))})`,
             ok: true,
             cost: S.gather,
             hazard: s.hazard,
@@ -649,6 +649,7 @@ G.Explore.Session = (() => {
         const sx = (s.tx + 0.5) * TS,
           sy = (s.ty + 0.5) * TS;
         this.fx({ t: "burst", x: sx, y: sy - 8, color: "#f4d65c", n: 12 });
+        this.gainFx(this.lastYield, sx, sy);
         this.say(`Gathered ${give}.`, "good");
       } else if (a.kind === "rest") {
         E().Camps.applyRest(this, mp.camps[a.data.id]);
@@ -657,8 +658,8 @@ G.Explore.Session = (() => {
       }
     }
 
-    /** Adds a yield object to the haul. boost = apply Gatherer passive and Forage. Returns a readable string. */
-    addYield(y, boost) {
+    /** What a yield object is worth now: { kind: n } (boost = the Gatherer passive and Forage apply). Pure: nothing is added. */
+    yieldOf(y, boost) {
       let mult = 1;
       if (boost) {
         if (
@@ -670,15 +671,41 @@ G.Explore.Session = (() => {
         if (this.boost && this.boost.until > this.t)
           mult += this.boost.mult - 1;
       }
+      const out = {};
+      for (const k in y) out[k] = Math.ceil(y[k] * mult - 1e-9);
+      return out;
+    }
+
+    /**
+     * Adds a yield object to the haul. boost = apply Gatherer passive and Forage. Returns a readable string, and leaves what was added in
+     * `lastYield` (the floating "+3 berries" of the screen reads it). The message that the haul is big enough is said once, when it is.
+     */
+    addYield(y, boost) {
+      const got = this.yieldOf(y, boost),
+        before = E().Objectives.haulUnits(this.res);
       const parts = [];
-      for (const k in y) {
-        const n = Math.ceil(y[k] * mult - 1e-9);
+      for (const k in got) {
+        const n = got[k];
         this.res[k] = (this.res[k] || 0) + n;
         parts.push(
           `${n} ${k === "rp" ? "research" : k === "balls" ? "Poké Ball" + (n > 1 ? "s" : "") : k}`,
         );
       }
+      this.lastYield = got;
+      const need = this.obj.haul.need;
+      if (before < need && E().Objectives.haulUnits(this.res) >= need)
+        this.say("The haul is big enough for the trail bonus: leave through the return gate.", "good");
       return parts.join(", ");
+    }
+
+    /** Floating "+3 berries" over a spot for what was just added (one line per kind, each a little higher). */
+    gainFx(got, x, y) {
+      let i = 0;
+      for (const k in got) {
+        if (!got[k]) continue;
+        this.fx({ t: "text", x, y: y - 26 - i * 14, text: `+${got[k]} ${E().Objectives.labelOf(k).toLowerCase()}`, color: E().Objectives.colorOf(k) });
+        i++;
+      }
     }
 
     // ---------------- the simulation ----------------
@@ -800,6 +827,7 @@ G.Explore.Session = (() => {
           C.sound("hidden");
           const s = this.addYield(hd.yield, false);
           this.say(`Found a hidden item: ${s}.`, "good");
+          this.gainFx(this.lastYield, (hd.tx + 0.5) * TS, (hd.ty + 0.5) * TS);
           this.fx({
             t: "twinkle",
             x: (hd.tx + 0.5) * TS,

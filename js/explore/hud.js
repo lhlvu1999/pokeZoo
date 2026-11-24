@@ -569,6 +569,8 @@ G.Explore.Hud = (() => {
     }
 
     // ---------- minimap + objectives + buttons (top-right) ----------
+    const haulOpen = (rs.haulUntil || 0) > sess.viewT;
+    const toggleHaul = () => (rs.haulUntil = haulOpen ? 0 : sess.viewT + 10); // the card of the haul stays 10 s, a second tap closes it
     const mx = w - M - sa.right - mmSize,
       my = M + sa.top + 3 + topOff;
     drawMinimap(ctx, mx, my, mmSize, sess, rs);
@@ -587,6 +589,20 @@ G.Explore.Hud = (() => {
         const oy = ry + 28 + i * 36;
         ctx.fillStyle = o.done ? "#5fe08a" : o.optional ? "#c9b0ff" : "#ffd23f";
         ctx.font = F(700, 12);
+        if (o.id === "haul") {
+          // the haul row: the title, the count (the generic line cut it off), a thin bar and what the team carries; a tap opens the details
+          const hv = G.Explore.Objectives.haul(sess);
+          const ic = Mk() && Mk().rowIcon(ctx, o, ox + 10, oy - 12, 16);
+          ctx.fillText(`${ic ? (o.done ? "✓ " : "") : o.done ? "✓ " : "○ "}${o.title}`, ox + 10 + (ic ? 20 : 0), oy);
+          ctx.textAlign = "right";
+          ctx.fillText(`${Math.min(hv.units, hv.need)}/${hv.need}`, ox + ow - 10, oy);
+          ctx.textAlign = "left";
+          bar(ctx, ox + 10, oy + 4, ow - 20, 3, o.progress, o.done ? "#5fe08a" : "#ffd23f");
+          haulChips(ctx, ox + 10, oy + 9, ow - 20, hv, true);
+          zn(ox, oy - 14, ow, 34);
+          addBtn(ox, oy - 14, ow, 34, toggleHaul, 0);
+          return;
+        }
         // the picture of the row (markers.js) replaces the circle; a done row keeps its tick in words (never the picture alone)
         const ic = Mk() && Mk().rowIcon(ctx, o, ox + 10, oy - 12, 16);
         ctx.fillText(
@@ -615,6 +631,7 @@ G.Explore.Hud = (() => {
         11,
       );
       if (Mk()) Mk().rowIcon(ctx, objs[0], mx + mmSize / 2 - pw / 2 - 9, ry - 8, 16); // the objective flag on the pill's corner
+      addBtn(mx, ry - 11, mmSize, 22, toggleHaul, 6); // a tap on the pill opens what the team carries
       ry += 22;
     }
     // retreat + pause
@@ -650,6 +667,7 @@ G.Explore.Hud = (() => {
     );
     addBtn(w - M - sa.right - rw, ry + bh + 6, rw, bh, () => press("pause"));
     ctx.textAlign = "left";
+    const belowButtons = ry + bh * 2 + 6 + 10;
 
     // ---------- supplies, sprint, abilities (bottom-right) ----------
     const sup = ["berries", "medicine", "bait", "tools", "balls"];
@@ -788,7 +806,143 @@ G.Explore.Hud = (() => {
       ctx.fillText(sh.text, w / 2, by + 20);
       ctx.globalAlpha = 1;
     }
+    // ---------- what the team carries (a tap on the haul row or the Haul pill; drawn last so its tap closes it) ----------
+    if (haulOpen) {
+      // the desktop card sits left of the objective list (the list stays readable); the phone's under its buttons
+      const cwid = compact ? Math.min(262, w - 2 * M - sa.left - sa.right) : 262,
+        cx = compact ? w - M - sa.right - cwid : w - M - sa.right - 240 - 10 - cwid,
+        cyy = compact ? belowButtons : my + mmSize + 8;
+      const hh = drawHaulCard(ctx, cx, cyy, cwid, sess, compact);
+      zn(cx, cyy, cwid, hh);
+      addBtn(cx, cyy, cwid, hh, toggleHaul, 0);
+    }
     ctx.restore();
+  }
+
+  // ---------------- the haul: what the team carries ----------------
+
+  /** The picture of one thing carried (the pack's, or a coloured dot where the pack has none: berries). */
+  function resPic(ctx, row, x, y, s) {
+    if (row.art && pic(ctx, row.art[0], row.art[1], x, y, s)) return;
+    ctx.fillStyle = row.color;
+    ctx.beginPath();
+    ctx.arc(x + s / 2, y + s / 2, s / 2 - 1, 0, 6.2832);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(10,18,38,.8)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  /** The chips of what is carried: a picture and the number, for every kind above zero, then the clues. Returns the width used. */
+  function haulChips(ctx, x, yTop, maxW, hv, nothingText) {
+    ctx.font = F(700, 10.5);
+    let cx = x;
+    const items = hv.rows.filter((r) => r.n > 0).map((r) => ({ row: r, n: r.n }));
+    if (hv.clues > 0) items.push({ row: { color: "#ffd5a0", art: ["icons", "res-clue"] }, n: hv.clues });
+    if (!items.length) {
+      if (nothingText) {
+        ctx.fillStyle = "#7f93bd";
+        ctx.font = F(500, 10.5);
+        ctx.fillText("Nothing gathered yet", x, yTop + 11);
+      }
+      return 0;
+    }
+    for (const it of items) {
+      const t = it.n > 99 ? "99+" : String(it.n),
+        cwid = 14 + ctx.measureText(t).width + 7;
+      if (cx + cwid > x + maxW) {
+        ctx.fillStyle = "#a9bde8";
+        ctx.fillText("…", cx, yTop + 11);
+        break;
+      }
+      resPic(ctx, it.row, cx, yTop, 12);
+      ctx.fillStyle = "#eaf2ff";
+      ctx.fillText(t, cx + 14, yTop + 10.5);
+      cx += cwid;
+    }
+    return cx - x;
+  }
+  /** The card of the haul: every kind carried with its picture, what counts toward the trail bonus, the clues, sightings and hidden items, and the rules. Returns its height. */
+  function drawHaulCard(ctx, x, y, w, sess, compact) {
+    const hv = G.Explore.Objectives.haul(sess);
+    const rows = hv.rows.filter((r) => r.n > 0);
+    const extras = [
+      hv.clues ? ["Clues", `${hv.clues} (${hv.clueSpecies} species)`] : null,
+      hv.sightings ? ["Rare sightings", String(hv.sightings)] : null,
+      hv.hidden ? ["Hidden items found", String(hv.hidden)] : null,
+      hv.sites ? ["Sites gathered", String(hv.sites)] : null,
+    ].filter(Boolean);
+    const keep = Math.round(C.REWARD.exhaustedKeep * 100);
+    const notes = [
+      `Counts toward the trail bonus: berries, herbs, ore, wood, Poké Balls and 1 per 10 coins (research is paid on top).`,
+      `Kept in full if you retreat; ${keep}% if the team runs out of energy.`,
+      `A gathered site may also turn up an evolution item: the report lists it when you are home.`,
+    ];
+    ctx.font = F(500, 10.5);
+    const noteLines = notes.flatMap((n) => wrap(ctx, n, w - 20));
+    const empty = !rows.length;
+    const emptyLines = empty ? wrap(ctx, "Nothing gathered yet. Berry bushes, herb patches, ore, timber and caches give resources; hidden items turn up as you walk over them.", w - 20) : [];
+    const h = 14 + 24 + 12 + (empty ? emptyLines.length * 13 + 4 : rows.length * 18) + (extras.length ? 6 + extras.length * 16 : 0) + 8 + noteLines.length * 13 + 12;
+    panel(ctx, x, y, w, h, hv.done ? "rgba(95,224,138,.7)" : "rgba(255,210,63,.6)");
+    ctx.textAlign = "left";
+    ctx.font = F(700, 12);
+    ctx.fillStyle = "#cfe2ff";
+    ctx.fillText("GATHERED THIS TRIP", x + 10, y + 20);
+    ctx.textAlign = "right";
+    ctx.fillStyle = hv.done ? "#5fe08a" : "#ffd23f";
+    ctx.fillText(`Haul ${Math.min(hv.units, hv.need)}/${hv.need}`, x + w - 10, y + 20);
+    ctx.textAlign = "left";
+    bar(ctx, x + 10, y + 26, w - 20, 5, Math.min(1, hv.units / hv.need), hv.done ? "#5fe08a" : "#ffd23f");
+    let yy = y + 50;
+    if (empty) {
+      ctx.fillStyle = "#a9bde8";
+      ctx.font = F(500, 10.5);
+      for (const ln of emptyLines) (ctx.fillText(ln, x + 10, yy), (yy += 13));
+      yy += 4;
+    }
+    for (const r of rows) {
+      resPic(ctx, r, x + 10, yy - 11, 14);
+      ctx.font = F(700, 11.5);
+      ctx.fillStyle = "#eaf2ff";
+      ctx.fillText(r.label, x + 30, yy);
+      ctx.textAlign = "right";
+      ctx.fillText(String(r.n), x + w - 10, yy);
+      ctx.textAlign = "left";
+      const sub = r.key === "coins" ? `${r.units} unit${r.units === 1 ? "" : "s"}` : r.key === "rp" ? "on top" : "";
+      if (sub) {
+        ctx.font = F(500, 10);
+        ctx.fillStyle = "#7f93bd";
+        const nw = ctx.measureText(String(r.n)).width;
+        ctx.textAlign = "right";
+        ctx.fillText(sub, x + w - 16 - nw, yy);
+        ctx.textAlign = "left";
+      }
+      yy += 18;
+    }
+    if (extras.length) {
+      yy += 2;
+      ctx.fillStyle = "rgba(160,190,255,.25)";
+      ctx.fillRect(x + 10, yy - 8, w - 20, 1);
+      yy += 6;
+      for (const [k, v] of extras) {
+        ctx.font = F(500, 11);
+        ctx.fillStyle = "#c9d8f6";
+        ctx.fillText(k, x + 10, yy);
+        ctx.textAlign = "right";
+        ctx.font = F(700, 11);
+        ctx.fillStyle = "#eaf2ff";
+        ctx.fillText(v, x + w - 10, yy);
+        ctx.textAlign = "left";
+        yy += 16;
+      }
+    }
+    yy += 2;
+    ctx.fillStyle = "rgba(160,190,255,.25)";
+    ctx.fillRect(x + 10, yy - 8, w - 20, 1);
+    yy += 6;
+    ctx.font = F(500, 10.5);
+    ctx.fillStyle = "#8da2cc";
+    for (const ln of noteLines) (ctx.fillText(ln, x + 10, yy), (yy += 13));
+    return h;
   }
 
   function fit(ctx, text, maxW) {
