@@ -1,0 +1,55 @@
+# Pokémon Park: manual playtest checklist
+
+Build under test: branch `cursor/park-social-trainer-card` (commit `3c785f06` and later). Push is deferred, everything is local.
+The park page is English only. Each bullet says what to do and what you should see. Mark `[x]` when it matches, and write down what you saw when it does not.
+
+## Open these first
+
+| What | URL |
+| --- | --- |
+| The park (a real new game, no dev tools) | <http://127.0.0.1:8765/dev-park.html> |
+| The park with Dev mode (sandbox save, DEV popup, scenarios) | <http://127.0.0.1:8765/dev-park.html?dev> |
+| PokéSurvivor (to play a run and see the link) | <http://127.0.0.1:8765/dev.html> |
+
+Server: `python3 -m http.server 8765 --bind 127.0.0.1` from the repository root (a tmux session called `park-static-server` is already running it). The park also works by double-clicking `dev-park.html` (file://).
+Viewports to try: a desktop window and a phone-sized one (390 x 844, browser devtools device mode).
+Dev mode opens with the red DEV ribbon (or Ctrl+Shift+D). Its **Scenarios** tab loads ready-made saves (Fresh, Mid, Late, Nursery lab, Link lab, Shiny lab, Request lab, Research lab, Legend lab, Bond lab). Its sandbox never touches your real save.
+
+## Without Dev mode: a new game
+
+- [ ] **New game.** Open the park as a guest, pick a starter. The bar has seven launchers (Park, Residents, Expedition, Evolve, Pokédex, Bag, Edit) and no eighth.
+- [ ] **Welcome Center inherited.** Open the resources strip at the right end of the bar (coins, rank), then Park: the Meadow already has a Welcome Center. Land shows 2 of 4 used; upkeep 2 coins a day. The Park launcher shows a "visitors waiting" badge.
+- [ ] **Visitors.** In the Park popup the Visitors card lists 2 requests. Complete one (for example feed a berry), claim it: coins, research and reputation arrive and a new idea replaces it. The first reroll of the day is free, the next costs coins.
+- [ ] **Land and buildings.** Open Land and buildings: eight buildings are offered (the Welcome Center is built). Build a Berry Garden and a Care Center; the next one is refused with "no free land (4/4 slots used)". Expand the park (size 1) and see the map grow without moving what was there.
+
+## Dev mode scenarios (open `?dev`, DEV popup, Scenarios tab)
+
+- [ ] **Nursery.** Load "Nursery lab". Pair two friendly residents in the Nursery card, see the egg, speed it up with care or the dev clock, hatch it: the newborn shows its inherited trait and a history line.
+- [ ] **Link supplies.** Load "Link lab" (Tools tab, Survivor link section: it plays the Survivor side with a fake save). Record a 5-minute run: a delivery of coins, berries and research appears in the park and is claimed once. For the real thing: in `dev.html` sign in with a local account (not a guest, guests leave no delivery), finish a run of 2+ minutes, then open the park from the Sanctuary button.
+- [ ] **Fairness.** In a Survivor run nothing from the park helps (no stats, items, coins or luck); the run summary only says what was sent.
+- [ ] **Shinies.** Load "Shiny lab". Force a shiny trip, see the gold star in the catch scene, catch it: it keeps its star in the roster and the Pokédex records it. The Shiny Sign meter resets when a shiny appears.
+- [ ] **Legends trust.** Load "Legend lab". Start a trail from the Legends card, finish its steps, play the three-round trust scene and place the Guardian shrine in the edit mode: the guardian moves in, never evolves, can rest in Storage but is never released.
+- [ ] **Research node.** Load "Research lab". Open the Research Lab card, buy a tier 1 node: its effect shows in the numbers (for example comfort or cooldowns) and the price is `base x 9`.
+- [ ] **Staff and season.** Resources tab: set the rank to 3. Open the resources strip (Account popup): hire a Specialist (coins leave once, upkeep a day afterwards). The season card names the month's migrants and a conservation spotlight; complete it and claim the reward.
+- [ ] **Bond dialogue.** Load "Bond lab". In a resident's profile press Make partner (the heart appears on the card and in the scene), press Talk: a speech bubble appears over the Pokémon. Raise a friendship to the next tier: a short bond moment opens once, Esc skips it. The Account popup has the "Dialogue moments" switch.
+
+## Trainer card and facilities
+
+- [ ] **Trainer card.** Account popup, Trainer card, Open. Save a name and a motto (Enter works), put 2 Pokémon on show, pick the title "Newcomer" or any earned one. Under Share pick a park: a `PPK1-...` code and its snapshot appear; Copy code answers "Code copied" and Save picture downloads a PNG.
+- [ ] **Read a code.** Paste your own code in Look at a code and press Look: the card appears and nothing in your game changed. Press Keep: it is in the Trainer book (8 at most). Paste `PPK1-abc`: a plain refusal.
+- [ ] **Facilities.** Set rank 3 and plenty of coins, size 7. Build the Training Yard, Workshop, Conservation Office and Trade Station (the sixth land slot is the policy-B slot). Each has its own plot on the map. In a profile press Practise: +14 experience, stamina -3; pressing again says "has practised today". Open the Workshop popup: crafts cost 20% less. In Storage the release dialog names the Conservation Office (+25% research). The Welcome Center plus the Station gives a fifth request on the board.
+- [ ] **Land switch.** DEV popup, Parks & time, Land policy: press A, then C, then B. The Land numbers change, a park over the limit is reported and not deleted, and a reload is back at B.
+
+## Evolution achievements (spot-check any 3 of the last twelve)
+
+Use the DEV popup, Pokémon tab, to create the species, and the Evolution tab to see what is missing.
+
+- [ ] **Meltan (808).** Profile card "Evolution milestones": Share candy costs 3 berries each, the counter goes up to 40, then Melmetal is offered.
+- [ ] **Milcery (868).** Needs a Care Center and a sweet (Resources tab, give items). Spin it: "spun a sweet swirl", then Alcremie is offered; the sweet is still in the bag.
+- [ ] **Kubfu (891) or Inkay (686).** Kubfu shows "Tower of Darkness 0 of 3" and "Tower of Waters 0 of 3"; finish expeditions from a Cave or a Lake park to fill them. An Inkay practising at the Training Yard between 21:00 and 05:00 on your clock earns "Topsy-turvy" (to test by day, set the DEV clock).
+
+## Always
+
+- [ ] **Phone width.** At 390 px wide no popup scrolls sideways and every button is at least 44 px tall.
+- [ ] **No console errors** during any of the above (browser devtools, Console).
+- [ ] **What's new.** The Account popup ends with "What's new in the park": the newest entry is open, the others are folded.
