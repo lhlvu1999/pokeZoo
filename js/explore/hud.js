@@ -569,8 +569,7 @@ G.Explore.Hud = (() => {
     }
 
     // ---------- minimap + objectives + buttons (top-right) ----------
-    const haulOpen = (rs.haulUntil || 0) > sess.viewT;
-    const toggleHaul = () => (rs.haulUntil = haulOpen ? 0 : sess.viewT + 10); // the card of the haul stays 10 s, a second tap closes it
+    const togglePocket = () => press("pocket"); // the Pocket panel: the Pocket button, the I key, or a tap on the haul line
     const mx = w - M - sa.right - mmSize,
       my = M + sa.top + 3 + topOff;
     drawMinimap(ctx, mx, my, mmSize, sess, rs);
@@ -600,7 +599,7 @@ G.Explore.Hud = (() => {
           bar(ctx, ox + 10, oy + 4, ow - 20, 3, o.progress, o.done ? "#5fe08a" : "#ffd23f");
           haulChips(ctx, ox + 10, oy + 9, ow - 20, hv, true);
           zn(ox, oy - 14, ow, 34);
-          addBtn(ox, oy - 14, ow, 34, toggleHaul, 0);
+          addBtn(ox, oy - 14, ow, 34, togglePocket, 0);
           return;
         }
         // the picture of the row (markers.js) replaces the circle; a done row keeps its tick in words (never the picture alone)
@@ -631,7 +630,7 @@ G.Explore.Hud = (() => {
         11,
       );
       if (Mk()) Mk().rowIcon(ctx, objs[0], mx + mmSize / 2 - pw / 2 - 9, ry - 8, 16); // the objective flag on the pill's corner
-      addBtn(mx, ry - 11, mmSize, 22, toggleHaul, 6); // a tap on the pill opens what the team carries
+      addBtn(mx, ry - 11, mmSize, 22, togglePocket, 6); // a tap on the pill opens the Pocket
       ry += 22;
     }
     // retreat + pause
@@ -667,10 +666,9 @@ G.Explore.Hud = (() => {
     );
     addBtn(w - M - sa.right - rw, ry + bh + 6, rw, bh, () => press("pause"));
     ctx.textAlign = "left";
-    const belowButtons = ry + bh * 2 + 6 + 10;
 
     // ---------- supplies, sprint, abilities (bottom-right) ----------
-    const sup = ["berries", "medicine", "bait", "tools", "balls"];
+    let pocketBtn = null;
     let bx2 = w - M - sa.right,
       by2 = h - M - sa.bottom;
     // Space the thumb buttons take on the right (the prompt and the supply chips stay clear of it).
@@ -691,36 +689,15 @@ G.Explore.Hud = (() => {
         by2 - r * 2,
         r * 2,
       );
-      // supply chips: a row above the prompt, left side
-      let cxs = M + sa.left,
-        cys = h - M - sa.bottom - (portrait ? 118 : 78);
-      for (const k of sup) {
-        const n = sess.supplies[k];
-        const wv = drawChip(ctx, cxs, cys, 52, 28, k, n, C.SUPPLIES[k].key, false, sess);
-        cxs += wv + 5;
-        if (cxs > w - thumbW - 60) {
-          cxs = M + sa.left;
-          cys -= 32;
-        }
-      }
+      // the Pocket button: above the prompt, left side (what the team carries, and what it gathered)
+      const pbw = pocketBtnW(ctx, "");
+      pocketBtn = { x: M + sa.left, y: h - M - sa.bottom - (portrait ? 118 : 78) + 4, w: pbw, h: 32 };
+      drawPocketButton(ctx, pocketBtn, sess, "", togglePocket);
     } else {
       drawSprintButton(ctx, sess, bx2 - 56, by2 - 56, 56);
-      let cxs = bx2 - 64;
-      for (const k of sup.slice().reverse()) {
-        const wv = drawChip(
-          ctx,
-          cxs - 100,
-          by2 - 30,
-          100,
-          30,
-          k,
-          sess.supplies[k],
-          C.SUPPLIES[k].key,
-          true,
-          sess,
-        );
-        cxs -= wv + 6;
-      }
+      const pbw = pocketBtnW(ctx, "I");
+      pocketBtn = { x: bx2 - 64 - pbw, y: by2 - 32, w: pbw, h: 32 };
+      drawPocketButton(ctx, pocketBtn, sess, "I", togglePocket);
     }
 
     // ---------- prompt ----------
@@ -806,20 +783,12 @@ G.Explore.Hud = (() => {
       ctx.fillText(sh.text, w / 2, by + 20);
       ctx.globalAlpha = 1;
     }
-    // ---------- what the team carries (a tap on the haul row or the Haul pill; drawn last so its tap closes it) ----------
-    if (haulOpen) {
-      // the desktop card sits left of the objective list (the list stays readable); the phone's under its buttons
-      const cwid = compact ? Math.min(262, w - 2 * M - sa.left - sa.right) : 262,
-        cx = compact ? w - M - sa.right - cwid : w - M - sa.right - 240 - 10 - cwid,
-        cyy = compact ? belowButtons : my + mmSize + 8;
-      const hh = drawHaulCard(ctx, cx, cyy, cwid, sess, compact);
-      zn(cx, cyy, cwid, hh);
-      addBtn(cx, cyy, cwid, hh, toggleHaul, 0);
-    }
+    // ---------- the Pocket panel: drawn last, so its rows and its close button win over everything under them ----------
+    if (sess.pocketOpen() && pocketBtn) drawPocket(ctx, sess, { w, h, sa, M, compact, btn: pocketBtn, close: togglePocket });
     ctx.restore();
   }
 
-  // ---------------- the haul: what the team carries ----------------
+  // ---------------- the Pocket: what the team carries in, and what it gathered ----------------
 
   /** The picture of one thing carried (the pack's, or a coloured dot where the pack has none: berries). */
   function resPic(ctx, row, x, y, s) {
@@ -861,88 +830,229 @@ G.Explore.Hud = (() => {
     }
     return cx - x;
   }
-  /** The card of the haul: every kind carried with its picture, what counts toward the trail bonus, the clues, sightings and hidden items, and the rules. Returns its height. */
-  function drawHaulCard(ctx, x, y, w, sess, compact) {
-    const hv = G.Explore.Objectives.haul(sess);
-    const rows = hv.rows.filter((r) => r.n > 0);
-    const extras = [
-      hv.clues ? ["Clues", `${hv.clues} (${hv.clueSpecies} species)`] : null,
-      hv.sightings ? ["Rare sightings", String(hv.sightings)] : null,
-      hv.hidden ? ["Hidden items found", String(hv.hidden)] : null,
-      hv.sites ? ["Sites gathered", String(hv.sites)] : null,
-    ].filter(Boolean);
-    const keep = Math.round(C.REWARD.exhaustedKeep * 100);
-    const notes = [
-      `Counts toward the trail bonus: berries, herbs, ore, wood, Poké Balls and 1 per 10 coins (research is paid on top).`,
-      `Kept in full if you retreat; ${keep}% if the team runs out of energy.`,
-      `A gathered site may also turn up an evolution item: the report lists it when you are home.`,
-    ];
-    ctx.font = F(500, 10.5);
-    const noteLines = notes.flatMap((n) => wrap(ctx, n, w - 20));
-    const empty = !rows.length;
-    const emptyLines = empty ? wrap(ctx, "Nothing gathered yet. Berry bushes, herb patches, ore, timber and caches give resources; hidden items turn up as you walk over them.", w - 20) : [];
-    const h = 14 + 24 + 12 + (empty ? emptyLines.length * 13 + 4 : rows.length * 18) + (extras.length ? 6 + extras.length * 16 : 0) + 8 + noteLines.length * 13 + 12;
-    panel(ctx, x, y, w, h, hv.done ? "rgba(95,224,138,.7)" : "rgba(255,210,63,.6)");
-    ctx.textAlign = "left";
+  /** The Pocket button's width: the bag, the word and, on a keyboard, the key. */
+  function pocketBtnW(ctx, hint) {
     ctx.font = F(700, 12);
-    ctx.fillStyle = "#cfe2ff";
-    ctx.fillText("GATHERED THIS TRIP", x + 10, y + 20);
-    ctx.textAlign = "right";
-    ctx.fillStyle = hv.done ? "#5fe08a" : "#ffd23f";
-    ctx.fillText(`Haul ${Math.min(hv.units, hv.need)}/${hv.need}`, x + w - 10, y + 20);
+    return 12 + 18 + ctx.measureText("Pocket").width + (hint ? 8 + ctx.measureText(hint).width + 8 : 6);
+  }
+  /** The bag: the pack's picture when it has one, a small satchel in code otherwise. */
+  function drawBag(ctx, x, y, s) {
+    if (pic(ctx, "icons", "bag", x, y, s)) return;
+    ctx.fillStyle = "#b9814a";
+    rr(ctx, x + 2, y + s * 0.3, s - 4, s * 0.62, 3);
+    ctx.fill();
+    ctx.fillStyle = "#8a5a2c";
+    rr(ctx, x + 2, y + s * 0.18, s - 4, s * 0.3, 3);
+    ctx.fill();
+    ctx.fillStyle = "#ffd23f";
+    ctx.fillRect(x + s / 2 - 2, y + s * 0.42, 4, 4);
+  }
+  /** The Pocket button: a bag and the word (gold edge while the panel is open); a tap or a click toggles the panel. */
+  function drawPocketButton(ctx, b, sess, hint, toggle) {
+    const open = sess.pocketOpen();
+    zn(b.x, b.y, b.w, b.h);
+    rr(ctx, b.x, b.y, b.w, b.h, 8);
+    ctx.fillStyle = open ? "rgba(60,44,6,.88)" : "rgba(10,18,38,.8)";
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = open ? "#ffd23f" : "#9fd0ff";
+    ctx.stroke();
+    drawBag(ctx, b.x + 8, b.y + (b.h - 18) / 2, 18);
+    ctx.font = F(700, 12);
     ctx.textAlign = "left";
-    bar(ctx, x + 10, y + 26, w - 20, 5, Math.min(1, hv.units / hv.need), hv.done ? "#5fe08a" : "#ffd23f");
-    let yy = y + 50;
-    if (empty) {
-      ctx.fillStyle = "#a9bde8";
-      ctx.font = F(500, 10.5);
-      for (const ln of emptyLines) (ctx.fillText(ln, x + 10, yy), (yy += 13));
-      yy += 4;
+    ctx.fillStyle = "#eaf2ff";
+    ctx.fillText("Pocket", b.x + 30, b.y + b.h / 2 + 4);
+    if (hint) {
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = F(700, 10);
+      ctx.fillText(hint, b.x + b.w - 6 - ctx.measureText(hint).width - 2, b.y + b.h / 2 + 4);
     }
-    for (const r of rows) {
-      resPic(ctx, r, x + 10, yy - 11, 14);
-      ctx.font = F(700, 11.5);
-      ctx.fillStyle = "#eaf2ff";
-      ctx.fillText(r.label, x + 30, yy);
-      ctx.textAlign = "right";
-      ctx.fillText(String(r.n), x + w - 10, yy);
+    // a pulsing amber dot while the team is low on energy and something in the pocket could help
+    const low = sess.pool < sess.poolMax * C.STAMINA.lowFrac && (sess.supplies.berries > 0 || sess.supplies.medicine > 0);
+    if (low && !open) {
+      ctx.fillStyle = "#ffb347";
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(sess.viewT * 6);
+      ctx.beginPath();
+      ctx.arc(b.x + b.w - 3, b.y + 3, 5, 0, 6.2832);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    addBtn(b.x, b.y, b.w, b.h, toggle, 4);
+  }
+
+  /**
+   * The Pocket panel: one place for what the team carries in (supplies, tapped to use; the team energy and what weighs on it) and what it
+   * gathered on this trip (Objectives.haul), with the rules under both. Two columns when there is room (desktop, a phone on its side),
+   * one on a portrait phone; the rules are dropped when the screen is too short for them.
+   */
+  function drawPocket(ctx, sess, o) {
+    const { w, h, sa, M, compact, btn } = o;
+    const pk = G.Explore.Objectives.pocket(sess),
+      hv = pk.gathered,
+      two = w >= 600,
+      pw = Math.max(200, Math.min(two ? 560 : 300, w - 2 * M - sa.left - sa.right)),
+      colW = two ? (pw - 30) / 2 : pw - 20;
+    const keep = Math.round(C.REWARD.exhaustedKeep * 100);
+    const T = (x, y, t, font, col, align) => {
+      ctx.font = font;
+      ctx.fillStyle = col;
+      ctx.textAlign = align || "left";
+      ctx.fillText(t, x, y);
       ctx.textAlign = "left";
-      const sub = r.key === "coins" ? `${r.units} unit${r.units === 1 ? "" : "s"}` : r.key === "rp" ? "on top" : "";
-      if (sub) {
-        ctx.font = F(500, 10);
-        ctx.fillStyle = "#7f93bd";
-        const nw = ctx.measureText(String(r.n)).width;
-        ctx.textAlign = "right";
-        ctx.fillText(sub, x + w - 16 - nw, yy);
-        ctx.textAlign = "left";
-      }
-      yy += 18;
+    };
+    const rowH = compact ? 22 : 32;
+
+    // each block is a list of lines { h, draw(x, y, w) }: measured first, drawn once the panel's size is known
+    const carried = [{ h: 20, draw: (x, y) => T(x, y + 14, "CARRIED IN", F(700, 11.5), "#cfe2ff") }];
+    const e = pk.carried.energy;
+    carried.push({
+      h: 24,
+      draw: (x, y, cw) => {
+        T(x, y + 11, "Team energy", F(500, 11.5), "#c9d8f6");
+        T(x + cw, y + 11, `${e.n}/${e.max}`, F(700, 11.5), e.low ? "#ff9c8a" : "#eaf2ff", "right");
+        bar(ctx, x, y + 16, cw, 4, e.max ? e.n / e.max : 0, e.low ? "#ff6b5e" : "#5fe08a");
+      },
+    });
+    for (const r of pk.carried.supplies)
+      carried.push({
+        h: rowH,
+        draw: (x, y, cw) => {
+          const usable = r.use && r.n > 0;
+          if (usable) {
+            rr(ctx, x, y + 1, cw, rowH - 2, 7);
+            ctx.fillStyle = "rgba(159,208,255,.1)";
+            ctx.fill();
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = "rgba(159,208,255,.7)";
+            ctx.stroke();
+            addBtn(x, y, cw, rowH, () => press("item", r.key), 0);
+          }
+          ctx.globalAlpha = r.n > 0 ? 1 : 0.5;
+          resPic(ctx, r, x + 6, y + (compact ? 4 : 5), 14);
+          T(x + 26, y + (compact ? 15 : 16), r.label, F(700, 11.5), "#eaf2ff");
+          T(x + cw - 8, y + (compact ? 15 : 16), String(r.n), F(700, 11.5), "#eaf2ff", "right");
+          if (r.hotkey && !compact) {
+            ctx.font = F(700, 11.5);
+            T(x + cw - 18 - ctx.measureText(String(r.n)).width, y + 16, r.hotkey, F(700, 10), "#ffd23f", "right");
+          }
+          if (!compact) T(x + 26, y + 27, r.text, F(500, 10), "#7f93bd");
+          ctx.globalAlpha = 1;
+        },
+      });
+    for (const l of pk.carried.load)
+      carried.push({
+        h: 16,
+        draw: (x, y, cw) => {
+          T(x, y + 12, l.text, F(700, 11), "#ffb347");
+          T(x + cw, y + 12, `speed -${Math.round((1 - l.speed) * 100)}%`, F(500, 10.5), "#ffb347", "right");
+        },
+      });
+
+    const rows = hv.rows.filter((r) => r.n > 0),
+      extras = [
+        hv.clues ? ["Clues", `${hv.clues} (${hv.clueSpecies} species)`] : null,
+        hv.sightings ? ["Rare sightings", String(hv.sightings)] : null,
+        hv.hidden ? ["Hidden items found", String(hv.hidden)] : null,
+        hv.sites ? ["Sites gathered", String(hv.sites)] : null,
+      ].filter(Boolean);
+    const gathered = [
+      {
+        h: 20,
+        draw: (x, y, cw) => {
+          T(x, y + 14, "GATHERED THIS TRIP", F(700, 11.5), "#cfe2ff");
+          T(x + cw, y + 14, `Haul ${Math.min(hv.units, hv.need)}/${hv.need}`, F(700, 11.5), hv.done ? "#5fe08a" : "#ffd23f", "right");
+        },
+      },
+      { h: 12, draw: (x, y, cw) => bar(ctx, x, y + 2, cw, 5, Math.min(1, hv.units / hv.need), hv.done ? "#5fe08a" : "#ffd23f") },
+    ];
+    if (!rows.length) {
+      ctx.font = F(500, 10.5);
+      const lines = wrap(ctx, "Nothing gathered yet. Berry bushes, herb patches, ore, timber and caches give resources; hidden items turn up as you walk over them.", colW);
+      gathered.push({ h: lines.length * 13 + 4, draw: (x, y) => lines.forEach((ln, i) => T(x, y + 11 + i * 13, ln, F(500, 10.5), "#a9bde8")) });
     }
+    for (const r of rows)
+      gathered.push({
+        h: 18,
+        draw: (x, y, cw) => {
+          resPic(ctx, r, x + 2, y + 2, 14);
+          T(x + 22, y + 13, r.label, F(700, 11.5), "#eaf2ff");
+          T(x + cw - 2, y + 13, String(r.n), F(700, 11.5), "#eaf2ff", "right");
+          const sub = r.key === "coins" ? `${r.units} unit${r.units === 1 ? "" : "s"}` : r.key === "rp" ? "on top" : "";
+          if (sub) {
+            ctx.font = F(700, 11.5);
+            T(x + cw - 8 - ctx.measureText(String(r.n)).width, y + 13, sub, F(500, 10), "#7f93bd", "right");
+          }
+        },
+      });
     if (extras.length) {
-      yy += 2;
-      ctx.fillStyle = "rgba(160,190,255,.25)";
-      ctx.fillRect(x + 10, yy - 8, w - 20, 1);
-      yy += 6;
-      for (const [k, v] of extras) {
-        ctx.font = F(500, 11);
-        ctx.fillStyle = "#c9d8f6";
-        ctx.fillText(k, x + 10, yy);
-        ctx.textAlign = "right";
-        ctx.font = F(700, 11);
-        ctx.fillStyle = "#eaf2ff";
-        ctx.fillText(v, x + w - 10, yy);
-        ctx.textAlign = "left";
-        yy += 16;
-      }
+      gathered.push({ h: 8, draw: (x, y, cw) => ((ctx.fillStyle = "rgba(160,190,255,.25)"), ctx.fillRect(x, y + 3, cw, 1)) });
+      for (const [k, v] of extras)
+        gathered.push({
+          h: 16,
+          draw: (x, y, cw) => {
+            T(x, y + 11, k, F(500, 11), "#c9d8f6");
+            T(x + cw, y + 11, v, F(700, 11), "#eaf2ff", "right");
+          },
+        });
     }
-    yy += 2;
-    ctx.fillStyle = "rgba(160,190,255,.25)";
-    ctx.fillRect(x + 10, yy - 8, w - 20, 1);
-    yy += 6;
+
     ctx.font = F(500, 10.5);
-    ctx.fillStyle = "#8da2cc";
-    for (const ln of noteLines) (ctx.fillText(ln, x + 10, yy), (yy += 13));
-    return h;
+    const notes = [
+      "Gathered goods count toward the trail bonus: berries, herbs, ore, wood, Poké Balls and 1 per 10 coins (research is paid on top).",
+      `Retreat keeps everything you gathered; if the team runs out of energy you keep ${keep}%.`,
+      "What you carry in is charged when the trip ends, only for what you used (the field kit is free).",
+      "A gathered site may also turn up an evolution item: the report lists it when you are home.",
+    ].flatMap((n) => wrap(ctx, n, pw - 20));
+    const sum = (a) => a.reduce((t, l) => t + l.h, 0);
+    const bodyH = two ? Math.max(sum(carried), sum(gathered)) : sum(carried) + 12 + sum(gathered);
+    const head = 34;
+    let notesH = notes.length * 13 + 12;
+    const room = h - 2 * (M + 4) - sa.top - sa.bottom;
+    if (head + bodyH + 16 + notesH > room) notesH = 0;
+    const ph = head + bodyH + 12 + notesH;
+
+    // where: beside the Pocket button on a desktop; centred on a phone (it covers the thumb buttons only while it is open)
+    const px = !compact && two ? w - M - sa.right - pw : Math.round((w - pw) / 2 + (sa.left - sa.right) / 2),
+      py = !compact && two ? Math.max(M + sa.top, Math.min(btn.y - 8, h - sa.bottom - 108) - ph) : Math.max(M + sa.top + 4, Math.round((h - ph) / 2));
+    rr(ctx, px, py, pw, ph, 10);
+    ctx.fillStyle = "rgb(8,14,30)"; // opaque: the world under it must not show through the text
+    ctx.fill();
+    panel(ctx, px, py, pw, ph, "rgba(255,210,63,.65)");
+    zn(px, py, pw, ph);
+    addBtn(px, py, pw, ph, () => {}, 0); // the panel takes the taps on it (the rows and the close button, registered after, win)
+    T(px + 12, py + 22, "POCKET", F(700, 13), "#ffffff");
+    drawBag(ctx, px + 12 + ctx.measureText("POCKET").width + 8, py + 8, 18);
+    const cx = px + pw - 30;
+    rr(ctx, cx, py + 6, 24, 24, 6);
+    ctx.fillStyle = "rgba(255,255,255,.1)";
+    ctx.fill();
+    T(cx + 12, py + 23, "×", F(700, 16), "#eaf2ff", "center");
+    addBtn(cx, py + 6, 24, 24, o.close, 8);
+    const run = (list, x, y, cw) => {
+      for (const l of list) {
+        l.draw(x, y, cw);
+        y += l.h;
+      }
+      return y;
+    };
+    const gx = px + (two ? 20 + colW : 10);
+    run(carried, px + 10, py + head, colW);
+    if (two) {
+      ctx.fillStyle = "rgba(160,190,255,.25)";
+      ctx.fillRect(px + 10 + colW + 5, py + head, 1, bodyH);
+    } else {
+      const y = py + head + sum(carried) + 5;
+      ctx.fillStyle = "rgba(160,190,255,.25)";
+      ctx.fillRect(px + 10, y, colW, 1);
+    }
+    run(gathered, gx, two ? py + head : py + head + sum(carried) + 12, colW);
+    if (notesH) {
+      const y0 = py + head + bodyH + 8;
+      ctx.fillStyle = "rgba(160,190,255,.25)";
+      ctx.fillRect(px + 10, y0 - 3, pw - 20, 1);
+      notes.forEach((ln, i) => T(px + 10, y0 + 11 + i * 13, ln, F(500, 10.5), "#8da2cc"));
+    }
+    return ph;
   }
 
   function fit(ctx, text, maxW) {
@@ -964,43 +1074,6 @@ G.Explore.Hud = (() => {
     }
     if (cur) lines.push(cur);
     return lines;
-  }
-
-  // The picture of a supply chip: [group, id] (berries have none in the pack)
-  const SUPPLY_ART = { medicine: ["icons", "res-medicine"], bait: ["icons", "res-bait"], tools: ["icons", "res-tool"], balls: ["items", "ball-poke"] };
-  /** A supply chip (clickable for berries / medicine / bait). Returns its width. */
-  function drawChip(ctx, x, y, wmin, h, id, n, key, wide, sess) {
-    const def = C.SUPPLIES[id];
-    ctx.font = F(700, 12);
-    const label = wide
-      ? `${def.label} ${n}`
-      : `${def.short} ${n}`;
-    const art = SUPPLY_ART[id],
-      iw = art && has(art[0], art[1]) ? h - 8 + 4 : 0; // room for the picture
-    const w = Math.max(wmin, ctx.measureText(label).width + (key ? 30 : 16) + iw);
-    zn(x, y, w, h);
-    const clickable = ["berries", "medicine", "bait"].includes(id) && n > 0;
-    rr(ctx, x, y, w, h, 8);
-    ctx.fillStyle = n > 0 ? "rgba(10,18,38,.8)" : "rgba(10,18,38,.45)";
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = clickable ? "#9fd0ff" : "rgba(160,190,255,.3)";
-    ctx.stroke();
-    ctx.fillStyle = n > 0 ? "#eaf2ff" : "#7d8bab";
-    ctx.textAlign = "left";
-    if (iw) {
-      ctx.globalAlpha = n > 0 ? 1 : 0.5;
-      pic(ctx, art[0], art[1], x + 5, y + 4, h - 8);
-      ctx.globalAlpha = 1;
-    }
-    ctx.fillText(label, x + 8 + iw, y + h / 2 + 4);
-    if (key) {
-      ctx.fillStyle = "#ffd23f";
-      ctx.font = F(700, 10);
-      ctx.fillText(key, x + w - 14, y + h / 2 + 4);
-    }
-    if (clickable) addBtn(x, y, w, h, () => press("item", id));
-    return w;
   }
 
   function drawSprintButton(ctx, sess, x, y, s) {

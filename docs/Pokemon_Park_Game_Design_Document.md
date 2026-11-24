@@ -587,7 +587,8 @@ One leader is controlled; the other two follow in a trail behind it with simple 
 | **Interact** (gather, clear, rest, approach, leave) | E, Space, or Enter                                         | Tap the prompt box at the bottom                   | A                         |
 | **Ability of member 1 / 2 / 3**                     | 1 / 2 / 3 (or click the button)                            | Ability buttons                                    | X / Y / B                 |
 | **Switch leader**                                   | Tab                                                        | Tap a member card                                  | Left bumper               |
-| **Eat a berry / use medicine / drop bait**          | B / M / T (or click the supply chip)                       | Supply chips                                       | Right bumper eats a berry |
+| **Eat a berry / use medicine / drop bait**          | B / M / T (or click the row in the Pocket)                 | Tap the row in the Pocket                          | Right bumper eats a berry |
+| **Open or close the Pocket**                        | I (or click the Pocket button, or the haul line)           | Pocket button, or the Haul pill                    |                           |
 | **Retreat**                                         | R twice within 3 seconds (the first press asks to confirm) | Retreat button (tap twice)                         | Back / Select twice       |
 
 #### 5.6.3 Stamina and supplies
@@ -616,6 +617,13 @@ Stamina has two layers. The **team energy pool** is spent by travel and actions 
 | **Poké Balls** | Used by the encounter resolver (the catch scene), not by the walk itself. The walk knows the total; the park packs and charges the tiers (see 5.4).                          | Consumed by the park's catch scene; reported back in the result. |
 
 Resources found: Berries, Herbs, Ore, Wood, Coins, Poké Balls, and Research Points. Supplies are passed in at the start and reported back with what was used.
+
+**The Pocket** (`hud.js` `drawPocket`, numbers from the pure `Objectives.pocket(sess)`; open state `session.pocketOpen()`, render-only and never saved, `C.POCKET.openFor` = 15 s). One panel answers "what do we have?" during the walk, in two parts:
+
+- **Carried in**: the five supplies with their count (a row is tapped to use it: berries, medicine and bait, the same `item` input as B / M / T; tools are spent by obstacles and balls by the catch scene), the team energy bar, and what weighs on the team with its speed cost (an injured Pokémon on the back -15%, Tired -12%, Worn out -40%). What was brought is charged when the trip ends, only for what was used (the free field kit is not charged).
+- **Gathered this trip**: exactly `Objectives.haul(sess)`: every kind picked up with its count (coins also as haul units, research marked "on top"), clues (and species), rare sightings, hidden items and sites gathered, and the bar of the haul (the trail bonus line). Evolution items are not shown: they are rolled when the trip ends and listed in the report.
+- **Rules under it** (the same numbers as the result): gathered goods count toward the trail bonus (berries, herbs, ore, wood, balls, 1 per 10 coins; research on top), a retreat keeps everything gathered, running out of energy keeps `REWARD.exhaustedKeep` (75%).
+- **Entry**: a Pocket button (a bag and the word; "I" on a keyboard) replaces the old row of supply chips, so the phone bar has one control instead of five; a pulsing dot on it says the team is low on energy and a berry or medicine could help. A tap on the haul line of the objectives (the Haul pill on a phone) opens the same panel. It has a close button, closes after 15 s without a use, and never pauses the walk. Desktop: two columns beside the button; a phone: centred (two columns on its side, one in portrait), the rules dropped if the screen is too short.
 
 #### 5.6.4 Roles and abilities
 

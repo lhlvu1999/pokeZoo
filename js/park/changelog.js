@@ -11,9 +11,11 @@ G.Park.Changelog = [
     title: "Walk: see what you gather",
     new: [
       "A pickup now floats \"+3 berries\" (or herbs, ore, wood, coins, Poké Balls, research) where it happens, and the gather prompt says what the site will give, Gatherer bonus included.",
-      "The haul line of the objectives shows its count (4/6), a thin bar and a chip for each kind carried. Tap it (on a phone, tap the Haul pill) to open a card with every kind, the clues, rare sightings, hidden items and sites gathered, and what counts toward the trail bonus; tap again to close it.",
+      "The haul line of the objectives shows its count (4/6), a thin bar and a chip for each kind gathered.",
+      "A Pocket button (key I) opens one panel with what the team carries in (berries, medicine, bait, tools, Poké Balls, the team energy and what slows it) and what it gathered this trip (every kind, clues, sightings, hidden items, sites), with the trail bonus, retreat and exhausted rules under it. Tap a berry, medicine or bait row to use it. Tapping the haul line opens the same panel.",
       "The log says once when the haul is big enough for the trail bonus.",
     ],
+    chg: ["The row of supply chips at the bottom of the walk is gone: the Pocket holds them (the B, M and T keys work as before)."],
   },
   {
     d: "2026-11-23",

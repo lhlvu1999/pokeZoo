@@ -4384,7 +4384,7 @@ async function main() {
         }));
       alive =
         alive &&
-        (await step("the walk shows what is gathered: a pickup floats \"+N resource\", the haul row lists what is carried, and a tap on the haul row (desktop) or the Haul pill (phone) opens the card of the haul", async () => {
+        (await step("the walk's Pocket: a pickup floats \"+N resource\", the haul line lists what is gathered, and the Pocket button (or a tap on the haul line) opens one panel with what the team carries in and what it gathered; a supply is used from it and the close button closes it", async () => {
           await page.goto(base + "dev-explore.html?biome=forest&seed=7&auto=1&reveal=1", { waitUntil: "load", timeout: TIMEOUT });
           await waitFor(() => window.__explore && window.__explore.session, "the walk");
           await ev(() => {
@@ -4395,11 +4395,14 @@ async function main() {
               const q = String(t);
               if (window.__ft.texts.length < 4000) window.__ft.texts.push(q);
               if (q === "OBJECTIVES" || /^Haul \d+\/\d+$/.test(q)) window.__ft.at[q === "OBJECTIVES" ? "obj" : "pill"] = [x, y];
+              if (q === "Pocket" || q === "×") window.__ft.at[q] = [x, y];
+              if (q === "Berries") (window.__ft.berries = window.__ft.berries || []).push([x, y]);
               return window.__ftOrig.call(this, t, x, y, ...r);
             };
             const sess = window.__explore.session;
             Object.assign(sess.res, { berries: 3, herbs: 1, ore: 2, coins: 25 });
             sess.clues = { 25: 2 };
+            sess.pool = 50;
             sess.drainFx();
             sess.addYield({ berries: 2 }, false);
             sess.gainFx(sess.lastYield, sess.leader().x, sess.leader().y);
@@ -4407,28 +4410,54 @@ async function main() {
           await sleep(700);
           const at = await ev(() => window.__ft.at);
           const compact = vw < 700 || vh < 460;
-          const target = compact ? at.pill && [at.pill[0], at.pill[1] - 3] : at.obj && [vw - 60, at.obj[1] + 18];
-          if (!target) throw new Error("the HUD drew no haul row or pill: " + JSON.stringify(at));
+          const haulSpot = compact ? at.pill && [at.pill[0], at.pill[1] - 3] : at.obj && [vw - 60, at.obj[1] + 18];
+          if (!haulSpot) throw new Error("the HUD drew no haul line or pill: " + JSON.stringify(at));
+          if (!at.Pocket) throw new Error("the HUD drew no Pocket button");
           const seen = (re) => ev((src) => window.__ft.texts.some((t) => new RegExp(src).test(t)), re.source);
+          const clear = () => ev(() => (window.__ft.texts.length = 0));
           if (!(await seen(/^\+2 berries$/))) throw new Error("the pickup did not float '+2 berries'");
-          await ev(() => (window.__ft.texts.length = 0));
-          await page.mouse.click(target[0], target[1]);
-          await sleep(500);
-          const open = await seen(/^GATHERED THIS TRIP$/);
-          const rows = await ev(() => ["Berries", "Herbs", "Ore", "Coins"].filter((k) => window.__ft.texts.includes(k)));
-          await shot(tag("3-haul-card"));
-          await page.mouse.click(target[0], target[1]); // a second tap closes it
-          await sleep(500);
-          await ev(() => (window.__ft.texts.length = 0));
+          if (await seen(/^(Berry|Med|Bait|Tool|Ball) \d+$/)) throw new Error("the old supply chips are still drawn");
+          const panelOpen = async () => {
+            await clear();
+            await sleep(300);
+            return seen(/^CARRIED IN$/);
+          };
+          // 1. the Pocket button opens it
+          await page.mouse.click(at.Pocket[0] - 6, at.Pocket[1] - 4);
+          await sleep(400);
+          if (!(await panelOpen())) throw new Error("the Pocket button did not open the panel");
+          const parts = await ev(() => ["POCKET", "CARRIED IN", "GATHERED THIS TRIP", "Team energy", "Berries", "Medicine", "Bait", "Tools", "Poké Balls", "Herbs", "Clues"].filter((k) => window.__ft.texts.includes(k)));
+          if (parts.length < 11) throw new Error("the panel is missing parts: " + parts.join(", "));
+          await shot(tag("3-pocket"));
+          // 2. a supply used from it: the first "Berries" drawn is the row of the carried part (a tap eats one: +18 energy)
+          const before = await ev(() => ({ b: window.__explore.session.supplies.berries, p: window.__explore.session.pool }));
+          await ev(() => (window.__ft.berries = []));
           await sleep(300);
-          const stillOpen = await seen(/^GATHERED THIS TRIP$/);
+          const berryAt = await ev(() => window.__ft.berries[0]);
+          if (!berryAt) throw new Error("the Berries row of the carried part was not drawn");
+          await page.mouse.click(berryAt[0] + 60, berryAt[1] - 4);
+          await sleep(500);
+          const after = await ev(() => ({ b: window.__explore.session.supplies.berries, p: window.__explore.session.pool, open: window.__explore.session.pocketOpen() }));
+          if (after.b !== before.b - 1 || after.p <= before.p) throw new Error("a tap on the Berries row did not eat one: " + JSON.stringify({ before, after }));
+          if (!after.open) throw new Error("the pocket closed when a supply was used from it");
+          // 3. the × closes it
+          const x = await ev(() => window.__ft.at["×"]);
+          if (!x) throw new Error("the panel drew no close button");
+          await page.mouse.click(x[0], x[1] - 4);
+          await sleep(500);
+          if (await panelOpen()) throw new Error("the close button did not close the panel");
+          // 4. the haul line (desktop) / pill (phone) opens the same panel, the Pocket button closes it
+          await page.mouse.click(haulSpot[0], haulSpot[1]);
+          await sleep(500);
+          if (!(await panelOpen())) throw new Error("a tap on " + (compact ? "the Haul pill" : "the haul line") + " did not open the Pocket");
+          await page.mouse.click(at.Pocket[0] - 6, at.Pocket[1] - 4);
+          await sleep(500);
+          const stillOpen = await panelOpen();
           await ev(() => {
             CanvasRenderingContext2D.prototype.fillText = window.__ftOrig;
           });
-          if (!open) throw new Error("a tap on " + (compact ? "the Haul pill" : "the haul row") + " did not open the card of the haul");
-          if (rows.length < 4) throw new Error("the card lists only " + rows.join(", "));
-          if (stillOpen) throw new Error("a second tap did not close the card");
-          return "float, haul row and card (" + (compact ? "phone pill" : "desktop row") + ")";
+          if (stillOpen) throw new Error("a second tap on the Pocket button did not close the panel");
+          return "float, haul line and the Pocket panel (" + (compact ? "phone" : "desktop") + ")";
         }));
       alive =
         alive &&

@@ -91,6 +91,8 @@ G.Explore.Config = (() => {
       },
     },
     BAIT: { range: 10, calm: 25, trust: 20, life: 40 },
+    // The Pocket panel of the HUD (I key, the Pocket button, or a tap on the haul line): seconds it stays open without a use of a supply.
+    POCKET: { openFor: 15 },
 
     // Resource kinds the walk can return.
     RESOURCES: ["berries", "herbs", "ore", "wood", "coins", "balls", "rp"],

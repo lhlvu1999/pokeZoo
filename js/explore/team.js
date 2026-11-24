@@ -233,6 +233,7 @@ G.Explore.Team = (() => {
     interact: false,
     sprintToggle: false,
     item: null,
+    pocket: false,
     retreat: false,
     switchLeader: false,
     pause: false,
@@ -255,6 +256,7 @@ G.Explore.Team = (() => {
       interact: false,
       ability: [false, false, false],
       item: null,
+      pocket: false,
       switchLeader: false,
       retreat: false,
       pause: false,
@@ -275,6 +277,7 @@ G.Explore.Team = (() => {
           : I.tap("keyt")
             ? "bait"
             : null;
+      out.pocket = I.tap("keyi");
       out.switchLeader = I.tap("tab");
       out.retreat = I.tap("keyr");
       out.pause = I.tap("escape");
@@ -303,6 +306,7 @@ G.Explore.Team = (() => {
     if (pending.interact) out.interact = true;
     if (pending.sprintToggle) out.sprintToggle = true;
     if (pending.item) out.item = pending.item;
+    if (pending.pocket) out.pocket = true;
     if (pending.retreat) out.retreat = true;
     if (pending.switchLeader) out.switchLeader = true;
     if (pending.pause) out.pause = true;
@@ -311,6 +315,7 @@ G.Explore.Team = (() => {
     pending.ability = [false, false, false];
     pending.interact =
       pending.sprintToggle =
+      pending.pocket =
       pending.retreat =
       pending.switchLeader =
       pending.pause =
@@ -327,6 +332,7 @@ G.Explore.Team = (() => {
     interact: false,
     ability: [false, false, false],
     item: null,
+    pocket: false,
     switchLeader: false,
     retreat: false,
     pause: false,

@@ -64,6 +64,40 @@ G.Explore.Objectives = (() => {
     };
   }
 
+  // What the team carries IN (supplies, config.js SUPPLIES): the picture of the pack when it has one ([group, id]), the colour of the dot otherwise,
+  // and whether a tap uses it (the walk's `item` input: berries, medicine and bait; tools are spent by the obstacles, balls by the catch scene).
+  const SUPPLY_ROWS = {
+    berries: { color: "#ff8fa3", use: true },
+    medicine: { color: "#b9a0ff", use: true, art: ["icons", "res-medicine"] },
+    bait: { color: "#e8b04a", use: true, art: ["icons", "res-bait"] },
+    tools: { color: "#cfd8e8", use: false, art: ["icons", "res-tool"] },
+    balls: { color: "#ff7b7b", use: false, art: ["items", "ball-poke"] },
+  };
+
+  /**
+   * The Pocket: everything the team has with it, in two parts for the HUD. `carried`: what it brought (supplies, with their hotkey, text and
+   * whether a tap uses them), the team energy and what weighs on it (an injured Pokemon on its back, being tired or worn out), each with its
+   * speed factor. `gathered`: what it picked up on this trip, exactly haul(). Pure: it reads the session and changes nothing.
+   */
+  function pocket(sess) {
+    const S = C.STAMINA,
+      supplies = Object.keys(C.SUPPLIES).map((k) => {
+        const d = C.SUPPLIES[k],
+          r = SUPPLY_ROWS[k] || {};
+        return { key: k, label: d.label, hotkey: d.key || "", text: d.text, n: (sess.supplies && sess.supplies[k]) || 0, color: r.color || "#f4d65c", art: r.art || null, use: !!r.use };
+      });
+    const max = sess.poolMax || S.poolMax,
+      load = [];
+    if (sess.carrying())
+      load.push({ id: "carry", text: `Carrying ${G.Explore.Wild.dexOf(sess.map.injured.dex).name}`, speed: C.MOVE.carry });
+    if (sess.pool <= 0) load.push({ id: "worn", text: "Worn out", speed: C.MOVE.exhausted });
+    else if (sess.pool < max * S.lowFrac) load.push({ id: "tired", text: "Tired", speed: C.MOVE.tired });
+    return {
+      carried: { supplies, energy: { n: Math.max(0, Math.round(sess.pool)), max: Math.round(max), low: sess.pool < max * S.lowFrac }, load },
+      gathered: haul(sess),
+    };
+  }
+
   /** Resource units that count toward the haul: goods count one each, coins one per 10. */
   const haulUnits = (res) =>
     res.berries +
@@ -237,6 +271,7 @@ G.Explore.Objectives = (() => {
     rewards,
     haulUnits,
     haul,
+    pocket,
     HAUL_ROWS,
     labelOf,
     colorOf,

@@ -340,6 +340,13 @@ G.Explore.Session = (() => {
     nameOf(m) {
       return m.name;
     }
+    /** The Pocket panel (HUD): open for a while on the render clock, never saved. A use of a supply from it keeps it open. */
+    pocketOpen() {
+      return (this.pocketUntil || 0) > this.viewT;
+    }
+    togglePocket() {
+      this.pocketUntil = this.pocketOpen() ? 0 : this.viewT + C.POCKET.openFor;
+    }
     carrying() {
       return this.obj.rescue.state === "carrying";
     }
@@ -727,6 +734,8 @@ G.Explore.Session = (() => {
     handleEdges(input) {
       const T = E().Team;
       if (input.sprintToggle) this.sprintOn = !this.sprintOn;
+      if (input.pocket) this.togglePocket();
+      if (input.item && this.pocketOpen()) this.pocketUntil = this.viewT + C.POCKET.openFor;
       if (input.retreat) {
         // Asking twice within 3 s confirms (the HUD shows "Confirm retreat?").
         if ((this.retreatAskUntil || 0) > this.viewT) return this.retreat();

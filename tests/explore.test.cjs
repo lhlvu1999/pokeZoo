@@ -1439,3 +1439,77 @@ test("haul: the gather prompt shows what the site will give", () => {
   const f = s.focus;
   assert.ok(f && /Gather: .*\(3 berries\)/.test(f.label), f && f.label);
 });
+
+// ---------------- the Pocket: what the team carries in, and what it gathered, in one place ----------------
+test("pocket: carried lists the five supplies in order with their count, hotkey and whether a tap uses them; gathered is exactly the haul", () => {
+  const { s } = make({ supplies: { berries: 5, medicine: 2, bait: 0, tools: 3, balls: 4 } });
+  s.res.berries = 2;
+  const pk = E.Objectives.pocket(s);
+  assert.deepEqual(Array.from(pk.carried.supplies.map((r) => r.key)), Object.keys(C.SUPPLIES));
+  const by = (k) => pk.carried.supplies.find((r) => r.key === k);
+  assert.equal(by("berries").n, 5, "the berries brought, not the ones picked up");
+  assert.equal(pk.gathered.rows.find((r) => r.key === "berries").n, 2, "the berries picked up are in the gathered part");
+  assert.equal(by("bait").n, 0);
+  assert.equal(by("berries").hotkey, "B");
+  assert.equal(by("medicine").hotkey, "M");
+  assert.equal(by("bait").hotkey, "T");
+  assert.deepEqual(
+    Array.from(pk.carried.supplies.filter((r) => r.use).map((r) => r.key)),
+    ["berries", "medicine", "bait"],
+    "only what the item input can use is tappable",
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(pk.gathered)), JSON.parse(JSON.stringify(E.Objectives.haul(s))));
+  assert.equal(pk.carried.energy.max, Math.round(s.poolMax));
+});
+
+test("pocket: the load names what weighs on the team, with the speed it costs (injured on the back, tired, worn out)", () => {
+  const { s } = make();
+  arena(s);
+  assert.equal(E.Objectives.pocket(s).carried.load.length, 0);
+  s.pool = s.poolMax * C.STAMINA.lowFrac - 1;
+  let l = E.Objectives.pocket(s).carried.load;
+  assert.deepEqual(Array.from(l.map((x) => x.id)), ["tired"]);
+  assert.equal(l[0].speed, C.MOVE.tired);
+  assert.ok(E.Objectives.pocket(s).carried.energy.low);
+  s.pool = 0;
+  l = E.Objectives.pocket(s).carried.load;
+  assert.deepEqual(Array.from(l.map((x) => x.id)), ["worn"]);
+  assert.equal(l[0].speed, C.MOVE.exhausted);
+  s.pool = s.poolMax;
+  s.map.injured = { dex: 25, tx: 40, ty: 40 };
+  s.obj.rescue.state = "carrying";
+  l = E.Objectives.pocket(s).carried.load;
+  assert.equal(l.length, 1);
+  assert.equal(l[0].id, "carry");
+  assert.match(l[0].text, /^Carrying /);
+  assert.equal(l[0].speed, C.MOVE.carry);
+});
+
+test("pocket: the pocket input toggles the panel, it closes itself, a supply used from it keeps it open, and it is never saved", () => {
+  const { s } = make();
+  arena(s);
+  assert.ok(!s.pocketOpen());
+  s.update(DT, inp({ pocket: true }));
+  assert.ok(s.pocketOpen());
+  s.update(DT, inp({ pocket: true }));
+  assert.ok(!s.pocketOpen(), "a second press closes it");
+  s.update(DT, inp({ pocket: true }));
+  run(s, C.POCKET.openFor - 2, idle());
+  assert.ok(s.pocketOpen());
+  s.spend(30);
+  s.update(DT, inp({ item: "berries" }));
+  run(s, C.POCKET.openFor - 2, idle());
+  assert.ok(s.pocketOpen(), "eating a berry from the open pocket gave it time again");
+  run(s, 4, idle());
+  assert.ok(!s.pocketOpen(), "it closes by itself");
+  s.update(DT, inp({ pocket: true }));
+  assert.ok(!/pocket/i.test(JSON.stringify(s.serialize())), "render-only state is not in the save");
+});
+
+test("pocket: the on-screen button's press reaches the next input, and an idle input never presses it", () => {
+  assert.equal(E.Team.idle().pocket, false);
+  assert.equal(E.Team.readInput().pocket, false);
+  E.Team.press("pocket");
+  assert.equal(E.Team.readInput().pocket, true);
+  assert.equal(E.Team.readInput().pocket, false, "a press is read once");
+});
