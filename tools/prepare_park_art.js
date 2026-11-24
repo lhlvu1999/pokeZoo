@@ -127,8 +127,9 @@ function main() {
     `${stat.written} file(s) written, ${stat.stale.length - stat.written} unchanged`,
   );
   const m = manifest.build();
+  const tagged = manifest.tagPages(path.join(__dirname, ".."), manifest.outputs(m.payload)["manifest.js"]); // the versioned manifest tag of the dev pages
   console.log(
-    `manifests: ${m.payload.files.length} listed, ${Object.keys(m.payload.ready).length} prepared, ver ${m.payload.ver || "(none)"}${m.stale.length ? " (rewritten)" : " (unchanged)"}`,
+    `manifests: ${m.payload.files.length} listed, ${Object.keys(m.payload.ready).length} prepared, ver ${m.payload.ver || "(none)"}${m.stale.length ? " (rewritten)" : " (unchanged)"}${tagged.length ? `; manifest tag updated in ${tagged.join(", ")}` : ""}`,
   );
   if (bad.length) process.exitCode = 1;
 }

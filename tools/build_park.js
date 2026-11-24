@@ -311,8 +311,8 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
   // the wrong art (or request files that are gone). Upload with the release: assets/park/ready/, manifest.js, manifest.json (and
   // the raw files of assets/park/<group>/, which the page falls back to over http).
   const artDir = path.join(ROOT, 'assets', 'park'),
-    MANIFEST_TAG = '<script src="assets/park/manifest.js"></script>';
-  if (html.includes(MANIFEST_TAG) && fs.existsSync(artDir)) {
+    MANIFEST_TAG = /<script src="assets\/park\/manifest\.js(?:\?v=[A-Za-z0-9]+)?"><\/script>/; // (the source page carries a versioned tag since make_park_manifest.js writes it)
+  if (MANIFEST_TAG.test(html) && fs.existsSync(artDir)) {
     const m = require('./make_park_manifest').build(artDir, false);
     if (m.stale.length) throw new Error(`assets/park/${m.stale.join(', assets/park/')} is missing or out of date: run node tools/prepare_park_art.js`);
     const mv = crypto.createHash('sha1').update(fs.readFileSync(path.join(artDir, 'manifest.js'))).digest('hex').slice(0, 10);

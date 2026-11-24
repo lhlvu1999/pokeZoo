@@ -128,11 +128,38 @@ function build(
   return Object.assign(r, { stale });
 }
 
-module.exports = { build, collect, format, outputs };
+/**
+ * The pages that load the manifest as a plain script. Their tag carries the fingerprint of manifest.js (`?v=<10 hex>`), so a browser that
+ * cached an OLDER manifest.js (a dev server sends no cache headers: the browser reuses a file for hours) asks for the new one the moment
+ * the art changes, instead of silently drawing the art that was delivered later in code. The release build tags park.html the same way.
+ */
+const PAGES = ["dev-park.html", "dev-explore.html"];
+const TAG_RE = /<script src="assets\/park\/manifest\.js(?:\?v=[A-Za-z0-9]+)?"><\/script>/;
+const fingerprint = (manifestJs) => require("crypto").createHash("sha1").update(manifestJs).digest("hex").slice(0, 10);
+/** Writes (or, with write = false, only checks) the versioned tag in each page. → the pages whose tag was missing or out of date. */
+function tagPages(root, manifestJs, write = true) {
+  const want = `<script src="assets/park/manifest.js?v=${fingerprint(manifestJs)}"></script>`;
+  const stale = [];
+  for (const page of PAGES) {
+    const f = path.join(root, page);
+    if (!fs.existsSync(f)) continue;
+    const html = fs.readFileSync(f, "utf8");
+    if (!TAG_RE.test(html) || html.match(TAG_RE)[0] === want) continue;
+    stale.push(page);
+    if (write) fs.writeFileSync(f, html.replace(TAG_RE, want));
+  }
+  return stale;
+}
+
+module.exports = { build, collect, format, outputs, tagPages, fingerprint, PAGES, TAG_RE };
 
 if (require.main === module) {
   const check = process.argv.includes("--check");
   const r = build(undefined, !check);
+  const root = path.join(__dirname, "..");
+  const manifestJs = outputs(r.payload)["manifest.js"];
+  const pages = tagPages(root, manifestJs, !check);
+  if (check) r.stale.push(...pages.map((p) => `${p} (manifest.js tag)`));
   const n = r.payload.files.length,
     nr = Object.keys(r.payload.ready).length;
   const extra = `${r.ignored.length ? `; ignored (not a plain <id>.png): ${r.ignored.join(", ")}` : ""}${r.orphans.length ? `; prepared files without a raw file: ${r.orphans.join(", ")}` : ""}`;
@@ -152,6 +179,6 @@ if (require.main === module) {
     process.exit(r.stale.length ? 1 : 0);
   }
   console.log(
-    `assets/park/manifest.js + manifest.json: ${n} file(s) listed, ${nr} prepared${r.stale.length ? "" : " (unchanged)"}${extra}`,
+    `assets/park/manifest.js + manifest.json: ${n} file(s) listed, ${nr} prepared${r.stale.length ? "" : " (unchanged)"}${pages.length ? `; versioned tag written in ${pages.join(", ")}` : ""}${extra}`,
   );
 }

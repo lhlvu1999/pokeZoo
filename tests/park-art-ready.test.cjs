@@ -517,3 +517,29 @@ test('release: tools/build_park.js on a copy keeps the manifest.js tag (versione
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('the pages that load the manifest carry its fingerprint, so a browser that cached an older manifest.js asks for the new one (dev-park.html, dev-explore.html; the release page gets it from the build)', () => {
+  const make = require('../tools/make_park_manifest.js');
+  const manifest = read('assets/park/manifest.js');
+  const want = `<script src="assets/park/manifest.js?v=${make.fingerprint(manifest)}"></script>`;
+  assert.deepEqual(make.PAGES, ['dev-park.html', 'dev-explore.html']);
+  for (const page of make.PAGES) assert.ok(read(page).includes(want), `${page} has ${want}`);
+  assert.equal(make.fingerprint(manifest).length, 10);
+  assert.notEqual(make.fingerprint(manifest), make.fingerprint(manifest + '\n'), 'any change of the manifest changes the tag');
+  // tagPages: old plain tag -> versioned, a stale version -> the new one, a current one is left alone, a page without the tag is not touched
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ps-tag-'));
+  try {
+    const put = (name, html) => fs.writeFileSync(path.join(tmp, name), html);
+    put('dev-park.html', '<head><script src="assets/park/manifest.js"></script></head>');
+    put('dev-explore.html', '<head><script src="assets/park/manifest.js?v=0000000000"></script></head>');
+    assert.deepEqual(make.tagPages(tmp, manifest, false).sort(), ['dev-explore.html', 'dev-park.html'], 'check only: both are stale and nothing is written');
+    assert.match(fs.readFileSync(path.join(tmp, 'dev-park.html'), 'utf8'), /manifest\.js"><\/script>/);
+    assert.deepEqual(make.tagPages(tmp, manifest).sort(), ['dev-explore.html', 'dev-park.html']);
+    for (const page of make.PAGES) assert.ok(fs.readFileSync(path.join(tmp, page), 'utf8').includes(want), page);
+    assert.deepEqual(make.tagPages(tmp, manifest), [], 'idempotent');
+    put('dev-park.html', '<head>no manifest here</head>');
+    assert.deepEqual(make.tagPages(tmp, manifest), [], 'a page without the tag is left as it is');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

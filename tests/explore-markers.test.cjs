@@ -424,7 +424,8 @@ test("pages and the bundle load markers.js after the module's rules and before t
   }
   const ex = fs.readFileSync(path.join(root, "dev-explore.html"), "utf8");
   const i = (s) => ex.indexOf(s);
-  assert.ok(i('src="assets/park/manifest.js"') > 0 && i('src="assets/park/manifest.js"') < i("js/core/util.js"), "the manifest is a plain script before everything");
+  assert.ok(i('src="assets/park/manifest.js') > 0 && i('src="assets/park/manifest.js') < i("js/core/util.js"), "the manifest is a plain script before everything");
+  assert.match(ex, /src="assets\/park\/manifest\.js\?v=[0-9a-f]{10}"/, "versioned: a browser that cached an older manifest asks for the new one");
   assert.ok(i("js/park/art-reduce.js") > 0 && i("js/park/art-reduce.js") < i("js/park/art.js"), "art-reduce.js before art.js (art.js needs it)");
   assert.match(fs.readFileSync(path.join(root, "tools/build_park.js"), "utf8"), /'session', 'markers', 'hud', 'render'/);
 });

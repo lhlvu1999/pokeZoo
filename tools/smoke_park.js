@@ -102,6 +102,12 @@
  * (the card and a park: their views and codes, Copy, Save picture), a code typed into Look at a code (its card is shown and nothing of the game changes), a stranger's
  * markup shown as plain text, Keep and Remove in the Trainer book; on a phone every button is 44 px and nothing scrolls sideways. SMOKE_SHOTS gets the screenshots.
  *   SMOKE_SOCIAL=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-social node tools/smoke_park.js   (and 390x844; and =file for both)
+ * SMOKE_WALK=http (or =file) runs the WALK'S ART steps (dev-park.html?dev): for each of the ten biomes a real expedition walk is started and every picture the
+ * walk asks the art loader for (G.Explore.Config.art: obstacle tiles, the start and return gates, camps, resource sites, the scenery, the HUD icons and markers) is
+ * counted. A picture that has a file in the manifest but was not drawn from it is a FAILURE (a wrong id, a lost registration, a stale manifest); a picture with no
+ * file yet (the Swamp, Coast and Desert trees of docs/ART_PROMPTS.md 13, the legend icon) is only listed as "still code-drawn". A last step asks the loader for every
+ * id the walk can ever build (all obstacle kinds in both states, gates, camps, sites, the scenery of every biome) and checks the same.
+ *   SMOKE_WALK=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-walk node tools/smoke_park.js   (and 390x844; and =file for both)
  * SMOKE_FACILITIES=http (or =file) runs the LAST FOUR BUILDINGS steps (design doc 3.3, 6.1 and 22.5; dev-park.html?dev): a Meadow of size 7 holds its habitat and five
  * buildings (land policy B), the Land card offers all nine buildings and the four last are built with REAL clicks, the map shows their plots (construction sites, then the
  * buildings), a profile's Training Yard block is used with a REAL click (the session, the stamina, the day's limit and its reason), the Workshop popup's building card,
@@ -262,6 +268,9 @@ async function main() {
   const SOCIAL = process.env.SMOKE_SOCIAL || ""; // "file" or "http": the trainer card run (profile, Pokémon on show, Share, Look at a code, the Trainer book)
   if (SOCIAL && SOCIAL !== "file" && SOCIAL !== "http")
     throw new Error('SMOKE_SOCIAL must be "file" or "http"');
+  const WALK = process.env.SMOKE_WALK || ""; // "file" or "http": the walk's hand-made art run (every biome, every id the walk asks for)
+  if (WALK && WALK !== "file" && WALK !== "http")
+    throw new Error('SMOKE_WALK must be "file" or "http"');
   const FACILITIES = process.env.SMOKE_FACILITIES || ""; // "file" or "http": the Training Yard, Workshop, Conservation Office and Trade Station run (land, plots, practice)
   if (FACILITIES && FACILITIES !== "file" && FACILITIES !== "http")
     throw new Error('SMOKE_FACILITIES must be "file" or "http"');
@@ -281,7 +290,7 @@ async function main() {
     throw new Error('SMOKE_NURSERY must be "file" or "http"');
   if (AUDIO && AUDIO !== "file" && AUDIO !== "http")
     throw new Error('SMOKE_AUDIO must be "file" or "http"');
-  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || RESEARCH === "file" || LEGENDS === "file" || BOND === "file" || SOCIAL === "file" || FACILITIES === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
+  const FILE_MODE = PLOTS === "file" || AUDIO === "file" || NURSERY === "file" || REQUESTS === "file" || RESEARCH === "file" || LEGENDS === "file" || BOND === "file" || SOCIAL === "file" || WALK === "file" || FACILITIES === "file" || LINK === "file" || SHINY === "file"; // a page opened by its file:// URL (the local requests and the known font lines)
   if (PLOTS && PLOTS !== "file" && PLOTS !== "http")
     throw new Error('SMOKE_PLOTS must be "file" or "http"');
   const FILE_ROOT = require("url").pathToFileURL(ROOT).href + "/";
@@ -4264,8 +4273,103 @@ async function main() {
       return alive;
     };
 
+
+    // ---------------- WALK run (SMOKE_WALK=file|http): every picture the walk asks for is drawn from art when a file exists ----------------
+    const walkRun = async () => {
+      const base = WALK === "file" ? FILE_ROOT : server.url + "/";
+      const tag = (n) => `walk-${WALK}-${vw}x${vh}-${n}`;
+      const ev = (fn, ...a) => page.evaluate(fn, ...a);
+      const BIOMES = ["meadow", "forest", "lake", "cave", "power", "cold", "swamp", "highland", "coast", "desert"];
+      let pendingSeen = new Set();
+      let alive = true;
+      for (const biome of BIOMES) {
+        alive =
+          alive &&
+          (await step(`${biome}: a real walk draws every picture that has a file from the art (tiles, gates, camps, sites, scenery, icons, markers)`, async () => {
+            await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+            await ev(() => Object.keys(localStorage).filter((k) => k.startsWith("pk.dev.")).forEach((k) => localStorage.removeItem(k))); // a sandbox without the walk of the last biome
+            await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+            await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev, "the sandbox park");
+            await ev(async (biome) => {
+              G.ParkUI.closeAll();
+              const p = G.ParkUI.park;
+              let pk = p.parks.find((x) => x.biome === biome);
+              if (!pk) {
+                G.ParkDev.parks.add(biome, { size: 0 });
+                pk = G.ParkUI.park.parks.find((x) => x.biome === biome);
+              }
+              p.expedition = null; // (a walk left over in the sandbox of an earlier step)
+              p.sel = pk.id;
+              let n = p.residents.filter((r) => r.park === pk.id).length;
+              for (const d of [25, 16, 19]) if (n < 3) (G.Park.addResident(p, d, { park: pk.id, seed: 50 + d, noRep: true, noDuty: true }), n++);
+              G.ParkUI.rescene();
+              window.__asks = {};
+              const C = G.Explore.Config,
+                orig = C.art;
+              C.art = function (g, id, res) {
+                const a = orig.call(C, g, id, res);
+                const e = window.__asks[g + "/" + id] || (window.__asks[g + "/" + id] = { g, id, n: 0, hit: 0 });
+                e.n++;
+                if (a) e.hit++;
+                return a;
+              };
+              p.team = p.residents.filter((r) => r.park === pk.id).slice(0, 3).map((r) => r.id);
+              const r = G.Park.Expedition.start(p, p.team, pk.id);
+              if (!r.ok) throw new Error(r.why);
+              G.Park.Residents.setAway(p.expedition.team);
+              await G.Park.ExploreHost.begin();
+            }, biome);
+            await sleep(3500);
+            const r = await ev(() => Object.values(window.__asks).map((e) => ({ id: e.g + "/" + e.id, n: e.n, hit: e.hit, file: G.Park.Art.has(e.g, e.id) })));
+            if (r.length < 12) throw new Error("the walk asked for only " + r.length + " pictures");
+            const lost = r.filter((e) => e.hit === 0 && e.file);
+            if (lost.length) throw new Error("these have a file but were drawn in code: " + lost.map((e) => e.id).join(", "));
+            if (!r.some((e) => e.id === "props/gate-start" && e.hit > 0)) throw new Error("props/gate-start (the start gate) was not drawn from the art");
+            if (!r.some((e) => /^icons\//.test(e.id) && e.hit > 0)) throw new Error("no HUD icon (team cards, abilities, weather, markers) was drawn from the art");
+            const pending = r.filter((e) => e.hit === 0).map((e) => e.id);
+            pending.forEach((x) => pendingSeen.add(x));
+            await shot(tag("1-" + biome));
+            await ev(async () => G.Park.ExploreHost.recall && G.Park.ExploreHost.recall());
+            return `${r.length} asked, ${r.length - pending.length} from art${pending.length ? "; still code-drawn (no file yet): " + pending.join(", ") : ""}`;
+          }));
+      }
+      alive =
+        alive &&
+        (await step("every id the walk can ever build loads from the art when it has a file: all 8 obstacle kinds open and closed, both gates, both camps, the 10 site states and the scenery of every biome", async () => {
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && window.G.Explore && window.G.Explore.Render && window.G.Park && window.G.Park.Art && window.G.Park.Biomes, "the walk and the art");
+          const out = await ev(async () => {
+            const R = G.Explore.Render,
+              C = G.Explore.Config,
+              A = G.Park.Art;
+            const ids = [];
+            for (const k of Object.keys(C.OBSTACLES)) for (const st of ["open", "closed"]) ids.push(["tiles", k + "-" + st]);
+            for (const id of ["gate-start", "gate-return-open", "camp-lit", "camp-out"]) ids.push(["props", id]);
+            for (const [k, st] of Object.entries({ berries: ["ripe", "picked"], herbs: ["ripe", "picked"], ore: ["full", "mined"], wood: ["full", "gathered"], cache: ["closed", "open"] })) for (const x of st) ids.push(["props", `site-${k}-${x}`]);
+            const seen = new Set(ids.map((x) => x.join("/")));
+            for (const b of G.Park.Biomes.LIST.map((x) => x.id).concat([""]))
+              for (const bi of Object.keys(G.Tiles.BIOMES))
+                for (const type of ["tree", "rock"])
+                  for (let i = 0; i < 30; i++) {
+                    const id = R.sceneryId({ type, tx: i, ty: (i * 3) % 17 }, bi, b);
+                    if (id && !seen.has("props/" + id)) (seen.add("props/" + id), ids.push(["props", id]));
+                  }
+            ids.forEach(([g, id]) => A.forExplore(g, id));
+            await new Promise((r) => setTimeout(r, 2500));
+            const lost = ids.filter(([g, id]) => A.has(g, id) && !A.forExplore(g, id)).map((x) => x.join("/"));
+            const pending = ids.filter(([g, id]) => !A.has(g, id)).map((x) => x.join("/"));
+            return { total: ids.length, lost, pending };
+          });
+          if (out.total < 50) throw new Error("only " + out.total + " ids were built");
+          if (out.lost.length) throw new Error("a file exists but the loader gave nothing: " + out.lost.join(", "));
+          return `${out.total} ids; ${out.total - out.pending.length} load from art; no file yet: ${out.pending.join(", ") || "none"}`;
+        }));
+      return alive;
+    };
+
     let alive = true;
     if (DEV) alive = await devRun();
+    else if (WALK) alive = await walkRun();
     else if (FACILITIES) alive = await facilitiesRun();
     else if (SOCIAL) alive = await socialRun();
     else if (BOND) alive = await bondRun();

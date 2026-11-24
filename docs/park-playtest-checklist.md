@@ -50,6 +50,7 @@ Use the DEV popup, Pokémon tab, to create the species, and the Evolution tab to
 
 ## Always
 
+- [ ] **Walk art.** Start an expedition from any park (Expedition, pick three, Start): the start gate is two wooden posts on a mound, the return gate a wooden arch with a flag, blocks, boulders, brambles, vines, chasms and deep water are the delivered tiles, berry bushes, herb patches, ore and caches change between ripe and picked, camps are lit or out. Only these are still drawn in code: hazard patches, tall grass, the landmark, the Scout's glint, mood bubbles, weather overlays, and the trees of the Swamp (mangrove), Coast (palm) and Desert (cactus) until their art arrives. If the gate or the blocks look code-drawn (flat coloured shapes), hard-reload the page (Cmd+Shift+R): an old cached `manifest.js` is the usual cause. `SMOKE_WALK=http node tools/smoke_park.js` checks all ten biomes.
 - [ ] **Phone width.** At 390 px wide no popup scrolls sideways and every button is at least 44 px tall.
 - [ ] **No console errors** during any of the above (browser devtools, Console).
 - [ ] **What's new.** The Account popup ends with "What's new in the park": the newest entry is open, the others are folded.
