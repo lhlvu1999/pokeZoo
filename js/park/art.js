@@ -83,6 +83,7 @@ G.Park.Art = (() => {
   // Animated sheets of fx/ (frames side by side in one row): the whole sheet. hidden-glint is 4 frames of 16 x 16.
   const FX_CELL = [
     [/^hidden-glint$/, [64, 16]],
+    [/^haz-[a-z_]+$/, [64, 16]], // a hazard patch: 4 frames of 16 x 16 side by side (docs/ART_PROMPTS.md 7.2 and 13.6; in fx/, or in tiles/ for the new biomes)
     [/^fx-hatch$/, [256, 32]], // the hatch flash: 8 frames of 32 x 32
     [/^fx-shiny-glint$/, [192, 32]], // the sparkle of a shiny: 6 frames of 32 x 32 (docs/ART_PROMPTS.md 15)
     [/^fx-shiny-reveal$/, [256, 32]], // the shiny reveal of a catch or a hatch: 8 frames of 32 x 32
@@ -148,7 +149,7 @@ G.Park.Art = (() => {
       const hit = PROP_CELL.find(([re]) => re.test(id));
       if (hit) return hit[1].slice();
     }
-    if (group === "fx") {
+    if (group === "fx" || group === "tiles") {
       const hit = FX_CELL.find(([re]) => re.test(id));
       if (hit) return hit[1].slice();
     }

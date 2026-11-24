@@ -11,7 +11,7 @@ The park page is English only. Each bullet says what to do and what you should s
 | The park with Dev mode (sandbox save, DEV popup, scenarios) | <http://127.0.0.1:8765/dev-park.html?dev> |
 | PokéSurvivor (to play a run and see the link) | <http://127.0.0.1:8765/dev.html> |
 
-Server: `python3 -m http.server 8765 --bind 127.0.0.1` from the repository root (a tmux session called `park-static-server` is already running it). The park also works by double-clicking `dev-park.html` (file://).
+Server: `node tools/dev_server.js 8765` from the repository root (a tmux session called `park-static-server` is running it). It sends `Cache-Control: no-store`, so a normal reload always fetches the new code and art; `python3 -m http.server` does not, and a browser keeps old scripts for hours (that made the walk look art-less). The park also works by double-clicking `dev-park.html` (file://).
 Viewports to try: a desktop window and a phone-sized one (390 x 844, browser devtools device mode).
 Dev mode opens with the red DEV ribbon (or Ctrl+Shift+D). Its **Scenarios** tab loads ready-made saves (Fresh, Mid, Late, Nursery lab, Link lab, Shiny lab, Request lab, Research lab, Legend lab, Bond lab). Its sandbox never touches your real save.
 
@@ -50,7 +50,7 @@ Use the DEV popup, Pokémon tab, to create the species, and the Evolution tab to
 
 ## Always
 
-- [ ] **Walk art.** Start an expedition from any park (Expedition, pick three, Start): the start gate is two wooden posts on a mound, the return gate a wooden arch with a flag, blocks, boulders, brambles, vines, chasms and deep water are the delivered tiles, berry bushes, herb patches, ore and caches change between ripe and picked, camps are lit or out. Only these are still drawn in code: hazard patches, tall grass, the landmark, the Scout's glint, mood bubbles, weather overlays, and the trees of the Swamp (mangrove), Coast (palm) and Desert (cactus) until their art arrives. If the gate or the blocks look code-drawn (flat coloured shapes), hard-reload the page (Cmd+Shift+R): an old cached `manifest.js` is the usual cause. `SMOKE_WALK=http node tools/smoke_park.js` checks all ten biomes.
+- [ ] **Walk art.** Start an expedition from any park (Expedition, pick three, Start): the start gate is two wooden posts on a mound, the return gate a wooden arch with a flag, blocks, boulders, brambles, vines, chasms and deep water are the delivered tiles, berry bushes, herb patches, ore and caches change between ripe and picked, camps are lit or out. Hazard patches (the Swamp's Poison marsh, lava, thorns, wind, sand, surf...) are code-drawn textured pools with an outline and a motif (bubbles and reeds, cracks...), never a flat coloured rectangle. Only these are still drawn in code: tall grass, the landmark, the Scout's glint, mood bubbles, weather overlays, and the trees of the Swamp (mangrove), Coast (palm) and Desert (cactus) until their art arrives. If the gate or the blocks look code-drawn (flat coloured shapes), hard-reload the page (Cmd+Shift+R): an old cached `manifest.js` is the usual cause. `SMOKE_WALK=http node tools/smoke_park.js` checks all ten biomes.
 - [ ] **Phone width.** At 390 px wide no popup scrolls sideways and every button is at least 44 px tall.
 - [ ] **No console errors** during any of the above (browser devtools, Console).
 - [ ] **What's new.** The Account popup ends with "What's new in the park": the newest entry is open, the others are folded.

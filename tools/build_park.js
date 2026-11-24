@@ -36,7 +36,7 @@ function stripDev(html) {
   return html.slice(0, a) + html.slice(b + DEV_END.length).replace(/^[ \t]*\r?\n/, '');
 }
 // js/explore/*: the real-time expedition module, loaded in this order (never dev.js: that is its own test page).
-const EXPLORE = ['config', 'rng', 'mapgen', 'status', 'traversal', 'supplies', 'hazards', 'camps', 'abilities', 'team', 'wild', 'objectives', 'session', 'markers', 'hud', 'render'].map(f => `js/explore/${f}.js`);
+const EXPLORE = ['config', 'hazard-art', 'rng', 'mapgen', 'status', 'traversal', 'supplies', 'hazards', 'camps', 'abilities', 'team', 'wild', 'objectives', 'session', 'markers', 'hud', 'render'].map(f => `js/explore/${f}.js`);
 const STYLES = ['css/style.css', 'css/park.css', 'css/explore.css'];
 
 function build({ expose = false, force = false, minify = true, root = ROOT } = {}) {

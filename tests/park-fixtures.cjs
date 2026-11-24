@@ -31,7 +31,7 @@ const FILES = [
   'js/park/partner.js',
   'js/park/talk.js',
   'js/park/bubbles.js',
-  ...['config', 'rng', 'mapgen', 'status', 'traversal', 'supplies', 'hazards', 'camps', 'abilities', 'team', 'wild', 'objectives', 'session'].map(f => `js/explore/${f}.js`),
+  ...['config', 'hazard-art', 'rng', 'mapgen', 'status', 'traversal', 'supplies', 'hazards', 'camps', 'abilities', 'team', 'wild', 'objectives', 'session'].map(f => `js/explore/${f}.js`),
   'js/park/biomes.js',
   'js/park/land-policy.js',
   'js/park/size-config.js',

@@ -105,7 +105,7 @@
  * SMOKE_WALK=http (or =file) runs the WALK'S ART steps (dev-park.html?dev): for each of the ten biomes a real expedition walk is started and every picture the
  * walk asks the art loader for (G.Explore.Config.art: obstacle tiles, the start and return gates, camps, resource sites, the scenery, the HUD icons and markers) is
  * counted. A picture that has a file in the manifest but was not drawn from it is a FAILURE (a wrong id, a lost registration, a stale manifest); a picture with no
- * file yet (the Swamp, Coast and Desert trees of docs/ART_PROMPTS.md 13, the legend icon) is only listed as "still code-drawn". A last step asks the loader for every
+ * file yet (the Swamp, Coast and Desert trees of docs/ART_PROMPTS.md 13, the legend icon) is only listed as "still code-drawn". A step stands on the Swamp's Poison marsh (dev-explore.html) and checks the patch is drawn as pictures, never as a flat tinted tile (the delivered `haz-poison_marsh` strip when there is one, else the baked tile of js/explore/hazard-art.js). A last step asks the loader for every
  * id the walk can ever build (all obstacle kinds in both states, gates, camps, sites, the scenery of every biome) and checks the same.
  *   SMOKE_WALK=http SMOKE_VIEWPORT=1440x900 SMOKE_SHOTS=/tmp/es2en/shots/park-walk node tools/smoke_park.js   (and 390x844; and =file for both)
  * SMOKE_FACILITIES=http (or =file) runs the LAST FOUR BUILDINGS steps (design doc 3.3, 6.1 and 22.5; dev-park.html?dev): a Meadow of size 7 holds its habitat and five
@@ -4333,6 +4333,55 @@ async function main() {
             return `${r.length} asked, ${r.length - pending.length} from art${pending.length ? "; still code-drawn (no file yet): " + pending.join(", ") : ""}`;
           }));
       }
+      alive =
+        alive &&
+        (await step("the Swamp's Poison marsh is ground, not a flat purple rectangle: the walk stands on a marsh patch and its tiles are drawn as textured pictures (the delivered strip or the baked tile), with no single-colour tile fill", async () => {
+          await page.goto(base + "dev-explore.html?biome=swamp&seed=7&auto=1&reveal=1", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.__explore && window.__explore.session, "the walk");
+          const spot = await ev(() => {
+            const m = window.__explore.session.map,
+              idx = m.hazKinds.indexOf("poison_marsh") + 1;
+            let best = null,
+              bestN = -1;
+            for (let y = 2; y < m.h - 2; y++)
+              for (let x = 2; x < m.w - 2; x++) {
+                if (m.haz[y * m.w + x] !== idx) continue;
+                let n = 0;
+                for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (m.haz[(y + j) * m.w + x + i] === idx) n++;
+                if (n > bestN) ((bestN = n), (best = [x, y]));
+              }
+            return { best, n: bestN };
+          });
+          if (!spot.best || spot.n < 9) throw new Error("this swamp has no marsh patch to stand on: " + JSON.stringify(spot));
+          await ev((x, y) => window.__explore.tp(x, y + 2), ...spot.best);
+          await sleep(500);
+          // count what the next frames do to the canvas
+          await ev(() => {
+            const P = CanvasRenderingContext2D.prototype;
+            window.__hz = { baked: 0, strip: 0, flat: 0, frames: 0 };
+            if (!window.__hzOrig) window.__hzOrig = { drawImage: P.drawImage, fillRect: P.fillRect };
+            P.drawImage = function (img, ...a) {
+              if (img && img.width === 16 && img.height === 16 && a.length === 4) window.__hz.baked++;
+              else if (img && img.height === 32 && img.width === 128 && a.length === 8) window.__hz.strip++;
+              return window.__hzOrig.drawImage.call(this, img, ...a);
+            };
+            P.fillRect = function (x, y, w, h) {
+              if (w === 32 && h === 32 && /170,\s*60,\s*230/.test(String(this.fillStyle))) window.__hz.flat++;
+              return window.__hzOrig.fillRect.call(this, x, y, w, h);
+            };
+          });
+          await sleep(900);
+          const st = await ev(() => {
+            const P = CanvasRenderingContext2D.prototype;
+            P.drawImage = window.__hzOrig.drawImage;
+            P.fillRect = window.__hzOrig.fillRect;
+            return window.__hz;
+          });
+          if (st.flat) throw new Error(st.flat + " flat purple tile fills were drawn");
+          if (st.baked + st.strip < 20) throw new Error("the marsh tiles were not drawn as pictures: " + JSON.stringify(st));
+          await shot(tag("2-swamp-marsh"));
+          return `${st.baked} baked tile draws, ${st.strip} strip draws, no flat fill`;
+        }));
       alive =
         alive &&
         (await step("every id the walk can ever build loads from the art when it has a file: all 8 obstacle kinds open and closed, both gates, both camps, the 10 site states and the scenery of every biome", async () => {

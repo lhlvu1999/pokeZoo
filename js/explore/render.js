@@ -202,7 +202,53 @@ G.Explore.Render = (() => {
     }
   }
 
-  // ---------------- hazard zones (flat overlays) ----------------
+  // ---------------- hazard zones ----------------
+  // Each patch is drawn as ground, not as a tinted square: the hand-made strip `haz-<kind>` (4 frames of 16 x 16 in a row, groups fx, then tiles) when
+  // it was delivered, else the code-drawn tile of hazard-art.js (an organic blob with an outline, tones and a motif, joined to its neighbours)
+  // baked once into a small canvas. The small animated specks (bubbles, sparks, foam...) are drawn over either every frame.
+  const hazTiles = new Map(); // "kind|tx,ty|mask" -> canvas (the baked tile; a function of the world tile only, so one cache serves every map)
+  function hazardTile(kind, tx, ty, mask) {
+    const key = kind + "|" + tx + "," + ty + "|" + mask;
+    let c = hazTiles.get(key);
+    if (c) return c;
+    if (!G.Explore.HazardArt || typeof document === "undefined") return null;
+    const b = G.Explore.HazardArt.bake(kind, tx, ty, mask);
+    c = document.createElement("canvas");
+    c.width = b.w;
+    c.height = b.h;
+    const cx = c.getContext("2d");
+    if (!cx || !cx.createImageData) return null;
+    const im = cx.createImageData(b.w, b.h);
+    im.data.set(b.data);
+    cx.putImageData(im, 0, 0);
+    if (hazTiles.size > 4000) hazTiles.clear();
+    hazTiles.set(key, c);
+    return c;
+  }
+  /** The ground of one hazard tile: the delivered strip (a frame of it), else the baked code-drawn tile. Never a flat fill. */
+  function drawHazardGround(ctx, mp, kind, k, tx, ty, t) {
+    const x = tx * TS,
+      y = ty * TS;
+    const strip = C.art("fx", "haz-" + kind) || C.art("tiles", "haz-" + kind);
+    if (strip && strip.img) {
+      const fw = Math.floor(strip.img.width / 4),
+        f = Math.floor(t * 5) % 4;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(strip.img, f * fw, 0, fw, strip.img.height, x, y, TS, TS);
+      return;
+    }
+    const at = (dx, dy) => {
+      const nx = tx + dx,
+        ny = ty + dy;
+      return nx >= 0 && ny >= 0 && nx < mp.w && ny < mp.h && mp.haz[ny * mp.w + nx] === k;
+    };
+    const mask = G.Explore.HazardArt ? G.Explore.HazardArt.maskOf(at) : 0;
+    const tile = hazardTile(kind, tx, ty, mask);
+    if (tile) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(tile, x, y, TS, TS);
+    }
+  }
 
   function drawHazards(ctx, cam, sess, t) {
     const mp = sess.map,
@@ -217,77 +263,56 @@ G.Explore.Render = (() => {
           y = ty * TS,
           h = H(tx, ty, 99),
           ph = h * 6.28;
+        drawHazardGround(ctx, mp, kind, k, tx, ty, t);
+        // the animated specks (small, inside the tile: the baked ground already has the colour)
         if (kind === "poison_marsh") {
-          ctx.fillStyle = "rgba(170,60,230,.46)";
-          ctx.fillRect(x, y, TS, TS);
           const b = (Math.sin(t * 2 + ph) + 1) / 2;
-          ctx.fillStyle = "rgba(230,170,255," + (0.3 + b * 0.5) + ")";
-          ctx.fillRect(x + 6 + h * 14, y + 20 - b * 8, 4, 4);
-          ctx.fillRect(x + 20 - h * 10, y + 10 + b * 4, 2, 2);
+          ctx.fillStyle = "rgba(240,200,255," + (0.25 + b * 0.5) + ")";
+          ctx.fillRect(x + 8 + Math.floor(h * 12), y + 20 - Math.round(b * 8), 2, 2);
+          ctx.fillStyle = "rgba(240,200,255," + (0.15 + (1 - b) * 0.4) + ")";
+          ctx.fillRect(x + 22 - Math.floor(h * 10), y + 12 + Math.round(b * 4), 2, 2);
         } else if (kind === "lava_edge") {
-          ctx.fillStyle = "rgba(255,90,20,.30)";
-          ctx.fillRect(x, y, TS, TS);
-          ctx.fillStyle =
-            "rgba(255,200,80," + (0.35 + 0.4 * Math.sin(t * 3 + ph) ** 2) + ")";
-          ctx.fillRect(x + 4 + h * 8, y + 8, 10, 2);
-          ctx.fillRect(x + 12, y + 8, 2, 12);
-          ctx.fillRect(x + 12 + h * 10, y + 20, 8, 2);
+          ctx.fillStyle = "rgba(255,210,90," + (0.2 + 0.45 * Math.sin(t * 3 + ph) ** 2) + ")";
+          ctx.fillRect(x + 6 + Math.floor(h * 8), y + 10, 6, 2);
+          ctx.fillRect(x + 14, y + 10, 2, 8);
+          ctx.fillRect(x + 12 + Math.floor(h * 8), y + 20, 4, 2);
         } else if (kind === "thorns") {
-          ctx.fillStyle = "rgba(50,110,45,.30)";
-          ctx.fillRect(x, y, TS, TS);
-          ctx.fillStyle = "#2c4a24";
-          for (let i = 0; i < 3; i++) {
-            const sx = x + 4 + i * 9 + h * 3;
-            ctx.beginPath();
-            ctx.moveTo(sx, y + 24);
-            ctx.lineTo(sx + 3, y + 10 + i * 2);
-            ctx.lineTo(sx + 6, y + 24);
-            ctx.fill();
-          }
+          // the thorns sway: a few dark tips lean one pixel to and fro
+          const sw = Math.round(Math.sin(t * 2 + ph));
+          ctx.fillStyle = "#2a160c";
+          for (let i = 0; i < 3; i++) ctx.fillRect(x + 6 + i * 9 + sw, y + 10 + i * 3, 2, 4);
         } else if (kind === "cold_wind") {
-          ctx.fillStyle = "rgba(190,235,255,.20)";
-          ctx.fillRect(x, y, TS, TS);
-          ctx.fillStyle = "rgba(255,255,255,.55)";
+          ctx.fillStyle = "rgba(255,255,255,.6)";
           const sx = (t * 40 + h * 40) % 40;
-          ctx.fillRect(x + sx - 6, y + 8 + h * 10, 12, 2);
-          ctx.fillRect(x + ((sx + 18) % 40) - 6, y + 22, 8, 2);
+          ctx.fillRect(x + Math.max(2, Math.min(TS - 14, sx - 6)), y + 8 + Math.floor(h * 10), 12, 2);
+          ctx.fillRect(x + Math.max(2, Math.min(TS - 10, ((sx + 18) % 40) - 6)), y + 22, 8, 2);
         } else if (kind === "static_field") {
-          // charged ground: a yellow tint and short blue-white sparks that flicker
-          ctx.fillStyle = "rgba(255,228,92,.22)";
-          ctx.fillRect(x, y, TS, TS);
+          // charged ground: short blue-white sparks that flicker
           if (Math.sin(t * 9 + ph) > 0.2) {
-            ctx.fillStyle = "rgba(255,255,255,.85)";
-            const sx = x + 6 + h * 16;
+            ctx.fillStyle = "rgba(255,255,255,.9)";
+            const sx = x + 6 + Math.floor(h * 16);
             ctx.fillRect(sx, y + 8, 2, 6);
             ctx.fillRect(sx + 2, y + 12, 2, 6);
             ctx.fillRect(sx, y + 16, 2, 5);
           }
         } else if (kind === "hot_sand") {
-          // scorching sand: an orange tint, ember specks and a shimmering heat line
-          ctx.fillStyle = "rgba(240,150,50,.26)";
-          ctx.fillRect(x, y, TS, TS);
-          ctx.fillStyle = "rgba(255,226,140," + (0.3 + 0.35 * Math.sin(t * 2.4 + ph) ** 2) + ")";
-          ctx.fillRect(x + 4 + h * 14, y + 10 + Math.sin(t * 3 + ph) * 3, 12, 2);
-          ctx.fillRect(x + 18 - h * 8, y + 22, 6, 2);
+          // scorching sand: ember specks and a shimmering heat line
+          ctx.fillStyle = "rgba(255,226,140," + (0.25 + 0.35 * Math.sin(t * 2.4 + ph) ** 2) + ")";
+          ctx.fillRect(x + 4 + Math.floor(h * 14), y + 10 + Math.round(Math.sin(t * 3 + ph) * 3), 12, 2);
           ctx.fillStyle = "rgba(120,60,20,.5)";
-          ctx.fillRect(x + 8 + h * 12, y + 4 + h * 20, 3, 3);
+          ctx.fillRect(x + 8 + Math.floor(h * 12), y + 4 + Math.floor(h * 20), 3, 3);
         } else if (kind === "thin_air") {
-          // thin mountain air: a pale veil and slow drifting wisps
-          ctx.fillStyle = "rgba(214,232,248,.22)";
-          ctx.fillRect(x, y, TS, TS);
+          // thin mountain air: slow drifting wisps
           ctx.fillStyle = "rgba(255,255,255,.5)";
           const sx = (t * 18 + h * 40) % 40;
-          ctx.fillRect(x + sx - 8, y + 6 + h * 8, 14, 2);
-          ctx.fillRect(x + ((sx + 20) % 40) - 8, y + 20, 10, 2);
-          ctx.fillRect(x + ((sx + 8) % 40) - 8, y + 26, 6, 1);
+          ctx.fillRect(x + Math.max(2, Math.min(TS - 16, sx - 8)), y + 6 + Math.floor(h * 8), 14, 2);
+          ctx.fillRect(x + Math.max(2, Math.min(TS - 12, ((sx + 20) % 40) - 8)), y + 20, 10, 2);
         } else if (kind === "surf") {
-          // crashing surf: blue water with a white foam line that rolls in and out
-          ctx.fillStyle = "rgba(20,130,230,.46)";
-          ctx.fillRect(x, y, TS, TS);
+          // crashing surf: a white foam line that rolls in and out
           const b = (Math.sin(t * 2.2 + ph) + 1) / 2;
           ctx.fillStyle = "rgba(255,255,255," + (0.35 + b * 0.45) + ")";
-          ctx.fillRect(x + 2, y + 6 + b * 14, TS - 4, 3);
-          ctx.fillRect(x + 8 + h * 8, y + 24 - b * 6, 8, 2);
+          ctx.fillRect(x + 4, y + 6 + Math.round(b * 14), TS - 8, 2);
+          ctx.fillRect(x + 8 + Math.floor(h * 8), y + 24 - Math.round(b * 6), 8, 2);
         }
       }
   }
