@@ -1226,3 +1226,59 @@ test(
     t.close();
   },
 );
+
+test(
+  "polish: the starter's profile closing points to the Park popup once (a toast), and never again",
+  opts,
+  async () => {
+    const t = await boot();
+    assert.deepEqual(ids(t), ["profile"]);
+    assert.doesNotMatch((t.q(".toast") || { textContent: "" }).textContent, /Open Park/, "nothing is said while the profile is open");
+    t.key("Escape");
+    assert.deepEqual(ids(t), []);
+    assert.match(t.q(".toast").textContent, /Open Park to see what to do next/);
+    t.q(".toast").textContent = "";
+    t.ui.open("park");
+    t.ui.closeAll();
+    assert.equal(t.q(".toast").textContent, "", "the nudge is a one-time thing");
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);
+
+test(
+  "polish: the Account popup says research is spent in the Research Lab (rank 3, 240 coins); the Expedition popup says press I for the Pocket",
+  opts,
+  async () => {
+    const t = await bootClean();
+    t.ui.open("status");
+    assert.match(t.q('.pk-pop:not(.under) [data-research-note]').textContent, /Research is spent in the Research Lab \(rank 3, 240 coins\)/);
+    t.ui.closeAll();
+    t.ui.open("expedition");
+    const note = t.q('.pk-pop:not(.under) [data-pocket-note]');
+    assert.ok(note, "the pack section carries the Pocket line");
+    assert.match(note.textContent, /press I \(or tap the Pocket button\)/);
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);
+
+test(
+  "polish: First steps folds under Next up (a closed details with its count), and is a plain card again when Next up is hidden",
+  opts,
+  async () => {
+    const t = await bootClean();
+    t.ui.open("park");
+    const fold = t.q('.pk-pop:not(.under) details[data-card="steps"]');
+    assert.ok(fold, "folded under Next up");
+    assert.equal(fold.open, false);
+    assert.match(fold.querySelector("summary").textContent, /First steps\s*\d\/5/);
+    assert.ok(fold.querySelector(".pk-goals"), "the list is inside");
+    assert.ok(t.q('.pk-pop:not(.under) [data-card="next"]'));
+    t.click('.pk-pop:not(.under) [data-act="hints-off"]');
+    assert.equal(t.q('.pk-pop:not(.under) details[data-card="steps"]'), null);
+    assert.ok(t.q(".pk-pop:not(.under) .pk-goals"), "without Next up the First steps card is open and plain");
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);

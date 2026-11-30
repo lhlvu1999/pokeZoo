@@ -114,7 +114,7 @@ G.Explore.Objectives = (() => {
       out = [];
     out.push({
       id: "haul",
-      title: "Return with resources",
+      title: "Haul",
       text: `Carry ${o.haul.need}+ resources out of the return gate (${Math.min(u, o.haul.need)}/${o.haul.need}).`,
       optional: false,
       done: u >= o.haul.need,

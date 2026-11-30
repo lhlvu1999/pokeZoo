@@ -655,8 +655,21 @@ G.ParkUI = (() => {
   };
 
   /** The scene and the bar are inert while any popup is open (the backdrop covers them), and while the walk owns the screen. */
+  // A new game opens the starter's profile; when everything is closed for the first time the player is pointed at the Park popup (once, never saved:
+  // it only follows a fresh start, so a reload or an old save never gets it).
+  let nudgePark = false,
+    nudgeShown = false;
   function syncPopups() {
     const walking = Host.active;
+    if (nudgePark && !stack.length && !walking) {
+      nudgePark = false;
+      nudgeShown = true;
+      toast("Open Park to see what to do next: your first steps and tips are there.", 6500);
+    } else if (nudgeShown && stack.length) {
+      nudgeShown = false; // the player followed it (or opened something else): the toast must not sit on the popup
+      const el = document.querySelector(".toast");
+      if (el) el.style.display = "none";
+    }
     $("park-app").classList.toggle("walking", walking);
     $("park-stage").toggleAttribute("inert", popupOpen() || walking);
     $("park-bar").toggleAttribute("inert", popupOpen() || walking);
@@ -1047,7 +1060,10 @@ G.ParkUI = (() => {
       .join("")}</ul><div class="pk-actions"><button type="button" class="btn small ghost" data-act="hints-off">Hide tips</button></div></div>`;
   }
 
-  function goalsCard() {
+  /** Is there a Next up card on the Park popup (the First steps list then folds under it)? */
+  const nextUpOn = () => G.Park.Guide.hints(p, { save: G.DB && G.DB.save, survivor: LinkUI.hint("ps-survivor") }).length;
+  let stepsOpen = false; // the folded First steps list keeps its state across redraws
+  function goalsCard(fold) {
     const goals = [
       ["Put a resident on a park job", p.residents.some((r) => r.job)],
       [
@@ -1059,7 +1075,10 @@ G.ParkUI = (() => {
       ["Open a second park", p.parks.length > 1],
     ];
     if (goals.every((g) => g[1])) return "";
-    return `<div class="pk-card"><h3>First steps</h3><ul class="pk-goals">${goals.map((g) => `<li class="${g[1] ? "done" : ""}">${g[0]}</li>`).join("")}</ul></div>`;
+    const list = `<ul class="pk-goals">${goals.map((g) => `<li class="${g[1] ? "done" : ""}">${g[0]}</li>`).join("")}</ul>`;
+    if (!fold) return `<div class="pk-card"><h3>First steps</h3>${list}</div>`;
+    const n = goals.filter((g) => g[1]).length;
+    return `<details class="pk-card pk-fold" data-card="steps" ${stepsOpen ? "open" : ""}><summary><h3>First steps <span class="pk-muted">${n}/${goals.length}</span></h3></summary>${list}</details>`;
   }
 
   /** "Send to storage" with its reason when it is off (a disabled button says why), and the way to make room. */
@@ -1446,6 +1465,8 @@ G.ParkUI = (() => {
       rk = E.rankInfo(p.rep);
     return (
       switcherHtml() +
+      nextUpCard() + // what to do now comes first: on a phone everything below is a scroll away
+      goalsCard(!!nextUpOn()) +
       BondUI.partnerCard(p) +
       strip(
         stat(
@@ -1465,8 +1486,6 @@ G.ParkUI = (() => {
           `${Math.floor(p.rep)}${rk.next ? ` <small class="pk-muted">/ ${rk.next.at}</small>` : ""}`,
         ),
       ) +
-      nextUpCard() +
-      goalsCard() +
       habitatCard(hl) +
       RequestsUI.parkCard(p, pk) +
       NurseryUI.parkCard(p, pk) +
@@ -1536,7 +1555,8 @@ G.ParkUI = (() => {
         <div class="pk-res">
           <span>${ico("coin")} ${Math.floor(p.coins)} coins</span><span>${ico("berry")} ${Math.floor(p.berries)} berries</span>
           <span>${ico("ball")} ${BL.total(p)} balls</span><span>${ico("book")} ${Math.floor(p.rp)} research</span></div>
-          <p class="pk-muted">${BL.TIERS.map((t) => `${ico(BL.BALLS[t].icon, 14)} ${BL.stock(p)[t]} ${BL.BALLS[t].short}`).join(" · ")}. Better balls raise the catch odds; Great and Ultra Balls are made at the Workshop.</p></div>
+          <p class="pk-muted">${BL.TIERS.map((t) => `${ico(BL.BALLS[t].icon, 14)} ${BL.stock(p)[t]} ${BL.BALLS[t].short}`).join(" · ")}. Better balls raise the catch odds; Great and Ultra Balls are made at the Workshop.</p>
+          <p class="pk-muted" data-research-note>Research is spent in the Research Lab (rank ${P.ResearchConfig.LAB.rank}, ${P.ResearchConfig.LAB.cost} coins), which opens the research tree of permanent bonuses.</p></div>
         <div class="pk-card"><h3>Reputation <span class="pk-muted">rank ${rk.n}</span></h3>
           <p><b>${esc(rk.name)}</b></p>
           <div class="pk-rep wide"><span class="bar"><i style="width:${rk.pct}%"></i></span></div>
@@ -1637,6 +1657,7 @@ G.ParkUI = (() => {
       )
         .map(([k, n]) => `${n} ${k}`)
         .join(", ")}). Only what the walk uses is spent.</p>${supRows}
+      <p class="pk-muted" data-pocket-note>In the walk, press <b>I</b> (or tap the Pocket button) to see what you carry in and what you gathered; tap a berry, medicine or bait row there to use it.</p>
       <div class="pk-actions"><button type="button" class="btn small" data-act="push" data-arg="bag">${ico("bag", 14)} Bag…</button></div></div>`;
   }
   const BC_PACKMAX = () => P.BagConfig.SUPPLIES.medicine.packMax;
@@ -3786,7 +3807,10 @@ G.ParkUI = (() => {
     }
     render();
     // A new player starts with the profile of the partner open: "Assign job" is the first step.
-    if (fresh && starter) openPopup("profile", starter.id);
+    if (fresh && starter) {
+      openPopup("profile", starter.id);
+      nudgePark = true;
+    }
     // Welcome back: a short summary when the player has been away for a while (nothing is lost, nothing is punished).
     const back = P.returnSummary();
     P.clearReturn();
@@ -3811,6 +3835,14 @@ G.ParkUI = (() => {
   /** Listeners and hooks that must exist exactly once. */
   function installOnce() {
     new ResizeObserver(resize).observe($("park-stage"));
+    // The folded First steps list (details) remembers whether the player opened it: `toggle` does not bubble, so it is caught on the way down.
+    document.addEventListener(
+      "toggle",
+      (e) => {
+        if (e.target && e.target.matches && e.target.matches('details[data-card="steps"]')) stepsOpen = e.target.open;
+      },
+      true,
+    );
     // One layer for every press on the scene: a drag pans, two fingers pinch, the wheel zooms, a click picks (or, in the edit mode,
     // selects, places and drags objects: the edit mode gets the presses that start on an object).
     cv.addEventListener("pointerdown", (e) => {

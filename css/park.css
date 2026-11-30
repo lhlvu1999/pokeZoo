@@ -839,6 +839,17 @@
   content: '\25CB  ';
   color: var(--muted);
 }
+.pk-fold > summary {
+  cursor: pointer;
+  list-style-position: inside;
+}
+.pk-fold > summary h3 {
+  display: inline;
+  margin: 0;
+}
+.pk-fold[open] > summary {
+  margin-bottom: 8px;
+}
 .pk-next {
   margin: 0 0 8px;
   padding-left: 0;

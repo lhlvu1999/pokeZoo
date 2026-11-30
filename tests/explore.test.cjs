@@ -1558,3 +1558,11 @@ test("tips: render-only state, never in the save, and the on-screen press reache
   assert.equal(E.Team.readInput().tipsOff, true);
   assert.equal(E.Team.readInput().tipsOff, false, "read once");
 });
+
+test("the main objective is called Haul everywhere it is shown (the objective list, the pill and the Pocket use one word)", () => {
+  const { s } = make();
+  const o = E.Objectives.list(s)[0];
+  assert.equal(o.id, "haul");
+  assert.equal(o.title, "Haul");
+  assert.match(o.text, /^Carry \d+\+ resources out of the return gate \(0\/\d+\)\.$/);
+});
