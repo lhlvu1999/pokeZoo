@@ -1,0 +1,62 @@
+// The product decisions the owner locked on 2026-11-30 ("defaults", design doc 22.5, docs/park-product-decisions.md). A value that moves here moves
+// on purpose: change the number, this test and the doc together.
+//   node --test tests/park-decisions.test.cjs
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fx = require('./park-fixtures.cjs');
+
+const G = fx.boot();
+const P = G.Park;
+const clone = o => JSON.parse(JSON.stringify(o));
+
+test('LOCKED: research prices are the authored base times RP_MUL = 9 (the whole tree 2,268 research and 1,560 coins; the first tier 1 node 54)', () => {
+  const RC = P.ResearchConfig;
+  assert.equal(RC.RP_MUL, 9);
+  assert.equal(RC.TOTAL.rp, 2268);
+  assert.equal(RC.TOTAL.coins, 1560);
+  assert.equal(RC.NODES.find(n => n.tier === 1).price.rp, 54);
+  assert.deepEqual(
+    clone(RC.LAB.levels.slice(2).map(l => l.up.rp)),
+    [135, 315],
+    'the Lab upgrades are 15 and 35 times 9'
+  );
+});
+
+test('LOCKED: ten parks, one per biome, priced 0, 200, 500, 1,000, 1,500, 2,200, 3,000, 4,000, 5,200, 6,500 coins; slots 5 to 10 ask 1.5k to 6.5k', () => {
+  const E = P.Economy;
+  assert.equal(E.MAX_PARKS, 10);
+  assert.equal(P.Biomes.LIST.length, 10);
+  assert.deepEqual(clone(E.PARK_UNLOCKS.map(u => u.cost)), [0, 200, 500, 1000, 1500, 2200, 3000, 4000, 5200, 6500]);
+  assert.deepEqual(clone(E.PARK_UNLOCKS.map(u => u.rank)), [1, 2, 3, 4, 4, 4, 5, 5, 5, 5]);
+  assert.deepEqual(
+    clone(E.PARK_UNLOCKS.slice(4).map(u => u.cost)),
+    [1500, 2200, 3000, 4000, 5200, 6500]
+  );
+  assert.deepEqual(
+    clone(Object.fromEntries(Object.entries(E.BIOME_UNLOCKS).map(([k, v]) => [k, v.fee]))),
+    { meadow: 0, forest: 0, lake: 0, cave: 0, power: 150, cold: 150, swamp: 250, highland: 250, coast: 250, desert: 250 }
+  );
+});
+
+test('LOCKED: the legend guardians are the current table (ten legends at rank 4, five mythicals at rank 5)', () => {
+  const T = P.LegendsConfig.TRAILS;
+  assert.equal(T.length, 15);
+  assert.equal(T.filter(t => t.tier === 'legend').length, 10);
+  assert.equal(T.filter(t => t.tier === 'mythical').length, 5);
+  assert.ok(T.every(t => t.rank === (t.tier === 'legend' ? 4 : 5)));
+  assert.equal(
+    T.map(t => `${t.biome}:${t.dex}`).join(' '),
+    'meadow:492 meadow:151 forest:640 forest:251 lake:245 lake:490 cave:377 cave:719 power:145 power:807 cold:144 swamp:481 highland:645 coast:249 desert:244'
+  );
+});
+
+test('LOCKED: land policy B ships (one more land slot at the last size step where five buildings do not fit)', () => {
+  assert.equal(P.LandPolicy.ACTIVE, 'B');
+  assert.equal(P.LandPolicy.active, 'B');
+});
+
+test('LOCKED: a companion is invited once per species, ever (no re-invite window; the permanent record is pinned by link-rules.test.cjs)', () => {
+  const C = G.LinkConfig;
+  assert.ok(!('REINVITE' in C) && !('reinviteDays' in C.COMPANION), 'no re-invite setting exists');
+  assert.equal(C.COMPANION.noLegendary, true);
+});

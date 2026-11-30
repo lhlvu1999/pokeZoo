@@ -2333,13 +2333,25 @@ Nothing waits on these; each is the default in force since 2026-11-23 and each i
 
 | **Decision** | **Status** | **Where** |
 | --- | --- | --- |
-| Land for the last buildings (A, B or C) | **Closed**: the owner asked for all three behind one switch; **B ships**, A and C are one constant away, with a dev switch in the DEV popup (Parks tab) | land-policy.js, below |
+| Land for the last buildings (A, B or C) | **Closed** (confirmed 2026-11-30): the owner asked for all three behind one switch; **B ships**, A and C are one constant away, with a dev switch in the DEV popup (Parks tab) | land-policy.js, below |
 | Welcome Center at the start of a game (10.2) | **Closed**: inherited by the first park of a new game | 10.2, `create()` in park.js |
-| Research prices (`RP_MUL`) | **Open, owner**: 9 in force (about 42 hours for the whole tree); 5 would be about 22 | below |
-| The park limit of ten and the price of the next park (17.2) | **Open, owner**: ten parks, one per biome, priced by `PARK_UNLOCKS` plus `BIOME_UNLOCKS` | 17.2, economy.js |
-| Companions from Survivor are invited once per species, ever (20.11) | **Open, owner**: no re-invite after a release | 20.11, link-config.js |
-| Which legendary species are guardians (9.3) | **Open, owner**: fifteen picked, five of them mythical | legends-config.js |
+| Research prices (`RP_MUL`) | **Closed 2026-11-30 (owner chose the defaults)**: **9** (about 42 hours for the whole tree); 5 would have been about 22 | below, 8.4 |
+| The park limit of ten and the price of the next park (17.2) | **Closed 2026-11-30 (defaults)**: **ten** parks, one per biome; slots 5 to 10 cost **1,500 / 2,200 / 3,000 / 4,000 / 5,200 / 6,500** coins (ranks 4, 4, 5, 5, 5, 5) plus the biome fee | 17.2, economy.js |
+| Companions from Survivor are invited once per species, ever (20.11) | **Closed 2026-11-30 (defaults)**: **once per species**, no re-invite after a release and no 7-day window | 20.11, link-config.js |
+| Which legendary species are guardians (9.3) | **Closed 2026-11-30 (defaults)**: **the current table**, fifteen picked, five of them mythical | legends-config.js |
 | Role practice and park work mastery numbers (6.1) | **Open, owner**: the design names them without numbers; the counters exist and are shown | 22.3 |
+
+**Locked on 2026-11-30: the owner chose the defaults.** The five product decisions above are closed and **no economy constant changes with them**; a later change is one deliberate edit of the value, of `tests/park-decisions.test.cjs` (which pins them) and of this table together. The locked values, with where they live:
+
+| **Decision** | **Locked value** | **Code** |
+| --- | --- | --- |
+| Research pace | `RP_MUL` = **9** | `research-config.js` |
+| Parks 5 to 10 and the park limit | **10** biomes and parks; 5th to 10th park **1,500 to 6,500 coins** (current prices) | `economy.js` `PARK_UNLOCKS`, `MAX_PARKS` |
+| Companions | **Invite once per species** (no 7-day re-invite) | `link.js` (`link.companions`), `link-config.js` |
+| Legend guardians | **Current species table** (ten legends at rank 4, five mythicals at rank 5) | `legends-config.js` `TRAILS` |
+| Land policy | **B** (one more land slot at the last size step) | `land-policy.js` `ACTIVE` |
+
+The playtest-to-rebalance loop stays open only as an observation list (`docs/park-product-decisions.md` says what to watch and which single value to move if a playtest finds a wall). The role-practice and park-work mastery numbers (6.1) are not part of this lock.
 
 **Research prices (`RP_MUL = 9`).** Every research price of the tree and of the Lab's upgrades is the authored base (6 / 12 / 24 a node, 15 and 35 for the Lab) times `RP_MUL` in `js/park/research-config.js`: the first tier-1 node after under an hour of modest play, all of tier 1 in about 5 hours, the whole tree plus both Lab upgrades in about 42 hours (about 96 hours for a slow player, 27 for a fast one; the table is in 8.4). `RP_MUL = 5` would be about 22 hours and `1` is the unscaled tree; coins are never scaled. The tests follow the constant (they also pass at 1 and 4).
 
