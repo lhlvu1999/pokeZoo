@@ -186,6 +186,7 @@
       session.seen.fill(1);
       session.seenRev++;
     }
+    if (q.get("tips") && q.get("tips") !== "0") session.setTips(true); // the first-walk strip, as the park shows it once
     localStorage.removeItem("explore.save");
     window.__explore.session = session;
   }

@@ -93,6 +93,8 @@ G.Explore.Config = (() => {
     BAIT: { range: 10, calm: 25, trust: 20, life: 40 },
     // The Pocket panel of the HUD (I key, the Pocket button, or a tap on the haul line): seconds it stays open without a use of a supply.
     POCKET: { openFor: 15 },
+    // The first-walk strip (the controls in four lines; the host turns it on once per park save): seconds of walking after which it hides itself.
+    TIPS: { autoSec: 45 },
 
     // Resource kinds the walk can return.
     RESOURCES: ["berries", "herbs", "ore", "wood", "coins", "balls", "rp"],

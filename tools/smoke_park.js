@@ -4461,6 +4461,45 @@ async function main() {
         }));
       alive =
         alive &&
+        (await step("the first walk of a park save shows the controls strip once: it is on at the start, a tap hides it and the park save remembers it, and the next walk has none", async () => {
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await ev(() => Object.keys(localStorage).filter((k) => k.startsWith("pk.dev.")).forEach((k) => localStorage.removeItem(k)));
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev, "the sandbox park");
+          const go = () =>
+            ev(async () => {
+              G.ParkUI.closeAll();
+              const p = G.ParkUI.park;
+              const pk = p.parks[0];
+              p.expedition = null;
+              p.sel = pk.id;
+              let n = p.residents.filter((r) => r.park === pk.id).length;
+              for (const d of [25, 16, 19]) if (n < 3) (G.Park.addResident(p, d, { park: pk.id, seed: 50 + d, noRep: true, noDuty: true }), n++);
+              p.team = p.residents.filter((r) => r.park === pk.id).slice(0, 3).map((r) => r.id);
+              const r = G.Park.Expedition.start(p, p.team, pk.id);
+              if (!r.ok) throw new Error(r.why);
+              G.Park.Residents.setAway(p.expedition.team);
+              await G.Park.ExploreHost.begin();
+              return { tips: !!G.Park.ExploreHost.session.tips, seen: !!p.flags.walk_tips_seen };
+            });
+          await sleep(500);
+          const first = await go();
+          await sleep(1500);
+          if (!first.tips || first.seen) throw new Error("the first walk should start with the strip on and the flag unset: " + JSON.stringify(first));
+          await ev(() => G.Explore.Team.press("tipsOff"));
+          await sleep(800);
+          const after = await ev(() => ({ tips: !!G.Park.ExploreHost.session.tips, seen: !!G.ParkUI.park.flags.walk_tips_seen }));
+          if (after.tips || !after.seen) throw new Error("a tap should hide the strip and save the flag: " + JSON.stringify(after));
+          await ev(async () => G.Park.ExploreHost.recall && G.Park.ExploreHost.recall());
+          await sleep(800);
+          const second = await go();
+          await sleep(800);
+          await ev(async () => G.Park.ExploreHost.recall && G.Park.ExploreHost.recall());
+          if (second.tips) throw new Error("the second walk of the save must not show the strip");
+          return "on at the first walk, hidden by a tap and saved, off at the second";
+        }));
+      alive =
+        alive &&
         (await step("every id the walk can ever build loads from the art when it has a file: all 8 obstacle kinds open and closed, both gates, both camps, the 10 site states and the scenery of every biome", async () => {
           await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
           await waitFor(() => window.G && window.G.Explore && window.G.Explore.Render && window.G.Park && window.G.Park.Art && window.G.Park.Biomes, "the walk and the art");

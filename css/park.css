@@ -839,6 +839,22 @@
   content: '\25CB  ';
   color: var(--muted);
 }
+.pk-next {
+  margin: 0 0 8px;
+  padding-left: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.pk-next li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 8px;
+}
+.pk-next li > span {
+  flex: 1 1 220px;
+}
 .pk-goals li.done {
   color: #b6f5c8;
 }

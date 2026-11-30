@@ -7,6 +7,15 @@
 G.Park = G.Park || {};
 G.Park.Changelog = [
   {
+    d: "2026-11-30",
+    title: "The first hour: what to do next",
+    new: [
+      "The Park popup has a Next up card: the first expedition, the first visitor request at your Welcome Center, supplies waiting from PokéSurvivor, the first companion, the first research upgrade (or the Lab that opens it) and your trainer card. Each line has the button that deals with it, goes away when it is done, and Hide tips turns the card off for good.",
+      "The Account popup says how the PokéSurvivor loop works in one sentence (a run of 2 minutes or more while signed in; its supplies arrive here by themselves) and offers Claim now and Invite companion when they apply.",
+      "Your first walk shows a small FIRST WALK strip with the controls (move, interact, abilities, the Pocket, the haul and the gate, retreat). Tap it to hide it; it also hides itself after 45 seconds, and never comes back in that save.",
+    ],
+  },
+  {
     d: "2026-11-23",
     title: "Walk: see what you gather",
     new: [

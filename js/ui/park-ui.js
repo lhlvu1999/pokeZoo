@@ -1031,6 +1031,22 @@ G.ParkUI = (() => {
 
   // ---------------- popup contents: the park ----------------
 
+  /**
+   * "Next up": the few things worth doing now (js/park/guide.js decides; a line is gone as soon as its state is). Each has the button
+   * that deals with it; "Hide tips" is the player's own choice and is saved (`flags.hints_off`).
+   */
+  function nextUpCard() {
+    const list = G.Park.Guide.hints(p, { save: G.DB && G.DB.save, survivor: LinkUI.hint("ps-survivor") });
+    if (!list.length) return "";
+    const btn = (h) =>
+      h.href
+        ? `<a class="btn small gold" href="${esc(h.href)}" data-link="survivor">${esc(h.label)}</a>`
+        : `<button type="button" class="btn small gold" data-act="${h.push ? "push" : "goto"}" data-arg="${esc(h.go)}">${esc(h.label)}</button>`;
+    return `<div class="pk-card" data-card="next"><h3>Next up</h3><ul class="pk-next">${list
+      .map((h) => `<li data-hint="${h.id}"><span>${esc(h.text)}</span> ${btn(h)}</li>`)
+      .join("")}</ul><div class="pk-actions"><button type="button" class="btn small ghost" data-act="hints-off">Hide tips</button></div></div>`;
+  }
+
   function goalsCard() {
     const goals = [
       ["Put a resident on a park job", p.residents.some((r) => r.job)],
@@ -1449,6 +1465,7 @@ G.ParkUI = (() => {
           `${Math.floor(p.rep)}${rk.next ? ` <small class="pk-muted">/ ${rk.next.at}</small>` : ""}`,
         ),
       ) +
+      nextUpCard() +
       goalsCard() +
       habitatCard(hl) +
       RequestsUI.parkCard(p, pk) +
@@ -2200,6 +2217,10 @@ G.ParkUI = (() => {
         break;
       case "alert":
         openAlert(arg, focusKey(el));
+        break;
+      case "hints-off": // the player hides the "Next up" tips for good (the save keeps it)
+        p.flags.hints_off = 1;
+        changed();
         break;
       case "report-dismiss":
         lastReport = null;

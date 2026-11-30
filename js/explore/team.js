@@ -234,6 +234,7 @@ G.Explore.Team = (() => {
     sprintToggle: false,
     item: null,
     pocket: false,
+    tipsOff: false,
     retreat: false,
     switchLeader: false,
     pause: false,
@@ -257,6 +258,7 @@ G.Explore.Team = (() => {
       ability: [false, false, false],
       item: null,
       pocket: false,
+      tipsOff: false,
       switchLeader: false,
       retreat: false,
       pause: false,
@@ -307,6 +309,7 @@ G.Explore.Team = (() => {
     if (pending.sprintToggle) out.sprintToggle = true;
     if (pending.item) out.item = pending.item;
     if (pending.pocket) out.pocket = true;
+    if (pending.tipsOff) out.tipsOff = true;
     if (pending.retreat) out.retreat = true;
     if (pending.switchLeader) out.switchLeader = true;
     if (pending.pause) out.pause = true;
@@ -316,6 +319,7 @@ G.Explore.Team = (() => {
     pending.interact =
       pending.sprintToggle =
       pending.pocket =
+      pending.tipsOff =
       pending.retreat =
       pending.switchLeader =
       pending.pause =
@@ -333,6 +337,7 @@ G.Explore.Team = (() => {
     ability: [false, false, false],
     item: null,
     pocket: false,
+    tipsOff: false,
     switchLeader: false,
     retreat: false,
     pause: false,

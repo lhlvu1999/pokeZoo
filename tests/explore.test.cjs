@@ -1513,3 +1513,48 @@ test("pocket: the on-screen button's press reaches the next input, and an idle i
   assert.equal(E.Team.readInput().pocket, true);
   assert.equal(E.Team.readInput().pocket, false, "a press is read once");
 });
+
+// ---------------- the first-walk strip (the controls, once per park save) ----------------
+test("tips: a session nobody switched them on for never shows the strip; setTips shows it and dismissTips calls the host once", () => {
+  const { s } = make();
+  arena(s);
+  assert.ok(!s.tips, "off by default (the standalone page and every test see no strip)");
+  let calls = 0;
+  s.setTips(true, () => calls++);
+  assert.ok(s.tips);
+  s.dismissTips();
+  s.dismissTips();
+  assert.ok(!s.tips);
+  assert.equal(calls, 1, "the host hears of it once");
+});
+
+test("tips: a tap on the strip (the tipsOff input) hides it, and so does C.TIPS.autoSec of walking", () => {
+  const a = make().s;
+  arena(a);
+  let hostCalls = 0;
+  a.setTips(true, () => hostCalls++);
+  a.update(DT, inp({ tipsOff: true }));
+  assert.ok(!a.tips);
+  assert.equal(hostCalls, 1);
+  const b = make().s;
+  arena(b);
+  let n = 0;
+  b.setTips(true, () => n++);
+  run(b, C.TIPS.autoSec - 2, idle());
+  assert.ok(b.tips, "still there before the time is up");
+  run(b, 4, idle());
+  assert.ok(!b.tips);
+  assert.equal(n, 1);
+});
+
+test("tips: render-only state, never in the save, and the on-screen press reaches the next input", () => {
+  const { s } = make();
+  arena(s);
+  s.setTips(true, () => {});
+  assert.ok(!/tips/i.test(JSON.stringify(s.serialize())), "the strip is not saved");
+  assert.equal(E.Team.idle().tipsOff, false);
+  assert.equal(E.Team.readInput().tipsOff, false);
+  E.Team.press("tipsOff");
+  assert.equal(E.Team.readInput().tipsOff, true);
+  assert.equal(E.Team.readInput().tipsOff, false, "read once");
+});

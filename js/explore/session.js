@@ -340,6 +340,21 @@ G.Explore.Session = (() => {
     nameOf(m) {
       return m.name;
     }
+    /**
+     * The first-walk strip (HUD): the host switches it on for a park's first walk and gets `done` called once when it goes (a tap on it, or
+     * C.TIPS.autoSec seconds of walking). Render-only: never saved, and a session nobody called this on never shows it.
+     */
+    setTips(on, done) {
+      this.tips = !!on;
+      this.tipsDone = typeof done === "function" ? done : null;
+    }
+    dismissTips() {
+      if (!this.tips) return;
+      this.tips = false;
+      const f = this.tipsDone;
+      this.tipsDone = null;
+      if (f) f();
+    }
     /** The Pocket panel (HUD): open for a while on the render clock, never saved. A use of a supply from it keeps it open. */
     pocketOpen() {
       return (this.pocketUntil || 0) > this.viewT;
@@ -735,6 +750,7 @@ G.Explore.Session = (() => {
       const T = E().Team;
       if (input.sprintToggle) this.sprintOn = !this.sprintOn;
       if (input.pocket) this.togglePocket();
+      if (input.tipsOff) this.dismissTips();
       if (input.item && this.pocketOpen()) this.pocketUntil = this.viewT + C.POCKET.openFor;
       if (input.retreat) {
         // Asking twice within 3 s confirms (the HUD shows "Confirm retreat?").
@@ -789,6 +805,7 @@ G.Explore.Session = (() => {
       }
       this.t += h;
       this.steps++;
+      if (this.tips && this.t >= C.TIPS.autoSec) this.dismissTips();
       const frozen = !!this.act;
       E().Team.update(this, h, input, frozen);
       if (this.act) {

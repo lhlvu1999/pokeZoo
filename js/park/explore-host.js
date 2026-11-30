@@ -432,6 +432,12 @@ G.Park.ExploreHost = (() => {
         e.run = session.serialize();
         P().commit(p);
       }
+      // The first walk of a park save shows the strip of controls once; the flag is saved when it goes (a tap, or 45 s of walking).
+      if (!p.flags.walk_tips_seen && session.setTips)
+        session.setTips(true, () => {
+          p.flags.walk_tips_seen = 1;
+          P().commit(p);
+        });
     } catch (err) {
       console.error("Expedition could not start", err);
       abort(

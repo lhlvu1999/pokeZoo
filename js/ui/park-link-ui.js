@@ -226,8 +226,25 @@ G.ParkLinkUI = (() => {
     const gift = gi.n
       ? `${gi.n} gacha ${gi.n === 1 ? "ticket" : "tickets"} a week at your rank`
       : "no weekly gift yet (it starts at rank 2)";
+    const st = LP().supplyState(s),
+      invitable = LP()
+        .inviteList(s)
+        .filter((r) => r.ok).length,
+      room = Object.values(st.left).some((v) => v > 0);
+    const mins = Math.round(G.LinkConfig.RUN.minSec / 60);
+    // The loop in one sentence, then what can be done about it right now (the same lines as "Next up" in the Park popup).
+    const todo = [
+      st.waiting.length
+        ? `<p class="pk-alert-line" data-link-todo="supplies">${st.waiting.length === 1 ? "A run is" : st.waiting.length + " runs are"} waiting to send supplies${room ? "." : ": today's limit is reached, they are paid tomorrow."} ${room ? '<button type="button" class="btn small gold" data-act="supplies-claim">Claim now</button>' : ""}</p>`
+        : "",
+      invitable
+        ? `<p class="pk-muted" data-link-todo="invite">${invitable === 1 ? "1 Pokémon" : invitable + " Pokémon"} from your collection can move in as ${invitable === 1 ? "a companion" : "companions"}. <button type="button" class="btn small" data-act="push" data-arg="invite">Invite companion</button></p>`
+        : "",
+    ].join("");
     return `<div class="pk-card" data-card="link"><h3>PokéSurvivor</h3>
+      <p data-link-how><b>How it works:</b> finish a PokéSurvivor run of ${mins} minutes or more while signed in, and its supplies arrive here by themselves; claim them here when the day's limit held some back.</p>
       <p class="pk-muted">Your runs send supplies here, the sanctuary sends a weekly gift and titles back, and nothing from the park ever helps inside a run.</p>
+      ${todo}
       <p class="pk-muted">Runs sent ${L.tot.runs} · companions invited ${Object.keys(L.companions).length} · partners unlocked ${Object.keys(L.partners).length} · ${esc(gift)}.</p>
       ${titles.length ? `<p>${titles.map((t) => `<span class="pk-chip">${esc(t.title)}</span>`).join(" ")}</p>` : ""}
       ${surv ? `<div class="pk-actions"><a class="btn small gold" href="${esc(surv)}" data-link="survivor">Open PokéSurvivor</a></div>` : ""}</div>`;

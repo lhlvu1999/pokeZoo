@@ -783,6 +783,60 @@ G.Explore.Hud = (() => {
       ctx.fillText(sh.text, w / 2, by + 20);
       ctx.globalAlpha = 1;
     }
+    // ---------- the first-walk strip: the controls in a few lines, once per park save (session.setTips); a tap on it hides it ----------
+    if (sess.tips && sess.mode === "explore") {
+      const need = sess.obj.haul.need;
+      const rows = touch
+        ? [
+            ["Move", "drag the joystick"],
+            ["Interact", "tap the prompt at the bottom"],
+            ["Pocket", "the bag button: supplies, and what you gathered"],
+            ["Haul", `gather ${need} things, then leave by the return gate`],
+            ["Retreat", "top right, tap twice: you keep what you gathered"],
+          ]
+        : [
+            ["Move", "WASD or the arrows (Shift sprints)"],
+            ["Interact", "E, Space or Enter"],
+            ["Abilities", "1, 2 and 3"],
+            ["Pocket", "I: supplies, and what you gathered"],
+            ["Haul", `gather ${need} things, then leave by the return gate`],
+            ["Retreat", "R twice: you keep what you gathered"],
+          ];
+      const tw = Math.max(220, Math.min(w - 2 * M - sa.left - sa.right, compact ? 330 : 440)),
+        lw = compact ? 92 : 118;
+      ctx.font = F(500, compact ? 11.5 : 12);
+      const lines = rows.map((r) => wrap(ctx, r[1], tw - 24 - lw));
+      const th = 28 + lines.reduce((t, l) => t + Math.max(1, l.length) * 15 + 3, 0) + 6;
+      const tx = Math.round((w - tw) / 2 + (sa.left - sa.right) / 2),
+        ty = (compact ? (portrait ? 252 : 70) : 96) + sa.top + (sh ? 36 : 0);
+      zn(tx, ty, tw, th);
+      rr(ctx, tx, ty, tw, th, 10);
+      ctx.fillStyle = "rgba(8,14,30,.9)";
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(255,210,63,.7)";
+      ctx.stroke();
+      ctx.textAlign = "left";
+      ctx.font = F(700, 11.5);
+      ctx.fillStyle = "#ffd23f";
+      ctx.fillText("FIRST WALK", tx + 12, ty + 18);
+      ctx.textAlign = "right";
+      ctx.font = F(500, 10.5);
+      ctx.fillStyle = "#8da2cc";
+      ctx.fillText(touch ? "tap to hide" : "click to hide", tx + tw - 12, ty + 18);
+      ctx.textAlign = "left";
+      let yy = ty + 38;
+      rows.forEach((r, i) => {
+        ctx.font = F(700, compact ? 11.5 : 12);
+        ctx.fillStyle = "#cfe2ff";
+        ctx.fillText(r[0], tx + 12, yy);
+        ctx.font = F(500, compact ? 11.5 : 12);
+        ctx.fillStyle = "#eaf2ff";
+        lines[i].forEach((ln, j) => ctx.fillText(ln, tx + 12 + lw, yy + j * 15));
+        yy += Math.max(1, lines[i].length) * 15 + 3;
+      });
+      addBtn(tx, ty, tw, th, () => press("tipsOff"), 0);
+    }
     // ---------- the Pocket panel: drawn last, so its rows and its close button win over everything under them ----------
     if (sess.pocketOpen() && pocketBtn) drawPocket(ctx, sess, { w, h, sa, M, compact, btn: pocketBtn, close: togglePocket });
     ctx.restore();

@@ -75,6 +75,7 @@ const FILES = [
   'js/park/requests-config.js',
   'js/park/requests.js',
   'js/park/legends.js',
+  'js/park/guide.js',
   'js/park/evolution.js',
   'js/park/dex-config.js',
   'js/park/dex.js',

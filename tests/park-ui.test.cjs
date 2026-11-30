@@ -1165,3 +1165,64 @@ test(
     t.close();
   },
 );
+
+test(
+  "the Park popup has a Next up card (expedition, visitor request): each line has its button, and Hide tips is saved and silences it",
+  opts,
+  async () => {
+    const t = await bootClean();
+    t.ui.open("park");
+    const card = () => t.q('.pk-pop:not(.under) [data-card="next"]');
+    assert.ok(card(), "a new game has a Next up card");
+    assert.deepEqual(
+      t.qa('.pk-pop:not(.under) [data-card="next"] [data-hint]').map((li) => li.dataset.hint),
+      ["expedition", "request"],
+    );
+    assert.match(card().textContent, /Launch your first expedition/);
+    assert.match(card().textContent, /Welcome Center/);
+    t.click('.pk-pop:not(.under) [data-hint="request"] button');
+    assert.deepEqual(ids(t), ["requests"], "the line's button opens the popup that deals with it");
+    t.ui.closeAll();
+    t.ui.open("park");
+    t.click('.pk-pop:not(.under) [data-act="hints-off"]');
+    assert.equal(t.park().flags.hints_off, 1, "the choice is in the save");
+    assert.equal(card(), null, "the card is gone");
+    t.ui.closeAll();
+    t.ui.open("park");
+    assert.equal(card(), null, "and stays gone");
+    assert.ok(t.q('.pk-pop:not(.under) .pk-goals'), "the First steps list is a different card and stays");
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);
+
+test(
+  "a done step leaves the card: with the first expedition and a claimed request there is no Next up card at all",
+  opts,
+  async () => {
+    const t = await bootClean();
+    const p = t.park();
+    p.flags.first_expedition = 1;
+    p.stats.requests = 1;
+    p.trainer = { name: "Ash" };
+    t.ui.open("park");
+    assert.equal(t.q('.pk-pop:not(.under) [data-card="next"]'), null);
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);
+
+test(
+  "the Account popup says how the Survivor loop works in one sentence",
+  opts,
+  async () => {
+    const t = await bootClean();
+    t.ui.open("status");
+    const how = t.q('.pk-pop:not(.under) [data-link-how]');
+    assert.ok(how, "the PokéSurvivor card of the Account popup carries the sentence");
+    assert.match(how.textContent, /How it works: finish a PokéSurvivor run of 2 minutes or more while signed in/);
+    assert.match(how.textContent, /supplies arrive here by themselves/);
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);
