@@ -1269,6 +1269,7 @@ async function main() {
           const X = G.Explore,
             MKS = X.Markers,
             s = G.Park.ExploreHost.session;
+          if (s.dismissTips) s.dismissTips(); // the first-walk strip is a card over the world: it has its own step, the markers are measured without it
           s.update = () => {}; // frozen
           window.__mkOrig = { drawLeader: MKS.drawLeader, drawLabelMark: MKS.drawLabelMark, drawEdge: MKS.drawEdge };
           window.__mkSwitch = (on) => {

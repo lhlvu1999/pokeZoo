@@ -802,13 +802,20 @@ G.Explore.Hud = (() => {
             ["Haul", `gather ${need} things, then leave by the return gate`],
             ["Retreat", "R twice: you keep what you gathered"],
           ];
-      const tw = Math.max(220, Math.min(w - 2 * M - sa.left - sa.right, compact ? 330 : 440)),
+      // Where it sits: never on the leader (the middle of the screen). Desktop: top centre. A phone on its side: in the free strip left of the
+      // minimap column, narrow. A phone upright: under the leader, above the Pocket button.
+      const side = compact && !portrait,
+        tw = side ? 230 : Math.max(220, Math.min(w - 2 * M - sa.left - sa.right, compact ? 330 : 440)),
         lw = compact ? 92 : 118;
       ctx.font = F(500, compact ? 11.5 : 12);
       const lines = rows.map((r) => wrap(ctx, r[1], tw - 24 - lw));
       const th = 28 + lines.reduce((t, l) => t + Math.max(1, l.length) * 15 + 3, 0) + 6;
-      const tx = Math.round((w - tw) / 2 + (sa.left - sa.right) / 2),
-        ty = (compact ? (portrait ? 252 : 70) : 96) + sa.top + (sh ? 36 : 0);
+      const tx = side ? Math.round(mx - 12 - tw) : Math.round((w - tw) / 2 + (sa.left - sa.right) / 2),
+        ty = side
+          ? 64 + sa.top
+          : compact
+            ? Math.round(Math.min(h / 2 + 56, (pocketBtn ? pocketBtn.y : h - 140) - 8 - th))
+            : 96 + sa.top + (sh ? 36 : 0);
       zn(tx, ty, tw, th);
       rr(ctx, tx, ty, tw, th, 10);
       ctx.fillStyle = "rgba(8,14,30,.9)";
