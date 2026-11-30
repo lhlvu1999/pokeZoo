@@ -22,7 +22,9 @@ feel. Method: code read (`park-ui.js`, `explore/hud.js`, `park-link-ui.js`, `par
 | D2 | **Survivor loop CTA**: Account popup says the loop in one sentence ("How it works: finish a PokéSurvivor run of 2 minutes or more while signed in, and its supplies arrive here by themselves"), shows Claim now and Invite companion when they apply; Next up lines for supplies waiting, the first run and the first companion. Rewards unchanged. | `park-link-ui.js accountCard`, Next up | **done** |
 | D3 | **First-walk strip**: FIRST WALK with the controls (move, interact, abilities or Pocket, haul and gate, retreat; keyboard and touch wording), once per park save (`flags.walk_tips_seen`), hides on tap or after 45 s. | `explore/hud.js`, `session.setTips`, `explore-host.js` | **done** (tests: `explore.test.cjs`; `SMOKE_WALK` step) |
 
-## 3. Polish items (open)
+## 3. Polish items
+
+**Done in `1abed87c` (polish 1): P1, P4, P5, C1, C2.** The rows stay below for the reasoning; the backlog has the state.
 
 Effort: S under an hour, M a few hours, L a day or more. "Needs Bruce" = decide after the playtest; the others can ship before a push.
 

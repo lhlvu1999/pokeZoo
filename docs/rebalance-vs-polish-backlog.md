@@ -33,17 +33,18 @@ Guard: `tests/park-decisions.test.cjs` pins RP_MUL, the park prices and count, t
 | D1 | **Next up card** in the Park popup (first expedition, first visitor request, Survivor loop, first research upgrade or the Lab, trainer card), Hide tips | `068483fd` |
 | D2 | **Survivor loop CTA**: Account popup "How it works", Claim now / Invite companion, Next up lines | `068483fd` |
 | D3 | **First-walk strip** (once per park save, tap or 45 s) | `068483fd` |
+| D5 | **Polish 1**: the five P0 rows below | `1abed87c` |
 | D4 | Pocket panel (`7061230a`), gather feedback (`d1150807`), textured hazards (`a767473c`), product decisions locked (`d3807c4d`) | earlier commits |
 
-### P0: ships before push (small, no playtest needed)
+### P0: **done** (`1abed87c`)
 
-| ID | Item | Where | Effort |
-| --- | --- | --- | --- |
-| P1 | After the starter profile closes, point to the Park popup once ("Open Park to see what to do next") | `park-ui.js` | S |
-| P4 | One line under Research in the Account popup: spent in the Research Lab (rank 3) | `park-ui.js` | S |
-| P5 | One line in the Expedition popup: "In the walk press I (or tap Pocket)" | `park-ui.js` | S |
-| C2 | Fold First steps under Next up (`<details>`) so the Park popup opens on one list | `park-ui.js`, `park.css` | S |
-| C1 | Name the walk objective "Haul" once instead of "Return with resources" | `explore/objectives.js`, HUD | S |
+| ID | Item | Where | Effort | State |
+| --- | --- | --- | --- | --- |
+| P1 | After the starter profile closes, point to the Park popup once (a toast; not saved, follows a fresh start only; hides itself when a popup opens). Next up now sits at the top of the Park popup | `park-ui.js` | S | **done** |
+| P4 | One line under Resources in the Account popup: research is spent in the Research Lab (rank 3, 240 coins) | `park-ui.js` | S | **done** |
+| P5 | One line in the Expedition popup's pack section: press I (or tap Pocket) in the walk | `park-ui.js` | S | **done** |
+| C2 | First steps folded under Next up (`<details>` with its n/5 count, remembers open/closed; a plain card when Next up is empty or hidden) | `park-ui.js`, `park.css` | S | **done** |
+| C1 | The main walk objective is called "Haul" (objective list, desktop row; the pill and the Pocket already said Haul); design doc table renamed | `explore/objectives.js`, design 5.6 | S | **done** |
 
 ### P1: before or just after push
 
