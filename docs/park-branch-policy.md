@@ -8,6 +8,7 @@ Decided by Bruce on 2026-12-01: **one branch holds all the park work, and it goe
 | --- | --- |
 | **Canonical branch** | **`cursor/park-social-trainer-card`** (the name is historical; it is kept on purpose: a rename helps nobody until the push, and the plan says where to rename if wanted) |
 | **Shape** | linear: every park commit since the fork from `main` (`11fe868c`) is on it, oldest first, no merges yet |
+| **Remote (2026-12-01)** | `origin` = https://github.com/lhlvu1999/pokeZoo (public). GitHub has `main` and `cursor/park-social-trainer-card`, the same commit. The old upstream is the local remote `jpter78` (https://github.com/JPTER78/pokesurvivor.git, not visible to this account, never fetched) |
 | **Tip when this was written** | `152db038` (28 commits since `11fe868c`) |
 | **Other branches** | none for the park. `main` stays: it is the local copy of the fork point and tracks `origin/main` |
 | **Slice branches `park/00`..`park/06`** | **not created.** The slice table in `docs/park-push-plan.md` is only a map of which commit does what (for reading and for a later stacked PR if ever wanted) |
