@@ -4,6 +4,8 @@ Companion to [park-next-steps.md](./park-next-steps.md) (Phase 3 there points he
 **Nothing in this document has been run against a remote. No `git push` was made.** Facts below were read from the checkout at
 `~/Repo/Mino/pokesurvivor` on 2026-11-30 and re-checked with the commands shown.
 
+> **Decisions locked 2026-12-01 (Bruce): `auth: personal`, `base: A`** (details in section 8). Push as the **personal** GitHub account (never `ble_axoncorp`, never `git.taservs.net`); slice 0 is **option A**: merge `origin/main` into `park/00-english-base` (section 3), then rebase the park stack onto it. **Status 2026-12-01: blocked at pre-flight.** `gh auth status -h github.com` still shows only `ble_axoncorp`, `gh repo view JPTER78/pokesurvivor` returns "Could not resolve to a Repository" and `git ls-remote origin` returns "Repository not found", so `git fetch origin` cannot refresh `origin/main` (last fetched 2026-10-26, `bed34edb`) and the merge was **not started** (a merge against a stale `origin/main` would have to be redone). Nothing was pushed. Tip `a3b19c90` (plus a docs commit for this note), 26 commits since `11fe868c`, tests 1171/1171. What Bruce runs: section 8.1.
+
 > **Update 2026-11-30 (PPSL-13, push prep run):** the tip is now `968c2064` on `cursor/park-social-trainer-card`: **25 commits** since the merge base `11fe868c` (the 19 above plus `d3807c4d` product decisions locked, `068483fd` first hour: Next up, Survivor loop CTA, first-walk strip, `e336ee0d` backlog and polish docs, `1abed87c` polish 1, `bdbede11` backlog P0 done, `968c2064` the first-walk strip kept clear of the leader on phones). Tests **1171/1171**, 0 skipped. All 25 commits still carry `Co-authored-by:` (strip them as in 7.3). **Push attempt result: no write access, nothing was pushed** (`gh` is `ble_axoncorp`; `JPTER78/pokesurvivor` is not visible to it). Automation results: [park-playtest-automation.md](./park-playtest-automation.md). Slice mapping of the new commits: `d3807c4d` to slice 5; `068483fd`, `e336ee0d`, `1abed87c`, `bdbede11`, `968c2064` to slice 6.
 
 ## 0. TL;DR
@@ -302,11 +304,41 @@ Notes:
 - Tidy later: `git worktree remove ../pokesurvivor-staff-events` and `git branch -D cursor/park-staff-seasons-events` once
   `git diff 5ad44d24 8d329b75 --stat` shows nothing you need.
 
-## 8. Decisions from Bruce
+## 8. Decisions
 
-**Locked 2026-12-01:**
+### 8.0 Locked 2026-12-01
 
-1. **Auth:** **`personal`** GitHub account (`gh auth login -h github.com`, not `ble_axoncorp`).
-2. **Slice 0:** **`base A`** — merge `origin/main` into the English branch (`park/00-english-base`).
-3. **Stack or fewer PRs** — still open (default: 7 stacked drafts).
-4. **`version.json` reload** — accepted as part of slice 0 merge (base A).
+| Decision | Value | What it means |
+| --- | --- | --- |
+| Which account pushes | **`personal`**: the GitHub login that owns or collaborates on `JPTER78/pokesurvivor` (not `ble_axoncorp`, not `git.taservs.net`) | `gh auth status -h github.com` must show that login as active before any fetch or push |
+| Slice 0 | **`base A`**: `git merge origin/main` on `park/00-english-base` (75 conflicting paths as of the last fetch). Keep main's behaviour (Halloween event, ranking, co-op, mobile, cloud-read cuts); English source wins for strings; honour main's deletions (`firestore.rules`, `docs/FIREBASE.md`, `infra/coturn/*`); regenerate the generated files, never hand-merge them | work order in 8.2 |
+| Stack or fewer PRs | **still open** (default: 7 stacked drafts; slices 3 to 6 may become one PR if Bruce asks) | PRs 1 to 6 only when Bruce asks |
+| `version.json` reload | **accepted** as part of the slice 0 merge (base A): every player's page reloads once (`js/core/updater.js`) | draft PR 0 only; Bruce merges it |
+
+### 8.1 What Bruce must run (blocked on access, 2026-12-01)
+
+```bash
+gh auth status -h github.com                 # today: only ble_axoncorp. Wrong account for this project.
+gh auth login -h github.com -p https -w      # log in as the PERSONAL account in the browser (the one that owns or collaborates on JPTER78/pokesurvivor)
+gh auth switch -h github.com                 # if two github.com accounts are listed, make the personal one active
+gh auth status -h github.com                 # confirm: "Active account: true" on the personal login
+gh repo view JPTER78/pokesurvivor --json viewerPermission   # expect {"viewerPermission":"WRITE"} or "ADMIN"
+```
+
+If the personal login is not `JPTER78` and the repo is private, the owner first adds it as a collaborator (Settings, Collaborators, Write) and it accepts the invite. If the repo was
+renamed or moved, send the new `owner/name` and the remote is changed (`git remote set-url origin https://github.com/<owner>/<name>.git`). With write access no fork is needed.
+Then say "go": the work order below runs in that order.
+
+### 8.2 Work order once access works (each milestone reports auth, fetch, SHA, test count, push URLs)
+
+1. Pre-flight: `gh auth status` (not `ble_axoncorp`), `gh repo view ... viewerPermission` (WRITE or ADMIN), `git fetch origin`, refresh the divergence numbers against the tip, run the full test suite.
+2. `park/00-english-base`: the English conversion baseline (the non-park half of `8619564a`, split by path as in 7.4 if needed), then `git merge origin/main`; resolve; regenerate with
+   `node tools/build.js && node tools/export_data.js && python tools/make_seo_pages.py`; tests green; the conflict summary in `docs/park-slice0-merge-notes.md` (repo and parent store).
+3. Rebase the 26 park commits onto the slice 0 tip (options reported first if it is messy).
+4. Safety branch `backup/pre-strip-<short-sha>`, strip `Co-authored-by` (7.3), re-run the tests and the key smokes.
+5. Push `cursor/park-social-trainer-card` and `park/00-english-base` to `origin`; open **draft PR 0** only (base `main`, head `park/00-english-base`) when the merge is complete and the tests are green.
+   `--force-with-lease` only on branches Bruce owns after the strip; never `--force`.
+
+### 8.3 Still open
+
+- Nothing blocks except access. Whether slices 3 to 6 become one PR can wait until PR 0 is reviewed.
