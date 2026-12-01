@@ -80,4 +80,13 @@
 | F-DAILY | `goals-config.js` (8 daily and 6 weekly goals, rank-gated, 3 and 2 drawn per day and week from the day number), `goals.js` (pure rules: draw, count, claim, repair, merge), hooks next to the existing counters (trip, gather, catch, claim, feed, hatch, evolve, release), the **Park goals** card, the bar alert, a Next up one-tap Claim. Park save **version 22** (`p.goals`). Ceilings pinned: a day 90 coins and 8 research, a week 190 coins, 13 research and 1 reputation. |
 | F-CAL | `clock.js` (the web server's date, never in Dev mode or from a file), five UTC date windows (New Year, spring eggs, midsummer, lantern nights, winter feast), one goal each, once a year; park seasons unchanged. |
 
-**Phase 3 next (not started):** F-RARE (rank-4 rare expeditions), F-R5 (rank-5 endgame projects), F-MAST (role and park-work mastery), F-BLD (building levels). Playtest gate first, because Phase 1 and 2 moved levers (offline catch-up, goal rewards).
+**Phase 3 done (2026-12-01), gates green:** 1231/1231 tests, default, WALK (with the new rare lead step), DEV and PLOTS smokes at 1440x900 and 390x844, `build_park.js` ok (137 scripts). Park save version 23 (all unreleased). Commits `a52ddb37`, `a08fdb06`, `8392d6b1`.
+
+| ID | Result |
+| --- | --- |
+| F-MAST | Role mastery from the existing `practice:<role>` counters (no new counter): tiers at 3, 8 and 20 Training Yard sessions give shorter ability cooldowns (x0.97, 0.94, 0.9) and a better park job (x1.05, 1.1, 1.15), read through `Facilities.masteryOf` and `masteryEffect`; pinned in `park-decisions.test.cjs`; design 6.1. |
+| F-BLD | Training Yard levels 1 to 3 (sessions a day 3, 4, 5; level 2 at rank 3 for 240 coins and 40 research, level 3 at rank 4 for 480 and 90), `pk.yardLv`, upkeep 1, 1.5, 2; built like the Research Lab's levels. |
+| F-RARE | Rank 4 rare lead trip: the walk's rare sighting becomes the required objective "Rare lead", the trail always has the rare tier, 2 paid a day (6 research, 0.5 reputation, 1 clue); `goals.lead` day cap; walk smoke step. |
+| F-R5 | Rank 5 prestige projects (World Observatory, Living Archive, Great Garden; three stages each; 39,500 coins and 2,070 research in all), prestige only (half a reputation a stage, one more when finished, four trainer-card titles); `p.projects`; Account popup card; Fund asks twice. |
+
+**Phase 4 next (not started):** F-TOD (walk time of day), F-GRP (group leaders), optional F-BIO (more biomes) and F-CRY (recorded cries). Playtest gate first, because Phase 1 to 3 moved levers: offline catch-up, goal rewards, mastery, Yard levels, rare leads and the project sink. Phase 5 is translations and social.
