@@ -89,4 +89,15 @@
 | F-RARE | Rank 4 rare lead trip: the walk's rare sighting becomes the required objective "Rare lead", the trail always has the rare tier, 2 paid a day (6 research, 0.5 reputation, 1 clue); `goals.lead` day cap; walk smoke step. |
 | F-R5 | Rank 5 prestige projects (World Observatory, Living Archive, Great Garden; three stages each; 39,500 coins and 2,070 research in all), prestige only (half a reputation a stage, one more when finished, four trainer-card titles); `p.projects`; Account popup card; Fund asks twice. |
 
-**Phase 4 next (not started):** F-TOD (walk time of day), F-GRP (group leaders), optional F-BIO (more biomes) and F-CRY (recorded cries). Playtest gate first, because Phase 1 to 3 moved levers: offline catch-up, goal rewards, mastery, Yard levels, rare leads and the project sink. Phase 5 is translations and social.
+**Phase 4 done (2026-12-01), gates green:** 1247/1247 tests, default, WALK (with the new night and pack step), DEV, PLOTS and AUDIO smokes at 1440x900 and 390x844, `build_park.js` ok (137 scripts). No save change (park save version stays 23). Commit `01e87cdb`.
+
+| ID | Result |
+| --- | --- |
+| F-TOD | `rules.tod` (`day`, `dusk`, `night`) from the clock hour the trip LEFT at (`Wild.todOf`; dusk from 18:00, night 20:00 to 06:00, none in the cave); the walk draws a tint, darker edge and glow after the weather, names it on the HUD and in the start message; the Expedition popup says Dusk or Night. Look only: no number, map or roll changed (species were already tied to the hour by their pool conditions). |
+| F-GRP | Pack leaders: Bisharp with 2 Pawniard, Primeape with 2 Mankey, Houndoom with 2 Houndour, Fearow with 2 Spearow (`explore/config.js GROUPS`, `rules.groups` from the park). Followers keep formation, are never an encounter, scatter when the leader is caught or flees; the scene shows "Leads 2 Pawniard" and the odds lose 4 points per follower (`CatchConfig.GROUP`). `defeat_bisharp_leaders` text and design §22.3 updated. |
+| F-CRY | Pipeline finished, no recording shipped: `make_park_manifest.js` lists `assets/park/cries/<dex>.ogg or .mp3` in a `cries` key (omitted when empty), `Cries.scanManifests` reads it, the synth stays the fallback. |
+| F-BIO | Not started (needs art, pools and trails scoped first). |
+
+The golden snapshot of `park-research.test.cjs` was re-recorded once (the walk's rules now carry `groups` and `tod`); the park's own numbers are unchanged.
+
+**Phase 5 next (not started):** F-I18N (park translations: the park page is English only) and F-SOC (visits, friends, trade: blocked until a hosting story exists). Playtest gate first (Phases 1 to 4 moved levers and added player-visible rules).
