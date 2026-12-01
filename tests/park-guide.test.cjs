@@ -178,3 +178,26 @@ test('Next up explains where research goes before rank 3 (after the first expedi
   p.rep = 25;
   assert.ok(!ids(p).includes('research_intro'), 'at rank 3 the Lab line takes over');
 });
+
+test('Next up: a park goal that is done is claimed with one tap (it names the goal and counts how many wait); nothing when none is done', () => {
+  const p = game();
+  p.flags.first_expedition = 1;
+  p.stats.requests = 1;
+  p.trainer = { name: 'Ash' };
+  p.rep = 10;
+  assert.deepEqual(ids(p), [], 'no goal is done');
+  const v = P.Goals.view(p);
+  const g = v.daily[0];
+  P.Goals.note(p, g.kind, g.need);
+  let h = clone(Gd.hints(p));
+  assert.deepEqual(h.map(x => x.id), ['goals']);
+  assert.equal(h[0].act, 'goal-claim');
+  assert.equal(h[0].arg, `daily:${g.id}`);
+  assert.match(h[0].text, /A park goal is ready to claim/);
+  const second = P.Goals.view(p).daily[1];
+  P.Goals.note(p, second.kind, second.need);
+  h = clone(Gd.hints(p));
+  assert.match(h[0].text, /2 park goals are ready to claim/);
+  assert.ok(P.Goals.claim(p, 'daily', g.id).ok && P.Goals.claim(p, 'daily', second.id).ok);
+  assert.deepEqual(ids(p), [], 'claimed: the line is gone');
+});

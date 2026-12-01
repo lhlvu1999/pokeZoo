@@ -211,6 +211,11 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/park/facilities.js', 'js/ui/park-facilities-ui.js'],
     ['js/ui/park-facilities-ui.js', 'js/ui/park-ui.js'],
     // The trainer card: the numbers, then the rules (the park save repairs and merges through them), then the screens before the page.
+    ['js/park/clock.js', 'js/park/goals.js'],
+    ['js/park/goals-config.js', 'js/park/goals.js'],
+    ['js/park/goals.js', 'js/park/park.js'],
+    ['js/park/goals.js', 'js/ui/park-goals-ui.js'],
+    ['js/ui/park-goals-ui.js', 'js/ui/park-ui.js'],
     ['js/park/trainer-config.js', 'js/park/trainer.js'],
     ['js/park/trainer.js', 'js/park/park.js'],
     ['js/park/trainer.js', 'js/ui/park-trainer-ui.js'],

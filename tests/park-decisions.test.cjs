@@ -56,6 +56,20 @@ test('OFFLINE (2026-12-01, F-OFF): a break pays at most 20 park days of 30 secon
   assert.equal((P.MAX_CATCHUP * P.TICK_MS) / 60000, 10);
 });
 
+test('GOALS (2026-12-01, F-DAILY and F-CAL): small on purpose: a day pays at most 90 coins and 8 research, a week at most 190 coins, 13 research and 1 reputation, an event at most 100 coins, 6 research and half a reputation', () => {
+  const GC = P.GoalsConfig;
+  assert.deepEqual(clone(GC.PICK), { daily: 3, weekly: 2 });
+  assert.deepEqual(clone(GC.DAILY_MAX), { coins: 90, rp: 8, rep: 0 });
+  assert.deepEqual(clone(GC.WEEKLY_MAX), { coins: 190, rp: 13, rep: 1 });
+  assert.deepEqual(clone(GC.EVENT_MAX), { coins: 100, rp: 6, rep: 0.5 });
+  // a whole week at its best (seven days, both weeklies): under an hour and a half of the park's own income (480 to 830 coins and about 65 research an hour)
+  const coins = 7 * GC.DAILY_MAX.coins + GC.WEEKLY_MAX.coins,
+    rp = 7 * GC.DAILY_MAX.rp + GC.WEEKLY_MAX.rp;
+  assert.ok(coins <= 830 && rp <= 70 && GC.WEEKLY_MAX.rep <= 1, `a week pays ${coins} coins, ${rp} research`);
+  // the whole design can only pay as much reputation as one point a week (the daily reputation limit of the visitor requests is 3 a day)
+  assert.ok(GC.WEEKLY_MAX.rep + 0 < P.RequestsConfig.REP_DAILY_CAP);
+});
+
 test('LOCKED: land policy B ships (one more land slot at the last size step where five buildings do not fit)', () => {
   assert.equal(P.LandPolicy.ACTIVE, 'B');
   assert.equal(P.LandPolicy.active, 'B');

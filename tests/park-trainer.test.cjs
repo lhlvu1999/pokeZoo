@@ -40,20 +40,20 @@ test('config: the limits are sane and every title reads a known fact of the save
   for (const k of C.FACTS) assert.equal(typeof f[k], 'number', k);
 });
 
-test('a new game has a blank profile; sanitize leaves it alone; the version is 21; an older save gets one and its revision goes up once', () => {
+test('a new game has a blank profile; sanitize leaves it alone; the version is 22; an older save gets one and its revision goes up once', () => {
   const p = game();
   eq(p.trainer, { v: 1, name: '', motto: '', title: 'newcomer', showcase: [], book: [] });
-  assert.equal(P.VERSION, 21);
+  assert.equal(P.VERSION, 22);
   const q = P.sanitize(clone(p));
   eq(q.trainer, p.trainer);
-  assert.equal(q.v, 21);
+  assert.equal(q.v, 22);
   const old = clone(p);
   delete old.trainer;
   old.v = 19;
   old.rev = 9;
   const r = P.sanitize(old);
   eq(r.trainer, p.trainer, 'a blank profile');
-  assert.equal(r.v, 21);
+  assert.equal(r.v, 22);
   assert.equal(r.rev, 10, 'the migrated copy wins a merge');
   assert.equal(P.sanitize(clone(r)).rev, 10, 'loading it again does not move the revision');
   assert.equal(r.coins, p.coins, 'nothing else changed');

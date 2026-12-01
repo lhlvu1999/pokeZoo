@@ -839,6 +839,31 @@
   content: '\25CB  ';
   color: var(--muted);
 }
+.pk-goal-list {
+  margin: 0 0 8px;
+  padding-left: 0;
+  list-style: none;
+}
+.pk-goal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  border: 1px solid rgba(160, 190, 255, 0.2);
+  border-radius: 8px;
+}
+.pk-goal.ready {
+  border-color: rgba(255, 210, 63, 0.7);
+  background: rgba(255, 210, 63, 0.08);
+}
+.pk-goal.claimed {
+  opacity: 0.6;
+}
+.pk-goal-text {
+  flex: 1 1 100%;
+}
 .pk-coach ol {
   margin: 0 0 8px;
   padding-left: 22px;

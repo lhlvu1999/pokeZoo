@@ -489,7 +489,7 @@ test('a new game and an older save: tiers already reached are marked seen SILENT
   });
   const rev = old.rev;
   const q = P.sanitize(old);
-  assert.equal(q.v, 21);
+  assert.equal(q.v, 22);
   assert.equal(q.rev, rev + 1, 'the upgraded copy wins a merge');
   assert.equal(q.partner, null);
   assert.equal(q.settings.moments, true);

@@ -1332,3 +1332,61 @@ test(
     t.close();
   },
 );
+
+test(
+  "park goals: a card in the Park popup lists today's and this week's goals with bars; a done goal raises the bar's alert, and Claim pays it once",
+  opts,
+  async () => {
+    const t = await bootClean();
+    const p = t.park(),
+      Go = t.G.Park.Goals;
+    t.ui.open("park");
+    const card = () => t.q('.pk-pop:not(.under) [data-card="goals"]');
+    assert.ok(card(), "the card is there from the first look");
+    assert.equal(t.qa('.pk-pop:not(.under) [data-card="goals"] [data-goal^="daily:"]').length, 3);
+    assert.equal(t.qa('.pk-pop:not(.under) [data-card="goals"] [data-goal^="weekly:"]').length, 2);
+    assert.ok(card().querySelector('[role="progressbar"]'));
+    assert.equal(card().querySelector('[data-act="goal-claim"]'), null, "nothing to claim yet");
+    t.ui.closeAll();
+    assert.ok(!alerts(t).includes("goals"));
+    const g = Go.view(p).daily[0];
+    Go.note(p, g.kind, g.need);
+    t.ui.render ? t.ui.render() : null;
+    t.ui.open("park");
+    const btn = t.q(`.pk-pop:not(.under) [data-card="goals"] [data-goal="daily:${g.id}"] [data-act="goal-claim"]`);
+    assert.ok(btn, "a done goal has its Claim button");
+    const coins = p.coins;
+    t.click(btn);
+    const def = t.G.Park.GoalsConfig.DAILY.find((d) => d.id === g.id);
+    assert.equal(p.coins - coins, def.reward.coins, "paid the table's coins");
+    assert.ok(t.q(`.pk-pop:not(.under) [data-goal="daily:${g.id}"].claimed`), "and marked claimed");
+    assert.equal(t.q(`.pk-pop:not(.under) [data-goal="daily:${g.id}"] [data-act="goal-claim"]`), null);
+    t.click(`.pk-pop:not(.under) [data-card="goals"]`); // (a click on the card changes nothing)
+    assert.equal(p.coins - coins, def.reward.coins, "once");
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);
+
+test(
+  "calendar events: an open event shows on the card with its end date; the web clock (not the device date) opens it",
+  opts,
+  async () => {
+    const t = await bootClean();
+    const p = t.park(),
+      Ck = t.G.Park.Clock;
+    t.ui.open("park");
+    assert.equal(t.qa('.pk-pop:not(.under) [data-card="goals"] [data-goal^="event:"]').length, 0, "no event on an ordinary day");
+    t.ui.closeAll();
+    Ck.setSkew(Date.UTC(2027, 2, 22, 12) - Date.now()); // the server says it is 22 March
+    t.ui.open("park");
+    const ev = t.q('.pk-pop:not(.under) [data-card="goals"] [data-goal="event:spring_eggs"]');
+    assert.ok(ev, "the spring egg festival is open");
+    assert.match(t.q('.pk-pop:not(.under) [data-card="goals"]').textContent, /Event until Mar 27/);
+    assert.match(ev.textContent, /Spring egg festival/);
+    Ck.setSkew(0);
+    assert.equal(p.goals.events.spring_eggs.y, 2027);
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);

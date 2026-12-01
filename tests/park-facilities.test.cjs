@@ -434,7 +434,7 @@ test('equivalence: with none of the four buildings every number of the four syst
 });
 
 test('save version 21: yard exists only while the Yard does; an older save has none; ids and day are repaired; the merge is the park\'s own', () => {
-  assert.equal(P.VERSION, 21);
+  assert.equal(P.VERSION, 22);
   const { p, pk } = game();
   p.started = true;
   build(p, pk, 'training_yard');
@@ -463,7 +463,7 @@ test('save version 21: yard exists only while the Yard does; an older save has n
   old.rev = 9;
   delete old.parks[0].yard;
   const o = P.sanitize(old);
-  assert.equal(o.v, 21);
+  assert.equal(o.v, 22);
   assert.equal(o.rev, 10);
   assert.equal(P.sanitize(clone(o)).rev, 10);
   assert.equal(o.coins, p.coins, 'nothing else changed');

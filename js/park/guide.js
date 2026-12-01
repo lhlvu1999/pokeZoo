@@ -98,7 +98,15 @@ G.Park.Guide = (() => {
         label: "Visitor board",
       });
     }
-    // 3. the Survivor loop (supplies waiting, the first run, the first companion)
+    // 3. a park goal or an event that is done: one tap claims it (the card of the Park popup lists them all)
+    if (P().Goals) {
+      const g = P().Goals.firstReady(p);
+      if (g) {
+        const n = P().Goals.readyCount(p);
+        out.push({ id: "goals", text: n > 1 ? `${n} park goals are ready to claim.` : `A park goal is ready to claim: ${g.title || g.text}`, act: "goal-claim", arg: `${g.scope}:${g.id}`, label: "Claim" });
+      }
+    }
+    // 4. the Survivor loop (supplies waiting, the first run, the first companion)
     out.push(...linkHints(p, o));
     // 4. research: a node that can be bought now, or the Lab that opens the tree once there is research to spend
     if (Rs) {

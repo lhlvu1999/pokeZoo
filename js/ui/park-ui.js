@@ -51,6 +51,7 @@ G.ParkUI = (() => {
     BondUI = G.ParkBondUI, // the favourite partner, the speech bubbles and the bond moments (js/ui/park-bond-ui.js)
     ResearchUI = G.ParkResearchUI, // the Research Lab and the research tree: its cards, the tree popup, its confirm step and the alert (js/ui/park-research-ui.js)
     EventsUI = G.ParkEventsUI, // specialist staff, seasons and conservation spotlights (js/ui/park-events-ui.js)
+    GoalsUI = G.ParkGoalsUI, // the park goals and the calendar events (js/ui/park-goals-ui.js)
     MsUI = G.ParkMilestonesUI, // the evolution milestones of a profile: candy, spin, towers, shell, showcase (js/ui/park-milestones-ui.js)
     FacUI = G.ParkFacilitiesUI, // the Training Yard block, the Workshop card and the notes of the last four buildings (js/ui/park-facilities-ui.js)
     TrainerUI = G.ParkTrainerUI, // the trainer card, the park snapshot and the Trainer book (js/ui/park-trainer-ui.js)
@@ -318,6 +319,8 @@ G.ParkUI = (() => {
       });
     const egg = NurseryUI.alertEntry(p);
     if (egg) out.push(egg);
+    const gl = GoalsUI && GoalsUI.alertEntry(p); // park goals (daily, weekly, the open event) that are done and not claimed yet
+    if (gl) out.push(gl);
     const sup = LinkUI.alertEntry(); // supplies from Survivor runs: arrived, or waiting for the day limit
     if (sup) out.push(sup);
     const vis = RequestsUI.alertEntry(p); // visitor requests: ready to claim, or not looked at yet
@@ -881,6 +884,7 @@ G.ParkUI = (() => {
 
   /** A bar alert was pressed: it opens the popup that deals with it. */
   function openAlert(kind, returnKey) {
+    if (kind === "goals") kind = "park"; // the goals are a card of the Park popup
     if (kind === "upkeep") {
       // Show the park that is short, when the one on screen is fine.
       const short = p.parks.find((x) => x.upkeep.short);
@@ -1054,7 +1058,9 @@ G.ParkUI = (() => {
     const btn = (h) =>
       h.href
         ? `<a class="btn small gold" href="${esc(h.href)}" data-link="survivor">${esc(h.label)}</a>`
-        : `<button type="button" class="btn small gold" data-act="${h.push ? "push" : "goto"}" data-arg="${esc(h.go)}">${esc(h.label)}</button>`;
+        : h.act
+          ? `<button type="button" class="btn small gold" data-act="${esc(h.act)}" data-arg="${esc(h.arg)}">${esc(h.label)}</button>`
+          : `<button type="button" class="btn small gold" data-act="${h.push ? "push" : "goto"}" data-arg="${esc(h.go)}">${esc(h.label)}</button>`;
     return `<div class="pk-card" data-card="next"><h3>Next up</h3><ul class="pk-next">${list
       .map((h) => `<li data-hint="${h.id}"><span>${esc(h.text)}</span> ${btn(h)}</li>`)
       .join("")}</ul><div class="pk-actions"><button type="button" class="btn small ghost" data-act="hints-off">Hide tips</button></div></div>`;
@@ -1467,6 +1473,7 @@ G.ParkUI = (() => {
       switcherHtml() +
       nextUpCard() + // what to do now comes first: on a phone everything below is a scroll away
       goalsCard(!!nextUpOn()) +
+      (GoalsUI ? GoalsUI.card(p) : "") +
       BondUI.partnerCard(p) +
       strip(
         stat(
@@ -2710,6 +2717,7 @@ G.ParkUI = (() => {
         else if (LegendsUI.handles(a)) LegendsUI.act(a, el); // the legend trails: start, answer, a card of the trust scene
         else if (BondUI.handles(a)) BondUI.act(a, el); // the partner, Talk, the bond moments and the Account switch
         else if (EventsUI && EventsUI.handles(a)) EventsUI.act(a, el, { p }); // staff hire, conservation spotlight
+        else if (GoalsUI && GoalsUI.handles(a)) GoalsUI.act(a, el); // a park goal claimed
         else if (FacUI.handles(a)) FacUI.act(a, el); // the Training Yard: practise
         else if (MsUI.handles(a)) MsUI.act(a, el); // the evolution milestones: candy, spin
         else if (TrainerUI.handles(a)) TrainerUI.act(a, el); // the trainer card: profile, share, look at a code, the book
@@ -3968,6 +3976,8 @@ G.ParkUI = (() => {
     RequestsUI.init({ park: () => p, cur, esc, ico, toast, changed, popupIds: () => stack.map((e) => e.id) });
     ResearchUI.init({ park: () => p, cur, esc, ico, strip, stat, toast, changed, push: (id, arg) => pushPopup(id, arg), closeTop: () => closePopup(), popupIds: () => stack.map((e) => e.id) });
     if (EventsUI) EventsUI.init({ esc, toast, changed });
+    if (GoalsUI) GoalsUI.init({ esc, toast, changed, park: () => p });
+    if (P.Clock) P.Clock.measure(); // the web's date for the calendar events (never in Dev mode)
     FacUI.init({ park: () => p, esc, toast, changed });
     MsUI.init({ park: () => p, esc, toast, changed });
     TrainerUI.init({ park: () => p, esc, spr, bar, toast, changed, render });

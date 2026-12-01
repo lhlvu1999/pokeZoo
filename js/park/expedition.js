@@ -196,6 +196,7 @@ G.Park.Expedition = (() => {
     const shiny = !!c.shiny; // a shiny is never released, whatever is full (it may take an extra place of the waiting list)
     e.add(p, "rp", 5); // a new species discovered
     e.add(p, "rep", e.REP.catch);
+    if (P().Goals) P().Goals.note(p, "catch"); // a park goal that asks for a wild Pokémon won
     P().Dex.caught(p, c.dex, Date.now(), (P().Biomes.get(park.biome) || {}).region);
     if (shiny) G.Park.Shiny.caught(p, c.dex, "wild"); // the Pokédex record, the counter, the titles
     const room = P().canHouse(p, c.dex, park.id);
@@ -478,6 +479,11 @@ G.Park.Expedition = (() => {
       R.note(p, exp.park, "sight", new Set((Array.isArray(result.sightings) ? result.sightings : []).filter((d) => S().has(+d))).size);
     }
     if (P().Seasons && evoHow !== "exhausted" && stops >= 1) P().Seasons.note(p, "trip");
+    if (P().Goals) {
+      // The park goals count the same trip (any outcome but exhaustion, with at least one stop) and the resource sites it gathered.
+      if (evoHow !== "exhausted" && stops >= 1) P().Goals.note(p, "trip");
+      P().Goals.note(p, "gather", sites.length);
+    }
     const items = Object.assign({}, exp.loot.items);
     // The partner (or the leader) says how the trip felt, and a rescue is remarked on (talk.js: lines for the screens, nothing for the rules).
     if (P().Talk) {

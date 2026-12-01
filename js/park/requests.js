@@ -772,6 +772,7 @@ G.Park.Requests = (() => {
     if (next) b.slots[i] = next;
     else b.slots.splice(i, 1);
     if (G.Park.Seasons) G.Park.Seasons.note(p, "claim", 1, now);
+    if (G.Park.Goals) G.Park.Goals.note(p, "claim", 1, now); // a park goal that asks for a request claimed
     return { ok: true, reward: rw, template: req.tpl, next: next || null };
   }
 

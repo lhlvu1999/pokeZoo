@@ -72,7 +72,7 @@ Object.assign(
     const SZ = () => G.Park.SizeConfig;
     const D = () => G.Park.Dex;
     let sanitizeFrom = 99; // the version of the save being repaired (set by sanitize): only a repair of an older save pays back what the new plots covered
-    const VERSION = 21; // 21: the Training Yard's sessions (a park's `yard`: facilities.js) and the four last buildings' plots on the map; 20: the trainer card, the park snapshot and the Trainer book (p.trainer: trainer.js);  19: specialist staff, seasons and conservation spotlights (p.staff, p.seasons: staff.js, seasons.js);  18: the favourite partner, the bond tiers and the dialogue moments (p.partner, p.settings, a resident's bond / mem / memories: partner.js, talk.js);  17: the legend trails and the guardians (p.legends, a resident's `legend` flag: legends.js);  16: the Research Lab and the research tree (p.research, each park's `lab`: research.js);  15: visitor requests (each park's `board`, p.reqs, stats.requests: requests.js);  14: shiny encounters (the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny`, the expedition trail's version 3); 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
+    const VERSION = 22; // 22: the park goals and the calendar events (p.goals: goals.js, goals-config.js; the web clock: clock.js); 21: the Training Yard's sessions (a park's `yard`: facilities.js) and the four last buildings' plots on the map; 20: the trainer card, the park snapshot and the Trainer book (p.trainer: trainer.js);  19: specialist staff, seasons and conservation spotlights (p.staff, p.seasons: staff.js, seasons.js);  18: the favourite partner, the bond tiers and the dialogue moments (p.partner, p.settings, a resident's bond / mem / memories: partner.js, talk.js);  17: the legend trails and the guardians (p.legends, a resident's `legend` flag: legends.js);  16: the Research Lab and the research tree (p.research, each park's `lab`: research.js);  15: visitor requests (each park's `board`, p.reqs, stats.requests: requests.js);  14: shiny encounters (the Shiny Sign `shiny`, the Pokédex shiny records, an egg's `shiny`, the expedition trail's version 3); 13: eggs, the Nursery and inherited traits (nursery.js); 11: the expedition record keeps the trip's wild Pokémon (`wild`, see wild.js); 12: that record is version 2 (the walk spreads the species, wild.js)
     const EC = () => G.Park.EvoConfig;
     const MAX_STAMINA = 10,
       MAX_RESIDENTS = 60,
@@ -306,6 +306,7 @@ Object.assign(
       p.parks[0].buildings.push("welcome"); // design 10.2: the player inherits a small sanctuary with a basic Welcome Center (one land slot)
       if (G.Park.Staff) G.Park.Staff.clean(p); // a new game already holds what sanitize would add (staff, seasons)
       if (G.Park.Seasons) G.Park.Seasons.clean(p);
+      if (G.Park.Goals) G.Park.Goals.clean(p);
       const starter = makeResident(p, starterDex, {
         from: "starter",
         lvl: 5,
@@ -747,6 +748,7 @@ Object.assign(
       if (fromV < 18) G.Park.Partner.markAll(p); // a save from before the bond moments: the tiers its residents reached are seen, silently (no burst of moments)
       if (G.Park.Staff) G.Park.Staff.clean(p); // specialist staff (version 19)
       if (G.Park.Seasons) G.Park.Seasons.clean(p); // seasons, migrations and conservation spotlights (version 19)
+      if (G.Park.Goals) G.Park.Goals.clean(p); // the daily and weekly goals and the calendar events (version 22)
       p.nextId = Math.max(
         num(p.nextId, 1),
         ...p.residents.map((r) => r.id + 1),
