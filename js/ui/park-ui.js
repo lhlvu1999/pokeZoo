@@ -3169,7 +3169,7 @@ G.ParkUI = (() => {
       ? `<p class="pk-muted">${b.pausedParks} park${b.pausedParks === 1 ? " was" : "s were"} paused because the upkeep could not be paid yet. That never counts against you.</p>`
       : "";
     return `<p class="center">You were away for ${fmtAway(b.away)}.</p>
-      <p>Your parks carried on for ${Math.round((b.applied * P.TICK_MS) / 60000)} min at most; the rest of the time was simply paused. Every Pokémon is safe and rested.</p>
+      <p>Your parks carried on for ${Math.round((b.applied * P.TICK_MS) / 60000)} min (a break pays up to ${Math.round((P.MAX_CATCHUP * P.TICK_MS) / 60000)} min, and they earn while this page is open); the rest of the time was simply paused. Every Pokémon is safe and rested.</p>
       <p class="center"><span>${ico("coin")} ${signed(b.coins)}</span> <span>${ico("berry")} ${signed(b.berries)}</span> <span>${ico("crown")} ${signed(b.rep)} reputation</span></p>
       <p class="pk-muted center">Upkeep paid meanwhile: ${costText({ coins: b.upkeepCoins, berries: b.upkeepBerries })}.</p>${paused}`;
   }

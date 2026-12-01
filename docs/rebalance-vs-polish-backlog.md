@@ -15,7 +15,7 @@ Nothing here is scheduled. Each row is a lever the economy audit lists, kept onl
 | R3 | Park slots 5 to 10 prices (`PARK_UNLOCKS`, 1,500 to 6,500) | "parks 5 and up are a coin wall" | S | deferred / defaults |
 | R4 | Size-step prices (`size-config.js` ROWS) | "growing a park is too slow" | S | deferred / defaults |
 | R5 | Legend gate `RESEARCH_SHARE` 0.4 (36 to 60 species per biome); shrine 400 coins | "I cannot start a legend" (estimated 7 to 14 h in the audit: the likeliest wall) | S | deferred / defaults |
-| R6 | `MAX_CATCHUP` (offline pays 3 minutes) | "idle should pay" | S | deferred / defaults |
+| R6 | `MAX_CATCHUP` (offline pays up to 10 minutes: 6 to 20 park days on 2026-12-01, feature program F-OFF) | "idle should pay" (raise further, or cut it back to 6) | S | **done, modest** (`park-decisions.test.cjs` pins 20) |
 | R7 | Survivor `PAY.perDay` (150 / 50 / 8) | "Survivor supplies feel pointless" | S | deferred / defaults |
 | R8 | Companion re-invite after 7 days | not wanted: locked as once per species | M | deferred / defaults |
 | R9 | `Economy.REP` rates (rank speed) | rank 4 in about 2 to 3 hours is an **estimate**: record the real hour | S | deferred / defaults |

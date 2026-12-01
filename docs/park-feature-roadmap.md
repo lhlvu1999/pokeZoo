@@ -64,4 +64,13 @@
 
 ## Current phase
 
-**Phase 1 in progress** (coordinator started 2026-12-01).
+**Phase 1 done (2026-12-01), gates green:** 1185/1185 tests, default and WALK smokes at 1440x900 and 390x844 (plus LINK and RESEARCH), `build_park.js` ok.
+
+| ID | Result |
+| --- | --- |
+| F-PUB | `tools/build.js` builds `park.html`, `js/park.min.js` and `park-version.json` in the same run and points the Sanctuary button at `park.html` (`--no-park` = the game alone); `sw.js` caches the park page (one file at a time) and serves the park network first; `docs/PUBLICAR.md` has the section; `tests/park-publish.test.cjs` + `link-build.test.cjs`. Generated files are not committed (publishing is the owner's call). |
+| F-ONB | First catch: `CatchHelp.firstCatch` (3 steps, skip, auto-off after the first encounter). First research buy: `Guide.firstUpgrade` (4 steps on top of the Research popup) and a Next up line before rank 3. |
+| F-SURV | Survivor menu: Sanctuary button shows the park rank; a line says when supplies from runs are waiting in the park; read-only, translated, news entry. |
+| F-OFF | Done, modest: `MAX_CATCHUP` 6 to 20 (3 to 10 minutes), welcome-back copy, pinned in `park-decisions.test.cjs`. |
+
+**Phase 2 next:** F-DAILY (daily or weekly park goals) and F-CAL (calendar events). Notes for it are in the report of the Phase 1 slice.

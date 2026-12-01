@@ -79,7 +79,7 @@ Object.assign(
       MAX_PENDING = 10,
       SHINY_PENDING = 3, // extra places of the waiting list that only a shiny can take (a shiny is never turned away or released)
       TICK_MS = 30000,
-      MAX_CATCHUP = 6; // park days applied after being away: offline time only pauses the rest
+      MAX_CATCHUP = 20; // park days applied after being away (20 x 30 s = 10 minutes; it was 6, 3 minutes): offline time only pauses the rest
     const MOVE_STAMINA = 2, // moving a resident costs stamina...
       MOVE_COINS = 8; // ...or, when it is too tired to walk, coins
     const OVERFLOW_TOLERANCE = 8; // size units above capacity that sanitize leaves alone (older crowded saves)

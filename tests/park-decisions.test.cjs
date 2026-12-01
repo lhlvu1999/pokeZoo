@@ -50,6 +50,12 @@ test('LOCKED: the legend guardians are the current table (ten legends at rank 4,
   );
 });
 
+test('OFFLINE (2026-12-01, F-OFF): a break pays at most 20 park days of 30 seconds, 10 minutes; the rest is paused, nothing is punished', () => {
+  assert.equal(P.MAX_CATCHUP, 20);
+  assert.equal(P.TICK_MS, 30000);
+  assert.equal((P.MAX_CATCHUP * P.TICK_MS) / 60000, 10);
+});
+
 test('LOCKED: land policy B ships (one more land slot at the last size step where five buildings do not fit)', () => {
   assert.equal(P.LandPolicy.ACTIVE, 'B');
   assert.equal(P.LandPolicy.active, 'B');

@@ -12,6 +12,9 @@ G.Park.Changelog = [
     new: [
       "The Park popup has a Next up card: the first expedition, the first visitor request at your Welcome Center, supplies waiting from PokéSurvivor, the first companion, the first research upgrade (or the Lab that opens it) and your trainer card. Each line has the button that deals with it, goes away when it is done, and Hide tips turns the card off for good.",
       "The Account popup says how the PokéSurvivor loop works in one sentence (a run of 2 minutes or more while signed in; its supplies arrive here by themselves) and offers Claim now and Invite companion when they apply.",
+      "Your first catch has a short step-through (look, win its trust, throw a ball) that you can skip, and the Research popup has a four-step guide to your first upgrade (rank 3, a Lab, 54 research, buy a tier 1 node).",
+      "The PokéSurvivor menu now shows your park rank on the Sanctuary button and tells you when supplies from your runs are waiting in the park.",
+      "Time away now pays up to 10 minutes of the park's day (it was 3 minutes), and the welcome-back says so. The park still earns only while the page is open, and nothing is ever punished.",
       "A new game points you to the Park popup once when the first profile closes, and the Next up card now sits at the top of it with First steps folded under it. The Account popup says research is spent in the Research Lab, and the Expedition popup says to press I (or tap Pocket) in the walk. The main walk objective is now called Haul.",
       "Your first walk shows a small FIRST WALK strip with the controls (move, interact, abilities, the Pocket, the haul and the gate, retreat). Tap it to hide it; it also hides itself after 45 seconds, and never comes back in that save.",
     ],
