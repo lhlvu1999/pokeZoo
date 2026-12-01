@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- dev-park.html: source page of Pokémon Park: Sanctuary Builder. Edit this file; tools/build_park.js generates park.html.
      Opens by double-click like dev.html (no server needed). Same repository, same save, same shared core. -->
-<html lang="en">
+<html lang="en" data-park>
 <head>
 <meta charset="utf-8">
 <!-- Same security policy as dev.html: only the game's, Firebase's and Google's scripts run. -->
@@ -22,6 +22,8 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/park.css">
 <link rel="stylesheet" href="css/explore.css">
+<!-- The player's language (ps.lang, as in PokéSurvivor): loads the dictionaries js/lang/<language>.js and js/lang/park-<language>.js before the scripts. -->
+<script src="js/core/locales.js" data-park></script>
 </head>
 <body>
 
@@ -107,6 +109,8 @@
 <script src="assets/park/manifest.js?v=23485c22b8"></script>
 <!-- scripts:begin -->
 <script defer src="js/core/util.js"></script>
+<!-- translation of what the page says (the English texts are the keys), then the park's own startup calls G.I18n.startDom() -->
+<script defer src="js/core/i18n.js"></script>
 <!-- settings first: touch.js and the effects read them -->
 <script defer src="js/core/settings.js"></script>
 <script defer src="js/data/pokedex.js"></script>

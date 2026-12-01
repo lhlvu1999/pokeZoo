@@ -1581,9 +1581,18 @@ G.ParkUI = (() => {
         ${newsCard()}
         ${BondUI.accountCard(p)}
         ${LinkUI.accountCard()}
+        ${languageCard()}
         <div class="pk-card"><h3>Account</h3><p class="pk-muted" translate="no">${acct}</p>
           <div class="pk-actions">${G.DB.mode === "cloud" && !G.DB.guest ? '<button type="button" class="btn small" data-act="save">Save</button>' : ""}
             <button type="button" class="btn small ghost" data-act="logout">Log out</button></div></div>`;
+  }
+
+  /** The language of the page (js/core/i18n.js, the same ps.lang choice as PokéSurvivor): the names of the languages are never translated. */
+  function languageCard() {
+    if (!G.I18n || !G.I18n.choices) return "";
+    return `<div class="pk-card" data-lang-card><h3>Language</h3>
+      <div class="chips set-chips" translate="no">${G.I18n.choices.map(([v, l]) => `<button type="button" class="chip ${G.I18n.lang === v ? "on" : ""}" data-act="lang" data-arg="${v}" aria-pressed="${G.I18n.lang === v}">${esc(l)}</button>`).join("")}</div>
+      <p class="pk-muted">Saved on this device and shared with PokéSurvivor. The page reloads; a text that is not translated yet stays in English.</p></div>`;
   }
 
   // ---------------- popup contents: the expedition (team, pack, departure, trip, report, region) ----------------
@@ -2732,6 +2741,12 @@ G.ParkUI = (() => {
         break;
       case "logout":
         G.DB.logout().then(() => location.reload());
+        break;
+      case "lang": // the language of the page: what is pending is uploaded, then the page reloads in it
+        if (G.I18n && G.I18n.choices.some(([v]) => v === arg) && arg !== G.I18n.lang)
+          Promise.race([G.DB.flush(), new Promise((r) => setTimeout(r, 4000))])
+            .catch(() => {})
+            .then(() => G.I18n.set(arg));
         break;
       default:
         if (Edit.handles(a)) Edit.act(a, el); // the edit mode: toolbar, selection panel, shop, summary
@@ -3957,6 +3972,7 @@ G.ParkUI = (() => {
   }
 
   async function init() {
+    if (G.I18n) G.I18n.startDom(); // the player's language (English: nothing changes); the page's texts are translated as they appear
     G.Icons.installCss();
     watchArt();
     EvUI.init({ esc, spr, ico, itm, emb, bar, name });

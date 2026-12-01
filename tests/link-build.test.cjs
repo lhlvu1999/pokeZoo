@@ -21,7 +21,7 @@ function copyFor(what) {
   fs.cpSync(path.join(root, 'js'), path.join(tmp, 'js'), { recursive: true, filter: keep });
   fs.cpSync(path.join(root, 'css'), path.join(tmp, 'css'), { recursive: true });
   fs.mkdirSync(path.join(tmp, 'tools'));
-  for (const f of ['build.js', 'build_langs.js', 'build_park.js', 'make_park_manifest.js']) fs.copyFileSync(path.join(root, 'tools', f), path.join(tmp, 'tools', f));
+  for (const f of ['build.js', 'build_langs.js', 'zh_hant.js', 'build_park.js', 'make_park_manifest.js']) fs.copyFileSync(path.join(root, 'tools', f), path.join(tmp, 'tools', f));
   for (const f of ['dev.html', 'dev-park.html', 'sw.js']) if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(tmp, f));
   return tmp;
 }

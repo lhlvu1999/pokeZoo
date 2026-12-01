@@ -149,6 +149,8 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/park/sfx.js', 'js/park/audio.js'],
     ['js/park/cries.js', 'js/park/audio.js'],
     ['js/park/music.js', 'js/park/audio.js'],
+    ['js/core/util.js', 'js/core/i18n.js'],
+    ['js/core/i18n.js', 'js/ui/park-ui.js'],
     ['js/park/audio.js', 'js/ui/park-ui.js'],
     ['js/park/audio.js', 'js/ui/park-edit-ui.js'],
     ['js/park/audio.js', 'js/ui/park-evo-ui.js'],
@@ -300,8 +302,16 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
   const min = fs.readFileSync(outJs);
   const css = crypto.createHash('sha1');
   for (const f of STYLES) css.update(fs.readFileSync(path.join(ROOT, f)));
-  // The fingerprint covers code and styles: a style-only change is also a new version.
-  const hash = crypto.createHash('sha1').update(min).update(css.digest()).digest('hex').slice(0, 10);
+  // The player's language: locales.js (a plain script of the head) loads js/lang/<language>.js and js/lang/park-<language>.js (written by
+  // tools/build_langs.js, which tools/build.js runs first; tests/park-i18n.test.cjs checks they are current). Their fingerprint is part of the
+  // version, so a new translation reaches players like new code.
+  for (const l of ['fr', 'it', 'pt-BR', 'zh-Hans', 'zh-Hant'])
+    if (!fs.existsSync(path.join(ROOT, 'js', 'lang', `park-${l}.js`))) throw new Error(`js/lang/park-${l}.js is missing: run node tools/build_langs.js`);
+  const langHash = crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'js', 'core', 'locales.js')));
+  for (const f of fs.readdirSync(path.join(ROOT, 'js', 'lang')).sort()) langHash.update(fs.readFileSync(path.join(ROOT, 'js', 'lang', f)));
+  const langV = langHash.digest('hex').slice(0, 10);
+  // The fingerprint covers code, styles and translations: a style-only or text-only change is also a new version.
+  const hash = crypto.createHash('sha1').update(min).update(css.digest()).update(langV).digest('hex').slice(0, 10);
 
   let html = dev.slice(0, i) + `<script defer src="js/park.min.js?v=${hash}"></script>` + dev.slice(j + END.length);
   for (const f of STYLES) {
@@ -316,6 +326,9 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
         .slice(0, 10)}">`
     );
   }
+  const LOC = '<script src="js/core/locales.js" data-park></script>';
+  if (!html.includes(LOC)) throw new Error('dev-park.html must load ' + LOC + ' in its head: review build_park.js');
+  html = html.replace(LOC, `<script src="js/core/locales.js?v=${langV}" data-park></script>`);
   // The hand-made art: assets/park/manifest.js (a plain script, so the page also works opened by double-click) is NOT part of the
   // bundle; the page keeps its tag, versioned. The build refuses a stale or missing manifest, because the page would then show
   // the wrong art (or request files that are gone). Upload with the release: assets/park/ready/, manifest.js, manifest.json (and

@@ -1,0 +1,44 @@
+# Pokémon Park: translations
+
+The park page speaks the languages of PokéSurvivor (French, Italian, Brazilian Portuguese, simplified and traditional Chinese). It uses the **same mechanism as the game** (`js/core/locales.js`, `js/core/i18n.js`): the English texts of the page are the keys, a dictionary of the player's language is loaded before the scripts, and everything that appears is translated as it appears (the DOM with a MutationObserver, canvas texts, `confirm` and `alert`). Nothing in the park's code changes when a text is translated.
+
+## How it is wired
+
+| Piece | What it does |
+| --- | --- |
+| `dev-park.html` | `<html data-park>` and `<script src="js/core/locales.js" data-park>` in the head, `js/core/i18n.js` after `util.js`; `park.html` carries the same tag with a `?v=` fingerprint |
+| `js/core/locales.js` | with `data-park` on its tag it loads **two** dictionaries: the game's `js/lang/<lang>.js` (names of Pokémon, moves and types, the shared words) and the park's `js/lang/park-<lang>.js` |
+| `js/core/i18n.js` | `G.I18n.add`, `t`, `covers` (exact or slot-pattern translation, for tests), `startDom` (called by `park-ui.js`). The park keeps its own page title |
+| `js/data/lang-park-*.js` | **the sources**: rows `[English, fr, it, pt-BR, zh-Hans, zh-Hant?]` in `G.ParkLang.rows([...])` |
+| `tools/build_langs.js` | checks every row and writes `js/lang/park-<lang>.js` (the build runs it; `node tools/build_langs.js` alone does too) |
+| `tools/zh_hant.js` | makes zh-Hant from zh-Hans (a character table and a few phrases) unless a row gives its own sixth value |
+| `tools/park_strings.cjs` | harvests the English texts of the real page in jsdom into `tests/park-i18n-corpus.json` (the corpus the coverage test measures) |
+| Account popup, **Language** card | the six language buttons (`data-act="lang"`); the choice is `ps.lang`, shared with PokéSurvivor; the page reloads |
+
+English is the source and the fallback: a text with no translation stays in English (fragments of it that are known words are translated, as in the game).
+
+## Writing rows
+
+- **The key is the text exactly as the page shows it.** Numbers and names are slots: `{x}`. A translation must have the **same number of `{x}`, in the same order** (the build refuses a row that does not). A slot is translated too (a Pokémon, a park name, a biome), so `"Lv {x} · {x}"` is enough for every park.
+- Prefer a **pattern** to many variants: `"Needs a {x} park: the trail belongs to its land."` covers every biome once `"Cave"`, `"Lake"`... are rows.
+- A list of types (`"Electric, Steel, Ground"`) is covered by `"{x}, {x}, {x}"`.
+- **French:** write `" :"`, `" !"`, `" ?"` and `"{x} %"` with a normal space; the build makes it a non-breaking space. The game's tone is informal (`tu`).
+- **Vocabulary** (keep it the same everywhere): coins = pièces / monete / moedas / 金币; berries = baies / bacche / frutinhas / 树果; research = recherche / ricerca / pesquisa / 研究点; reputation = réputation / reputazione / reputação / 声望; expedition = expédition / spedizione / expedição / 探险; resident = résident / residente / residente / 居民; park = parc / parco / parque / 公园; rank = rang / rango / rank / 等级; bag = sac / zaino / mochila / 背包.
+- No markup in a row (`<`, `>`): the dictionary is plain text. HTML pieces of a screen are separate text nodes and have their own rows.
+- **zh-Hant:** the converter changes characters, not wording. When a Taiwanese wording differs (not only the letters), give the sixth value. A new simplified character that is neither in `PAIRS` nor in `KNOWN` of `tools/zh_hant.js` fails `tests/park-i18n.test.cjs`: decide it once there.
+
+## Checking
+
+```
+JSDOM_PATH=<folder with node_modules/jsdom> node tools/park_strings.cjs --write   # only after the interface changed: refreshes the corpus
+node tools/build_langs.js                                                         # writes js/lang/park-*.js
+node --test tests/park-i18n.test.cjs                                              # rows, generated files, coverage, the page in French
+```
+
+`tests/park-i18n.test.cjs` pins: the rows (five languages, same slots, no markup), the generated files, the converter, the coverage (**99 % of the first-hour screens and 92 % of the whole harvested page in every language**), the way the page loads the dictionaries and the Language card. The park changelog (`js/park/changelog.js`) stays **English only** (`tests/park-changelog.test.cjs`): it is never a row of the dictionary.
+
+## What is translated and what is not (phase 5)
+
+Translated: the whole interface chrome and the first-hour flow (bar, Park, Residents, Expedition and the catch scene, Evolve, Bag, Edit mode and the shop, the Pokédex screens, the Workshop and its items, the Account popup, the goals, requests, nursery, research, ranks, regions, legend-trail titles and the pack, time-of-day and walk texts of the page).
+
+**Not yet** (they stay English, still readable): the Pokédex entries' lore and the achievements' requirement texts (about 110 sentences), the legend trails' stories, the dialogue tables of the bonded partner (572 lines in five personalities and tones), the dev panels, the walk's canvas messages that are built in code (`js/explore/session.js` `say(...)`), and the park changelog. They are the next slice: add rows (`lang-park-07.js` and on), refresh the corpus, and the coverage test grows with them.

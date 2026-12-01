@@ -48,7 +48,7 @@ const ctxStub = () =>
   );
 
 /** Boots dev-park.html as a guest with the Squirtle starter. → { w, d, G, ui, q, click, key, errors, close } */
-async function boot() {
+async function boot(o = {}) {
   const errors = [];
   const vc = new jsdom.VirtualConsole();
   vc.on('jsdomError', e => errors.push('jsdomError: ' + ((e.detail && e.detail.stack) || e.message)));
@@ -59,6 +59,7 @@ async function boot() {
     pretendToBeVisual: true,
     virtualConsole: vc,
     beforeParse(w) {
+      if (o.lang) Object.defineProperty(w.navigator, 'languages', { get: () => [o.lang] }); // the player's language (js/core/locales.js reads it)
       w.HTMLCanvasElement.prototype.getContext = function () {
         if (!this.__c) {
           this.__c = ctxStub();
@@ -114,8 +115,8 @@ const backdrop = (t) => t.q(".pk-pop:not(.under)");
 const alerts = (t) =>
   t.qa("#park-bar [data-alert]").map((a) => a.dataset.alert);
 /** A game with no popup open (a new game opens the partner's profile). */
-async function bootClean() {
-  const t = await boot();
+async function bootClean(o = {}) {
+  const t = await boot(o);
   t.ui.closeAll();
   return t;
 }

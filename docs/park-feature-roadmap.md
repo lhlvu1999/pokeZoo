@@ -100,4 +100,11 @@
 
 The golden snapshot of `park-research.test.cjs` was re-recorded once (the walk's rules now carry `groups` and `tod`); the park's own numbers are unchanged.
 
-**Phase 5 next (not started):** F-I18N (park translations: the park page is English only) and F-SOC (visits, friends, trade: blocked until a hosting story exists). Playtest gate first (Phases 1 to 4 moved levers and added player-visible rules).
+**Phase 5 done (2026-12-01), except the blocked social features:** 1260/1260 tests, default, WALK, DEV and AUDIO smokes at 1440x900 and 390x844, a real-browser check of the park in French and traditional Chinese.
+
+| ID | Result |
+| --- | --- |
+| F-I18N | The park page speaks fr, it, pt-BR, zh-Hans and zh-Hant with the game's own mechanism (`locales.js` loads `js/lang/<lang>.js` and `js/lang/park-<lang>.js`; `i18n.js` translates what appears). 991 rows in `js/data/lang-park-01..07.js`, built by `tools/build_langs.js` (zh-Hant from zh-Hans by `tools/zh_hant.js`), a Language card in the Account popup, `tools/park_strings.cjs` + `tests/park-i18n-corpus.json` (1538 harvested texts), `tests/park-i18n.test.cjs` (rows, generated files, 99 % of the core screens and 92 % of the whole page in every language, the page in French). Fragment lookup of `i18n.js` now uses a trie: the first translation of a page no longer freezes for seconds (same answers on 12,000 texts, 100x faster). `docs/park-i18n.md`. Still English: Pokédex lore, achievement texts, legend stories, the partner's dialogue tables, dev panels, walk messages built in code; the park changelog is English by rule. |
+| F-SOC | **Blocked, as planned.** `docs/park-social-mvp.md`: Tier 0 read-only visit screen from codes and Tier 1 signed codes need no server and can be built whenever Bruce says; Tier 2 (published parks, visits by trainer id) needs his hosting decision (Firestore free plan, new rules, privacy line, who reads reports). No client hook calls any server. |
+
+**Park full feature program: complete** except F-SOC Tier 2 (blocked on hosting), F-BIO (more biomes: needs art, pools and trails scoped), and the English-only texts listed above (the next translation slice).

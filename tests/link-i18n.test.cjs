@@ -73,6 +73,8 @@ test('the news entry of the Sanctuary link is in English under today\'s date, in
   for (const s of [e.title, ...e.new]) for (const l of LANGS) assert.ok(dict[l][s], `${l}: ${s}`);
   // nothing about servers, databases or costs
   assert.doesNotMatch(JSON.stringify(e), /Firebase|Firestore|server|database|cost|Cloudflare/i);
-  // the newest entry stays on top
-  assert.equal(sb.G.CHANGELOG[0].d, '2026-11-23');
+  // the newest entry stays on top (later entries may be added above this one)
+  const dates = sb.G.CHANGELOG.map(x => x.d);
+  assert.equal(dates[0], [...dates].sort().reverse()[0], 'the newest date is on top');
+  assert.ok(dates[0] >= '2026-11-23');
 });

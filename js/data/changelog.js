@@ -6,6 +6,9 @@
  * Every line in Spanish and English.
  */
 G.CHANGELOG = [
+  { d: '2026-12-01', title: 'Faster translations', fix: [
+    'Playing in French, Italian, Portuguese or Chinese no longer freezes for a few seconds the first time a text is translated: the known words are now found much faster.'
+  ] },
   { d: '2026-11-23', title: 'The Sanctuary link', new: [
     'Pokémon Park link: finish a run of 2 minutes or more and your sanctuary receives a delivery of berries, coins and research (more for longer runs, bosses and rifts, with daily limits). The run summary tells you what was sent.',
     'Sanctuary gift: if you have a park, a gift of gacha tickets arrives every week (rank 2: 1, rank 4: 2, rank 5: 3), claimed when you open the main menu.',

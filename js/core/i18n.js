@@ -31,7 +31,7 @@ G.I18n = (() => {
   // English is the source text; the player's language (French, Italian...) is the only translation layer.
   const layer = () => ({ exact: new Map(), exactLow: new Map(), patterns: [] });
   const main = layer();
-  let frag = null, fragDirty = false;
+  let fragDirty = false;
   const fragMap = new Map();
   const cache = new Map(), contexts = new Map();
   const nameTemplates = new Set([
@@ -77,15 +77,51 @@ G.I18n = (() => {
     cache.clear();
   }
 
-  // A single regex with all fragments (longest first), whole words only.
-  // Built on use, not on every add (for French... two dictionaries are added).
-  function fragRe() {
-    if (fragDirty) {
+  // The fragments (whole words only, longest first) are found by walking a trie of them over the text: one huge alternation regex
+  // took seconds to compile on its first use (every language has thousands of fragments).
+  let trie = null;
+  const isWord = c => c !== undefined && WORD.test(c);
+  const WORD = new RegExp(`[${L}]`, 'u');
+  function fragTrie() {
+    if (fragDirty || !trie) {
       fragDirty = false;
-      const all = [...fragMap.keys()].sort((a, b) => b.length - a.length).map(reEsc).join('|');
-      frag = all ? new RegExp(`(?<![${L}])(${all})(?![${L}])`, 'giu') : null;
+      trie = { next: new Map(), key: null };
+      for (const key of fragMap.keys()) {
+        let node = trie;
+        for (const ch of key) {
+          const c = ch.toLowerCase();
+          let n = node.next.get(c);
+          if (!n) node.next.set(c, n = { next: new Map(), key: null });
+          node = n;
+        }
+        node.key = key;
+      }
     }
-    return frag;
+    return trie.next.size ? trie : null;
+  }
+  /** `body` with the known fragments translated (whole words, the longest one at each place); undefined when there are none at all. */
+  function fragReplace(body) {
+    const root = fragTrie();
+    if (!root) return undefined;
+    const cs = Array.from(body);
+    let out = '', i = 0;
+    while (i < cs.length) {
+      let end = -1, hit = null;
+      if (i === 0 || !isWord(cs[i - 1])) {
+        let node = root;
+        for (let j = i; j < cs.length; j++) {
+          node = node.next.get(cs[j].toLowerCase());
+          if (!node) break;
+          if (node.key !== null && !isWord(cs[j + 1])) { end = j + 1; hit = node.key; }
+        }
+      }
+      if (end > 0) {
+        const w = cs.slice(i, end).join('');
+        out += keepCase(w, fragMap.get(hit) || w);
+        i = end;
+      } else out += cs[i++];
+    }
+    return out;
   }
 
   // The language dictionary, downloaded separately (see locales.js).
@@ -118,9 +154,7 @@ G.I18n = (() => {
     if (!body) return s;
     const upper = body === body.toUpperCase() && /\p{L}/u.test(body);
     let r = whole(main, body, upper);
-    if (r === undefined && fragRe()) {
-      r = body.replace(frag, w => keepCase(w, fragMap.get(w.toLowerCase()) || w));
-    }
+    if (r === undefined) r = fragReplace(body);
     return lead + (r === undefined ? body : r) + tail;
   }
 
@@ -175,7 +209,8 @@ G.I18n = (() => {
   }
 
   function startDom() {
-    document.title = t('PokéSurvivor – Free online Pokémon survival game (Survivor.io style)');
+    // (the park page keeps its own title: it is translated from what the page says)
+    document.title = t(document.documentElement.hasAttribute('data-park') ? document.title : 'PokéSurvivor – Free online Pokémon survival game (Survivor.io style)');
     if (lang === 'en') return;
     walk(document.body);
     new MutationObserver(ms => {
@@ -188,10 +223,10 @@ G.I18n = (() => {
   }
 
   // ---------------- canvas and browser dialogs ----------------
-  const P = CanvasRenderingContext2D.prototype;
-  const canvasText = Object.fromEntries(['fillText', 'strokeText', 'measureText'].map(k => [k, P[k]]));
+  const P = typeof CanvasRenderingContext2D === 'function' ? CanvasRenderingContext2D.prototype : null; // (a page without canvas, as in the tests' jsdom)
+  const canvasText = P ? Object.fromEntries(['fillText', 'strokeText', 'measureText'].map(k => [k, P[k]])) : {};
   function rawCanvas(ctx, method, text, ...args) { return canvasText[method].call(ctx, text, ...args); }
-  if (lang !== 'en') {
+  if (lang !== 'en' && P) {
     for (const k of ['fillText', 'strokeText', 'measureText']) {
       const orig = P[k];
       P[k] = function (s, ...a) { return orig.call(this, typeof s === 'string' ? t(s) : s, ...a); };
@@ -217,6 +252,9 @@ G.I18n = (() => {
 
   /** Is it translated into the player's language? */
   const has = s => main.exact.has(s) || main.patterns.some(p => p.key === s.replace(/\{name\}/g, '{x}'));
-  return { choices, lang, locale, add, t, f, has, set, startDom, walk, rawCanvas };
+  /** Has the text its own translation (an exact phrase or a slot pattern), not only translated fragments? (the coverage tests ask) */
+  const covers = s => whole(main, String(s).replace(/\s+/g, ' ').trim(), false) !== undefined;
+
+  return { choices, lang, locale, add, t, f, has, covers, set, startDom, walk, rawCanvas };
 })();
 G.T = G.I18n.t;
