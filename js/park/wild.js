@@ -121,7 +121,7 @@ G.Park.Wild = (() => {
       const T = C().TIER[tier];
       let left = eligible.filter((e) => e.tier === tier);
       for (let slot = 0; slot < T.slots && left.length; slot++) {
-        if (mix(seed, 100 + ti, slot, 1) >= T.appear) continue; // this slot of a rare tier is closed on this trip
+        if (!(ctx.lead && T.sight > 0) && mix(seed, 100 + ti, slot, 1) >= T.appear) continue; // this slot of a rare tier is closed on this trip (a rare LEAD trip opens every rare slot)
         const hit = pickWeighted(
           left.map((e) => ({ e, w: drawWeight(e, ctx) })),
           mix(seed, 100 + ti, slot, 2),
@@ -158,8 +158,9 @@ G.Park.Wild = (() => {
    * The `wild` field of an expedition record for park `pk` leaving with the (park) weather id `weatherId`, or null when the biome has
    * no pool (the record then plays with the region's old list). `now` only gives the clock hour.
    */
-  function forDeparture(p, pk, weatherId, seed, now = Date.now()) {
+  function forDeparture(p, pk, weatherId, seed, now = Date.now(), o = {}) {
     const ctx = {
+      lead: !!o.lead, // a rare lead trip (expedition.js start, rank 4): every rare and very rare slot of the trail is open and the rare sighting is its objective
       p,
       rank: rankOfPark(p),
       weather: walkWeather(weatherId),
@@ -196,6 +197,7 @@ G.Park.Wild = (() => {
       weather: ctx.weather,
       pool: s.pool.map((e) => [e.dex, e.temper, e.w, e.tier]),
       rare: s.rare ? [s.rare.dex, s.rare.tier] : null,
+      ...(ctx.lead && s.rare ? { lead: 1 } : {}),
       ...(wildSeason ? { season: wildSeason } : {}),
       ...(shiny ? { shiny } : {}),
     };
@@ -304,6 +306,7 @@ G.Park.Wild = (() => {
       weather: WALK_WEATHERS.includes(w.weather) ? w.weather : "clear",
       pool,
       rare,
+      ...(w.lead && rare ? { lead: 1 } : {}), // a rare lead trip stays one when it is saved and loaded
       ...(season && Object.keys(season.migrants).length ? { season } : {}),
       ...(sh ? { shiny: sh } : {}),
     };

@@ -130,10 +130,24 @@ G.Park.Expedition = (() => {
    * pack limits (balls.js). Without it the cheapest balls are packed, never a Master Ball. `o.supplies` = the extra
    * medicine, bait and tools to pack ({ medicine, bait, tools }), cut down to the stock and to packMax (bag.js).
    */
+  /** May a RARE LEAD trip leave now (rank 4, GoalsConfig.LEAD)? → { ok, why? } */
+  function canLead(p) {
+    const L = G.Park.GoalsConfig.LEAD;
+    if (G.Park.Economy.rank(p.rep) < L.minRank)
+      return { ok: false, why: `Rare leads open at reputation rank ${L.minRank} (${G.Park.Economy.rankName(L.minRank)}).` };
+    return { ok: true };
+  }
+
   function start(p, ids, parkId, seed, o = {}) {
     const ok = canStart(p, ids, parkId);
     if (!ok.ok) return ok;
     const pk = P().parkOf(p, parkId);
+    // A rare lead trip (`o.lead`): a trail built around one rare Pokémon (wild.js); never together with a guardian trip.
+    if (o.lead) {
+      const c = canLead(p);
+      if (!c.ok) return c;
+      if (o.legend) return { ok: false, why: "A guardian trip is its own trail: choose one or the other." };
+    }
     // A guardian trip (`o.legend` = a trail id): only when that trail's guardian can be answered from this park now (legends.js canAnswer).
     let legend = null;
     if (o.legend) {
@@ -152,7 +166,7 @@ G.Park.Expedition = (() => {
       // The weather of the day is fixed at departure (the same 10-minute slot rule as the park's own weather).
       weather: weather.id,
       // The wild Pokémon of the trip: chosen once from the biome's pools by rank, weather, clock hour and seed (wild.js).
-      wild: G.Park.Wild.forDeparture(p, pk, weather.id, seed),
+      wild: G.Park.Wild.forDeparture(p, pk, weather.id, seed, Date.now(), { lead: !!o.lead }),
       team: ids.slice(),
       at: Date.now(),
       pack: {
@@ -449,6 +463,23 @@ G.Park.Expedition = (() => {
       sightMul: P().Research ? P().Research.effect(p, "shinySight") : 1, // research: tracking (each new sighting counts double; 1 = none)
     });
 
+    // 9a. A rare lead trip: finding its rare Pokémon pays a little research and reputation and one more clue, at most twice a local day.
+    let lead = null;
+    if (exp.wild && exp.wild.lead && exp.wild.rare && P().Goals) {
+      const found = !!(result.objectives && result.objectives.sighting);
+      const dex = exp.wild.rare[0];
+      lead = { dex, found, paid: false, left: P().Goals.leadToday(p).left };
+      if (found) {
+        const r = P().Goals.payLead(p);
+        lead.paid = r.paid;
+        lead.left = r.left;
+        if (r.paid) {
+          lead.reward = r.reward;
+          p.clues[dex] = Math.min(3, int(p.clues[dex], 3) + r.reward.clue);
+        }
+      }
+    }
+
     // 9b. The legend trails (legends.js): the trip's counters and the clues the walk earned, for the started trails of this park's biome.
     let legend = null;
     if (P().Legends) {
@@ -512,6 +543,7 @@ G.Park.Expedition = (() => {
       shinyLost: !!(exp.wild && exp.wild.shiny && !shinyArrival && result.shiny && result.shiny.seen), // a shiny that was seen and got away
       sign, // the Shiny Sign after this trip (shiny.js afterTrip)
       egg, // null, or { kind: 'egg' | 'swap', line } (a mystery egg from the trip: see nursery.js fromTrip)
+      lead, // null, or { dex, found, paid, left, reward? } (a rare lead trip: the rare Pokémon it was built around, and what finding it paid)
       legend, // null, or { clues: [{ trail, kind }], trail, met, won } (the legend trails: new clues, and the guardian's answer when this trip went to it)
       rep: Math.round(rep * 100) / 100,
     };
@@ -898,6 +930,7 @@ G.Park.Expedition = (() => {
     regionOf,
     awayIds,
     canStart,
+    canLead,
     start,
     finish,
     settleScene,

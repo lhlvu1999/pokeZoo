@@ -81,6 +81,12 @@ test('MASTERY and YARD LEVELS (2026-12-01, F-MAST and F-BLD): tiers at 3, 8 and 
   assert.equal(FC.YARD.MAX_LEVEL, 3);
 });
 
+test('RARE LEADS (2026-12-01, F-RARE): rank 4, two paid trips a day, 6 research and half a reputation each (12 research and 1 reputation a day at most)', () => {
+  const L = P.GoalsConfig.LEAD;
+  assert.deepEqual(clone(L), { minRank: 4, perDay: 2, rp: 6, rep: 0.5, clue: 1 });
+  assert.ok(L.perDay * L.rp <= 12 && L.perDay * L.rep <= 1);
+});
+
 test('LOCKED: land policy B ships (one more land slot at the last size step where five buildings do not fit)', () => {
   assert.equal(P.LandPolicy.ACTIVE, 'B');
   assert.equal(P.LandPolicy.active, 'B');

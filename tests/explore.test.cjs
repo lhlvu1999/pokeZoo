@@ -1566,3 +1566,20 @@ test("the main objective is called Haul everywhere it is shown (the objective li
   assert.equal(o.title, "Haul");
   assert.match(o.text, /^Carry \d+\+ resources out of the return gate \(0\/\d+\)\.$/);
 });
+
+test("rare lead trip: the sighting is the trip's own, required objective, named Rare lead; a plain trip keeps the optional Rare sighting", () => {
+  const find = s => E.Objectives.list(s).find(o => o.id === "sighting");
+  const rules = (lead) => ({ weather: "clear", rarePool: [{ dex: 133, temper: "timid", w: 1, tier: "rare" }], ...(lead ? { lead: true } : {}) });
+  const plain = make({ rules: rules(false) }).s;
+  const lead = make({ rules: rules(true) }).s;
+  assert.ok(plain.obj.sighting.present && lead.obj.sighting.present);
+  assert.equal(find(plain).title, "Rare sighting");
+  assert.equal(find(plain).optional, true);
+  assert.equal(find(lead).title, "Rare lead");
+  assert.equal(find(lead).optional, false);
+  assert.match(find(lead).text, /Follow the lead/);
+  lead.completeSighting({ dex: 133, name: "Eevee" });
+  assert.match(lead.log[lead.log.length - 1].text, /^Rare lead found!/);
+  plain.completeSighting({ dex: 133, name: "Eevee" });
+  assert.match(plain.log[plain.log.length - 1].text, /^Rare sighting!/);
+});

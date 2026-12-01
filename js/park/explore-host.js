@@ -86,6 +86,7 @@ G.Park.ExploreHost = (() => {
       field = fieldFor(p),
       legend = P().Legends ? P().Legends.rulesOf(exp) : null; // a guardian trip: the walk places the guardian of the trail (rules.legend)
     if (legend) rules.legend = legend;
+    if (exp.wild && exp.wild.lead) rules.lead = true; // a rare lead trip: the rare sighting is its objective ("Rare lead", explore/objectives.js)
     return field ? Object.assign(rules, { field }) : rules; // no research: the walk gets exactly the rules it always got
   }
   /** The walk's small field bonuses from the park's research (rules.field): { reveal, spot, ambush } with only the ones bought, or null. */

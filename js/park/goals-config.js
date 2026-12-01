@@ -94,6 +94,13 @@ G.Park.GoalsConfig = (() => {
     },
   ];
 
+  /**
+   * RARE LEADS (feature program F-RARE, rank 4): an expedition built around one rare Pokémon (wild.js: every rare slot of the trail is open and the
+   * rare sighting is the trip's own objective, "Rare lead"). Finding it pays once per trip, and at most `perDay` trips a local day pay: the lead is a
+   * reason to choose a trip, not a way to farm research. The walk itself is the same walk.
+   */
+  const LEAD = { minRank: 4, perDay: 2, rp: 6, rep: 0.5, clue: 1 };
+
   /** The counters goals.js listens for (the park calls Goals.note with one of them next to the counters it already keeps). */
   const KINDS = ["trip", "catch", "claim", "feed", "gather", "hatch", "evolve", "release"];
 
@@ -109,5 +116,5 @@ G.Park.GoalsConfig = (() => {
   const WEEKLY_MAX = { coins: top(WEEKLY, PICK.weekly, "coins"), rp: top(WEEKLY, PICK.weekly, "rp"), rep: top(WEEKLY, PICK.weekly, "rep") };
   const EVENT_MAX = { coins: Math.max(...EVENTS.map((e) => e.reward.coins)), rp: Math.max(...EVENTS.map((e) => e.reward.rp)), rep: Math.max(...EVENTS.map((e) => e.reward.rep || 0)) };
 
-  return { PICK, DAILY, WEEKLY, EVENTS, KINDS, DAILY_MAX, WEEKLY_MAX, EVENT_MAX, sum };
+  return { PICK, DAILY, WEEKLY, EVENTS, LEAD, KINDS, DAILY_MAX, WEEKLY_MAX, EVENT_MAX, sum };
 })();

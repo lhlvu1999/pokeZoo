@@ -26,12 +26,13 @@ G.Park.Goals = (() => {
   /** Weeks start on Monday (day 0 of the epoch was a Thursday). */
   const weekIndex = (day) => Math.floor((day + 3) / 7);
 
-  const blank = () => ({ v: 1, day: -1, week: -1, daily: [], weekly: [], events: {} });
+  const blank = () => ({ v: 1, day: -1, week: -1, daily: [], weekly: [], events: {}, lead: { d: -1, n: 0 } });
   const state = (p) => {
     const g = p.goals && typeof p.goals === "object" ? p.goals : (p.goals = blank());
     if (!Array.isArray(g.daily)) g.daily = [];
     if (!Array.isArray(g.weekly)) g.weekly = [];
     if (!g.events || typeof g.events !== "object") g.events = {};
+    if (!g.lead || typeof g.lead !== "object") g.lead = { d: -1, n: 0 };
     return g;
   };
 
@@ -189,6 +190,28 @@ G.Park.Goals = (() => {
     return { ok: true, reward: rw };
   }
 
+  // ---------------- rare leads (F-RARE) ----------------
+
+  /** Rare lead trips paid today and how many are left: { n, left, ok } (a trip pays while `ok`). */
+  function leadToday(p, now = nowOf()) {
+    const L = state(p).lead,
+      day = dayIndex(now);
+    const n = L.d === day ? int(L.n, 99) : 0;
+    return { n, left: Math.max(0, C().LEAD.perDay - n), ok: n < C().LEAD.perDay };
+  }
+  /** Pays one found rare lead (research and reputation, once a trip, at most `perDay` a day). → { paid, reward?, left } */
+  function payLead(p, now = nowOf()) {
+    const t = leadToday(p, now);
+    if (!t.ok) return { paid: false, left: 0 };
+    const L = state(p).lead;
+    L.d = dayIndex(now);
+    L.n = t.n + 1;
+    const rw = { rp: C().LEAD.rp, rep: C().LEAD.rep, clue: C().LEAD.clue };
+    E().add(p, "rp", rw.rp);
+    E().add(p, "rep", rw.rep);
+    return { paid: true, reward: rw, left: Math.max(0, C().LEAD.perDay - L.n) };
+  }
+
   // ---------------- the save ----------------
 
   /** Repairs p.goals in place: unknown ids dropped, progress capped, flags 0 or 1, a bounded number of events. */
@@ -205,7 +228,8 @@ G.Park.Goals = (() => {
       const s = src.events && src.events[e.id];
       if (s && typeof s === "object") events[e.id] = { y: int(s.y, 9999), prog: Math.min(e.need, int(s.prog)), claimed: s.claimed ? 1 : 0 };
     }
-    p.goals = { v: 1, day: Number.isFinite(+src.day) ? Math.floor(+src.day) : -1, week: Number.isFinite(+src.week) ? Math.floor(+src.week) : -1, daily: fix(src.daily, "daily"), weekly: fix(src.weekly, "weekly"), events };
+    const lead = src.lead && typeof src.lead === "object" ? { d: Number.isFinite(+src.lead.d) ? Math.floor(+src.lead.d) : -1, n: Math.min(C().LEAD.perDay, int(src.lead.n, 99)) } : { d: -1, n: 0 };
+    p.goals = { v: 1, day: Number.isFinite(+src.day) ? Math.floor(+src.day) : -1, week: Number.isFinite(+src.week) ? Math.floor(+src.week) : -1, daily: fix(src.daily, "daily"), weekly: fix(src.weekly, "weekly"), events, lead };
     return p.goals;
   }
 
@@ -226,6 +250,11 @@ G.Park.Goals = (() => {
         }
       }
     };
+    if (l.lead && w.lead) {
+      // a lead paid on the other device counts toward today's limit; a later day wins
+      if (l.lead.d === w.lead.d) w.lead.n = Math.max(int(w.lead.n), Math.min(C().LEAD.perDay, int(l.lead.n, 99)));
+      else if (Number.isFinite(+l.lead.d) && l.lead.d > w.lead.d) w.lead = { d: Math.floor(+l.lead.d), n: Math.min(C().LEAD.perDay, int(l.lead.n, 99)) };
+    }
     if (l.day === w.day) merge(w.daily, l.daily);
     if (l.week === w.week) merge(w.weekly, l.weekly);
     for (const id of Object.keys(l.events || {})) {
@@ -240,5 +269,5 @@ G.Park.Goals = (() => {
     }
   }
 
-  return { dayIndex, weekIndex, sync, active, view, readyCount, firstReady, note, claim, clean, mergeInto, blank };
+  return { dayIndex, weekIndex, sync, active, view, readyCount, firstReady, note, claim, leadToday, payLead, clean, mergeInto, blank };
 })();

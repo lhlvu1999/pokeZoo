@@ -4488,16 +4488,54 @@ async function main() {
           await sleep(1500);
           if (!first.tips || first.seen) throw new Error("the first walk should start with the strip on and the flag unset: " + JSON.stringify(first));
           await ev(() => G.Explore.Team.press("tipsOff"));
-          await sleep(800);
+          for (let i = 0; i < 24 && (await ev(() => G.Park.ExploreHost.session.tips)); i++) await sleep(250); // (the press is read by the next frame)
           const after = await ev(() => ({ tips: !!G.Park.ExploreHost.session.tips, seen: !!G.ParkUI.park.flags.walk_tips_seen }));
           if (after.tips || !after.seen) throw new Error("a tap should hide the strip and save the flag: " + JSON.stringify(after));
-          await ev(async () => G.Park.ExploreHost.recall && G.Park.ExploreHost.recall());
+          await ev(() => { G.Park.ExploreHost.leave(); }); // (a walk on screen is left and saved: recall() only handles a saved one)
           await sleep(800);
           const second = await go();
           await sleep(800);
-          await ev(async () => G.Park.ExploreHost.recall && G.Park.ExploreHost.recall());
+          await ev(() => { G.Park.ExploreHost.leave(); }); // (a walk on screen is left and saved: recall() only handles a saved one)
           if (second.tips) throw new Error("the second walk of the save must not show the strip");
           return "on at the first walk, hidden by a tap and saved, off at the second";
+        }));
+      alive =
+        alive &&
+        (await step("a rare lead trip (rank 4): the walk's rare sighting becomes the required objective \"Rare lead\", the trail has rare Pokémon, and a plain trip keeps the optional \"Rare sighting\"", async () => {
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await ev(() => Object.keys(localStorage).filter((k) => k.startsWith("pk.dev.")).forEach((k) => localStorage.removeItem(k)));
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev, "the sandbox park");
+          const go = (lead) =>
+            ev(async (lead) => {
+              G.ParkUI.closeAll();
+              const p = G.ParkUI.park;
+              const pk = p.parks[0];
+              p.rep = Math.max(p.rep, 45);
+              p.expedition = null;
+              p.sel = pk.id;
+              let n = p.residents.filter((r) => r.park === pk.id).length;
+              for (const d of [25, 16, 19]) if (n < 3) (G.Park.addResident(p, d, { park: pk.id, seed: 50 + d, noRep: true, noDuty: true }), n++);
+              p.team = p.residents.filter((r) => r.park === pk.id).slice(0, 3).map((r) => r.id);
+              const r = G.Park.Expedition.start(p, p.team, pk.id, undefined, { lead });
+              if (!r.ok) throw new Error(r.why);
+              G.Park.Residents.setAway(p.expedition.team);
+              await G.Park.ExploreHost.begin();
+              const s = G.Park.ExploreHost.session;
+              const o = G.Explore.Objectives.list(s).find((x) => x.id === "sighting");
+              return { lead: !!(s.rules && s.rules.lead), obj: o ? { title: o.title, optional: o.optional } : null, rare: (s.rules.rarePool || []).length, pool: s.rules.wildPool.filter((x) => x.tier === "rare" || x.tier === "vrare").length };
+            }, lead);
+          const a = await go(true);
+          await sleep(1200);
+          await ev(() => { G.Park.ExploreHost.leave(); }); // (a walk on screen is left and saved: recall() only handles a saved one)
+          await sleep(800);
+          const b = await go(false);
+          await sleep(600);
+          await ev(() => { G.Park.ExploreHost.leave(); }); // (a walk on screen is left and saved: recall() only handles a saved one)
+          if (!a.lead || !a.obj || a.obj.title !== "Rare lead" || a.obj.optional || !a.rare) throw new Error("the lead trip's walk is wrong: " + JSON.stringify(a));
+          if (b.lead || (b.obj && (b.obj.title !== "Rare sighting" || !b.obj.optional))) throw new Error("a plain trip must keep the optional Rare sighting: " + JSON.stringify(b));
+          if (a.pool < b.pool) throw new Error("the lead trail has fewer rare Pokémon than the plain one: " + JSON.stringify({ a, b }));
+          return `lead: "${a.obj.title}" (required), ${a.pool} rare in the trail; plain: ${b.obj ? '"' + b.obj.title + '" (optional)' : "no sighting"}, ${b.pool} rare`;
         }));
       alive =
         alive &&

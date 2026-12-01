@@ -1334,6 +1334,39 @@ test(
 );
 
 test(
+  "rare lead: nothing before rank 3, a teaser at rank 3, a switch at rank 4 that changes the Start button and says what finding the lead pays",
+  opts,
+  async () => {
+    const t = await bootClean();
+    const p = t.park();
+    t.ui.open("expedition");
+    assert.equal(t.q('.pk-pop:not(.under) [data-lead-teaser]'), null);
+    assert.equal(t.q('.pk-pop:not(.under) [data-act="lead-toggle"]'), null);
+    t.ui.closeAll();
+    p.rep = 25; // rank 3
+    t.ui.open("expedition");
+    assert.match(t.q('.pk-pop:not(.under) [data-lead-teaser]').textContent, /rank 4 a team can follow a rare lead/);
+    assert.equal(t.q('.pk-pop:not(.under) [data-act="lead-toggle"]'), null);
+    t.ui.closeAll();
+    p.rep = 45; // rank 4
+    p.team = p.residents.filter((r) => r.park === p.parks[0].id).slice(0, 3).map((r) => r.id); // a team of three: Start is on
+    t.ui.open("expedition");
+    const tog = () => t.q('.pk-pop:not(.under) [data-act="lead-toggle"]');
+    assert.ok(tog());
+    assert.equal(tog().getAttribute("aria-pressed"), "false");
+    assert.match(t.q('.pk-pop:not(.under) [data-act="depart"]').textContent, /^Start expedition from/);
+    assert.match(t.q('.pk-pop:not(.under) [data-lead-note]').textContent, /Finding it pays 6 research and 0\.5 reputation \(2 more today\)/);
+    t.click(tog());
+    assert.equal(tog().getAttribute("aria-pressed"), "true");
+    assert.match(t.q('.pk-pop:not(.under) [data-act="depart"]').textContent, /^Start rare lead trip from/);
+    t.click(tog());
+    assert.match(t.q('.pk-pop:not(.under) [data-act="depart"]').textContent, /^Start expedition from/);
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);
+
+test(
   "Training Yard: the profile shows the role mastery (tier, what it gives, how far the next one is), and the Land card has the level and its upgrade",
   opts,
   async () => {

@@ -1691,6 +1691,18 @@ G.ParkUI = (() => {
    * The departure: the button, and the reason right under it whenever it is off (low stamina, a newcomer without a home, a
    * team that is not three...). The reason is also the button's description, and a waiting newcomer links to its popup.
    */
+  let leadWant = false; // the Rare lead switch of the Expedition popup (rank 4): this trip is built around one rare Pokémon
+  /** The Rare lead choice above the Start button: a switch at rank 4 (with what is left to earn today), a one-line promise at rank 3. */
+  function leadChoice(check) {
+    const L = G.Park.GoalsConfig.LEAD,
+      rk = E.rank(p.rep);
+    if (rk < L.minRank - 1) return "";
+    if (rk < L.minRank) return `<p class="pk-muted" data-lead-teaser>At reputation rank ${L.minRank} a team can follow a <b>rare lead</b>: a trail built around one rare Pokémon.</p>`;
+    const left = P.Goals ? P.Goals.leadToday(p).left : 0;
+    return `<div class="pk-actions"><button type="button" class="btn small ${leadWant ? "gold" : ""}" data-act="lead-toggle" aria-pressed="${leadWant}" ${check.ok ? "" : "disabled"}>Rare lead trip: ${leadWant ? "on" : "off"}</button></div>
+      <p class="pk-muted" data-lead-note>${leadWant ? "Every rare Pokémon slot of the trail is open and finding the rare one is the trip's objective (Rare lead)." : "A trail built around one rare Pokémon, finding it is the objective."} ${left ? `Finding it pays ${L.rp} research and ${L.rep} reputation (${left} more today).` : "Today's leads are paid already; a lead is still a good trail."}</p>`;
+  }
+
   function departCard(locked, check) {
     const region = B.region(cur().biome);
     if (locked)
@@ -1698,7 +1710,7 @@ G.ParkUI = (() => {
     const why = check.ok
       ? `You walk the trail yourself. Packed from the shared stock: up to ${X.PACK.berries} berries and ${X.PACK.balls} balls (you choose the tiers above), plus a free field kit and what you pack from the Bag. Region: ${region.name}.`
       : check.why;
-    return `<div class="pk-card"><button type="button" class="btn gold" data-act="depart" aria-describedby="pk-go-why" ${check.ok ? "" : "disabled"}>Start expedition from ${esc(cur().name)}</button>
+    return `<div class="pk-card">${leadChoice(check)}<button type="button" class="btn gold" data-act="depart" aria-describedby="pk-go-why" ${check.ok ? "" : "disabled"}>${leadWant && X.canLead(p).ok ? "Start rare lead trip" : "Start expedition"} from ${esc(cur().name)}</button>
       <p class="${check.ok ? "pk-muted" : "pk-why-off"}" id="pk-go-why" ${check.ok ? "" : 'role="status"'}>${esc(why)}</p>
       ${!check.ok && p.pending.length ? '<div class="pk-actions"><button type="button" class="btn small" data-act="push" data-arg="home">Waiting for a home…</button></div>' : ""}</div>`;
   }
@@ -2321,6 +2333,7 @@ G.ParkUI = (() => {
           balls: packChoice(),
           supplies: supplyChoice(),
           legend: arg || undefined, // a guardian trip: the trail whose guardian answers (legends.js)
+          lead: leadWant && !arg && X.canLead(p).ok, // a rare lead trip (rank 4)
         });
         if (!r.ok) {
           toast(r.why);
@@ -2328,12 +2341,17 @@ G.ParkUI = (() => {
         }
         packWant = null;
         supplyWant = null;
+        leadWant = false;
         R.setAway(p.expedition.team);
         lastReport = null;
         changed();
         Host.begin(); // the walk takes the screen: every popup closes (suspendScene)
         break;
       }
+      case "lead-toggle":
+        leadWant = !leadWant;
+        render();
+        break;
       case "resume-trip":
         Host.begin();
         break;
@@ -2859,6 +2877,12 @@ G.ParkUI = (() => {
       html += `<p class="center">${ico("up")} ${r.knockouts} Pokémon ${r.knockouts === 1 ? "was" : "were"} knocked out and ran off (no catch): the research, berries and experience are in the totals above.</p>`;
     html += ShinyUI.reportBlock(r);
     html += LegendsUI.reportBlock(r);
+    if (r.lead)
+      html += `<p class="center" data-trip-lead>${ico("star")} ${
+        r.lead.found
+          ? `Rare lead found: ${esc(S.name(r.lead.dex))}.${r.lead.paid ? ` +${r.lead.reward.rp} research, +${r.lead.reward.rep} reputation and a clue.` : " Today's leads were paid already, so there is no extra reward."}`
+          : `The rare lead (${esc(S.name(r.lead.dex))}) was not found this time. Nothing is lost.`
+      }</p>`;
     if (r.egg) html += `<p class="center" data-trip-egg>${ico("icon-egg")} ${esc(r.egg.line)}</p>`;
     if (r.rescued.length)
       html += `<p class="center">${ico("heart")} The team helped a hurt ${r.rescued.map((x) => esc(S.name(+x.dex))).join(", ")}: a new bond.</p>`;

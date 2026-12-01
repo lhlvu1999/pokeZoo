@@ -1322,6 +1322,15 @@ A second, shorter rhythm beside the visitor requests (8.2) and the seasonal spot
 - **Where it shows.** A **Park goals** card in the Park popup (today, this week, the open event with its end date, a Claim button on a finished goal), an alert in the bar ("park goal ready"), and a Next up line with a one-tap Claim.
 - **Save (park version 22).** `p.goals = { v, day, week, daily: [{ id, prog, claimed }], weekly: [...], events: { id: { y, prog, claimed } } }`, account-wide, repaired on load (unknown ids dropped, progress capped, flags 0 or 1) and merged with the same rule as research and seasons (same day or week: the better progress and any claim; an event run: the newer year).
 
+### 8.6 Rare leads and prestige projects (built, feature program F-RARE and F-R5)
+
+**Rare lead expeditions (rank 4).** The design's "rare expeditions" of rank 4 (8.3): a second kind of trip, chosen with the **Rare lead** switch above the Start button of the Expedition popup (a teaser at rank 3, nothing before). Numbers in `GoalsConfig.LEAD`, pinned in `park-decisions.test.cjs`; rules in `wild.js` (`forDeparture(..., { lead: true })`), `expedition.js` (`canLead`, `start`, `finish`) and `goals.js` (`leadToday`, `payLead`); the walk's side is one rule (`rules.lead`).
+
+- **The trail.** Every rare and very rare slot of the trail is open (a plain trip draws them with chances of 40% and 25%), and the rare sighting species is a rare or very rare one. The record says `wild.lead = 1`; it survives the save and the walk is given `rules.lead`.
+- **The objective.** In the walk the shy Pokémon of the remote clearing is no longer an optional "Rare sighting" but the trip's own, required objective **"Rare lead"** (its row has a bar like the haul's); the message says "Rare lead found!". The walk is otherwise the same walk.
+- **The reward.** Finding the lead pays **6 research and half a reputation and one more clue** for that species, at most **two trips a local day** (12 research and 1 reputation at most): a lead is a reason to choose a trip, not a way to farm. Not finding it pays nothing and costs nothing; the report says what happened (`r.lead`). The day's count is `p.goals.lead = { d, n }` (repaired on load, merged: a lead paid on the other device counts today).
+- **Never with a guardian trip** (9.3): a legend trail is its own trip.
+
 ## 9. World Structure & Content Strategy
 
 Do not launch with all 967 species' assets. The roster is limited to the species that have Mystery Dungeon sprites in SpriteCollab (`G.DEX`; some national numbers up to 1024 have no sprites yet, and the Pokédex counts only the species that do). Visual assets are only one part of a species: each also needs habitat rules, rarity, roles, evolution, breeding, encounter behavior, catch conditions, and balance values.
@@ -2320,6 +2329,7 @@ What the tree does against what this document promises. Updated whenever a gap i
 | Trainer card and park snapshot: a profile with titles and Pokémon on show, safe share codes, a picture, a look-at-a-code box and the Trainer book | 16, 16.2 | Built (park save version 20; trainer-config, trainer, park-trainer-ui; no server, nothing of value in a code) |
 | **Phase 1 of the feature program** (2026-12-01): the park page is **publishable** with the game (`tools/build.js` builds `park.html` in the same run and points the Sanctuary button at it; `--no-park` for the game alone; `sw.js` caches it; `docs/PUBLICAR.md`; `tests/park-publish.test.cjs`); the **first catch** and the **first research buy** have step-through guides (`catch-help.js firstCatch`, `guide.js firstUpgrade`); the Survivor main menu shows the **park rank** and when **supplies from runs are waiting** (read-only); a break pays up to **10 minutes** of the park's day (`MAX_CATCHUP` 20) | 10.4, 11.4, 17.5, 20 | Built (no save version; tests `park-publish`, `park-guide`, `park-catch`, `link-survivor`) |
 | Daily and weekly park goals and calendar events (feature program Phase 2): the card, the bar alert, the Next up claim, five events from the web clock | 8.5 | Built (park save version 22; goals-config, goals, clock, park-goals-ui; tests `park-goals`, `park-decisions`, `park-ui`) |
+| Role mastery and Training Yard levels, rare lead expeditions (feature program Phase 3) | 3.3.1, 6.1, 8.6 | Built (park save version 23: `yardLv`, `goals.lead`; tests `park-facilities`, `park-lead`, `park-decisions`; `SMOKE_WALK`) |
 | Dev mode (sandbox, evolution self-check, shiny lab, link lab, legends lab, bond lab, staff and events lab...) | 18 | Built, never in the release bundle |
 | Hand-made art pipeline (ready files, manifest, file:// support) | ART_PROMPTS 11 | Built; 256 of 257 pack ids delivered |
 

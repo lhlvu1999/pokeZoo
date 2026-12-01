@@ -408,7 +408,7 @@ G.Explore.Session = (() => {
       this.obj.sighting.done = true;
       this.addClue(w.dex);
       this.say(
-        `Rare sighting! You observed a ${E().Wild.nameOf(w)} without disturbing it.`,
+        `${this.rules && this.rules.lead ? "Rare lead found!" : "Rare sighting!"} You observed a ${E().Wild.nameOf(w)} without disturbing it.`,
         "good",
       );
     }

@@ -120,12 +120,13 @@ G.Explore.Objectives = (() => {
       done: u >= o.haul.need,
       progress: Math.min(1, u / o.haul.need),
     });
+    const lead = !!(sess.rules && sess.rules.lead); // a rare lead trip (the host's rules.lead): the sighting is the trip's own objective
     if (o.sighting.present)
       out.push({
         id: "sighting",
-        title: "Rare sighting",
-        text: "Watch the shy Pokémon from a distance, unnoticed.",
-        optional: true,
+        title: lead ? "Rare lead" : "Rare sighting",
+        text: lead ? "Follow the lead: watch the rare Pokémon of the remote clearing from a distance, unnoticed." : "Watch the shy Pokémon from a distance, unnoticed.",
+        optional: !lead,
         done: o.sighting.done,
         progress: o.sighting.done ? 1 : 0,
       });
