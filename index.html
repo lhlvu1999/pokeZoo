@@ -7,6 +7,9 @@
      scripts run. Nothing injected into the page (onerror=, script tags
      inside text...) gets executed even if it slipped through. See js/boot.js. -->
 <meta http-equiv="Content-Security-Policy" content="script-src 'self' file: https://www.gstatic.com https://apis.google.com https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'self'">
+<!-- Entry to the Pokémon Park page (the Sanctuary button of the menu). It appears only when this hint is present: the builds of the
+     published game points it at park.html, built in the same run (tools/build.js; --no-park removes it from index.html). -->
+<meta name="ps-park" content="park.html">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PokéSurvivor – Free online Pokémon survival game (Survivor.io style)</title>
 <meta name="description" content="Survive hordes of Pokémon with your partner in this free fan game for browser and mobile: 967 Pokémon, shinies, legendaries and online co-op with friends. No downloads, no ads.">
@@ -77,8 +80,8 @@
   ]
 }
 </script>
-<link rel="stylesheet" href="css/style.css?v=e0465b12a4">
-<script src="js/core/locales.js?v=c35ea86477"></script>
+<link rel="stylesheet" href="css/style.css?v=62e550f4e0">
+<script src="js/core/locales.js?v=54b5b85923"></script>
 <script src="js/noframe.js"></script>
 </head>
 <body>
@@ -185,10 +188,12 @@
         <button class="menu-item" data-go="gacha">Gacha<small>9 regions · Pokémon and shinies</small></button>
         <button class="menu-item" data-go="goals">Missions<small id="menu-goals-sub">Missions, achievements and profile</small></button>
         <button class="menu-item" data-go="friends">Friends<small id="menu-friends-sub">Play in a group, up to 4</small></button>
+        <button class="menu-item hidden" data-go="sanctuary">Sanctuary<small>Your Pokémon Park</small></button>
         <button class="menu-item" data-go="rank">Leaderboard<small>Who survives longest</small></button>
         <button class="menu-item" data-go="settings">Settings<small>Sound, graphics, controls and account</small></button>
       </div>
     </div>
+    <div class="box hidden" id="menu-link-note" style="padding:12px 18px"></div>
     <div class="box" style="padding:14px 18px">
       <div id="menu-stats" style="font-size:14px;color:var(--muted)"></div>
     </div>
@@ -550,6 +555,6 @@
 </section>
 
 <!-- generated data -->
-<script defer src="js/app.min.js?v=730aa9f8dd"></script>
+<script defer src="js/app.min.js?v=cd414975b6"></script>
 </body>
 </html>

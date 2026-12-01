@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://pokesurvivor.com/</loc><lastmod>2026-10-27</lastmod><priority>1.0</priority></url>
-  <url><loc>https://pokesurvivor.com/guide/</loc><lastmod>2026-10-27</lastmod><priority>0.8</priority></url>
-  <url><loc>https://pokesurvivor.com/pokedex/</loc><lastmod>2026-10-27</lastmod><priority>0.7</priority></url>
-  <url><loc>https://pokesurvivor.com/legendaries/</loc><lastmod>2026-10-27</lastmod><priority>0.7</priority></url>
-  <url><loc>https://pokesurvivor.com/shinies/</loc><lastmod>2026-10-27</lastmod><priority>0.6</priority></url>
-  <url><loc>https://pokesurvivor.com/types/</loc><lastmod>2026-10-27</lastmod><priority>0.6</priority></url>
-  <url><loc>https://pokesurvivor.com/moves/</loc><lastmod>2026-10-27</lastmod><priority>0.6</priority></url>
-  <url><loc>https://pokesurvivor.com/items/</loc><lastmod>2026-10-27</lastmod><priority>0.5</priority></url>
-  <url><loc>https://pokesurvivor.com/achievements/</loc><lastmod>2026-10-27</lastmod><priority>0.5</priority></url>
-  <url><loc>https://pokesurvivor.com/news/</loc><lastmod>2026-10-27</lastmod><priority>0.5</priority></url>
-  <url><loc>https://pokesurvivor.com/support/</loc><lastmod>2026-10-27</lastmod><priority>0.4</priority></url>
-  <url><loc>https://pokesurvivor.com/contact/</loc><lastmod>2026-10-27</lastmod><priority>0.3</priority></url>
+  <url><loc>https://pokesurvivor.com/</loc><lastmod>2026-12-01</lastmod><priority>1.0</priority></url>
+  <url><loc>https://pokesurvivor.com/guide/</loc><lastmod>2026-12-01</lastmod><priority>0.8</priority></url>
+  <url><loc>https://pokesurvivor.com/pokedex/</loc><lastmod>2026-12-01</lastmod><priority>0.7</priority></url>
+  <url><loc>https://pokesurvivor.com/legendaries/</loc><lastmod>2026-12-01</lastmod><priority>0.7</priority></url>
+  <url><loc>https://pokesurvivor.com/shinies/</loc><lastmod>2026-12-01</lastmod><priority>0.6</priority></url>
+  <url><loc>https://pokesurvivor.com/types/</loc><lastmod>2026-12-01</lastmod><priority>0.6</priority></url>
+  <url><loc>https://pokesurvivor.com/moves/</loc><lastmod>2026-12-01</lastmod><priority>0.6</priority></url>
+  <url><loc>https://pokesurvivor.com/items/</loc><lastmod>2026-12-01</lastmod><priority>0.5</priority></url>
+  <url><loc>https://pokesurvivor.com/achievements/</loc><lastmod>2026-12-01</lastmod><priority>0.5</priority></url>
+  <url><loc>https://pokesurvivor.com/news/</loc><lastmod>2026-12-01</lastmod><priority>0.5</priority></url>
+  <url><loc>https://pokesurvivor.com/support/</loc><lastmod>2026-12-01</lastmod><priority>0.4</priority></url>
+  <url><loc>https://pokesurvivor.com/contact/</loc><lastmod>2026-12-01</lastmod><priority>0.3</priority></url>
 </urlset>

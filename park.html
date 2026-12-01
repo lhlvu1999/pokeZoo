@@ -1,0 +1,111 @@
+<!doctype html>
+<!-- GENERATED from dev-park.html by tools/build_park.js: do not edit by hand (edit dev-park.html). -->
+<html lang="en" data-park>
+<head>
+<meta charset="utf-8">
+<!-- Same security policy as dev.html: only the game's, Firebase's and Google's scripts run. -->
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' file: https://www.gstatic.com https://apis.google.com https://*.firebaseio.com https://*.firebasedatabase.app; object-src 'none'; base-uri 'self'">
+<meta name="robots" content="noindex">
+<!-- Entry to the PokéSurvivor page (the PokéSurvivor link of the Account popup); it shows only when this hint is present.
+     tools/build_park.js points it at the published game (index.html) in park.html. -->
+<meta name="ps-survivor" content="index.html">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a1430">
+<meta name="color-scheme" content="dark">
+<title>Pokémon Park: Sanctuary Builder (prototype)</title>
+<meta name="description" content="Build a Pokémon sanctuary, lead expeditions and welcome new residents. Prototype of a fan game.">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="48x48" href="assets/icons/icon-48.png">
+<link rel="preload" href="assets/fonts/PixelifyPS-400.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="assets/fonts/PixelifyPS-700.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="css/style.css?v=62e550f4e0">
+<link rel="stylesheet" href="css/park.css?v=cb6838b807">
+<link rel="stylesheet" href="css/explore.css?v=2e6ebad44d">
+<!-- The player's language (ps.lang, as in PokéSurvivor): loads the dictionaries js/lang/<language>.js and js/lang/park-<language>.js before the scripts. -->
+<script src="js/core/locales.js?v=54b5b85923" data-park></script>
+</head>
+<body>
+
+<!-- ====== The park: the scene fills the screen above a slim bar (the launcher of the popups) ====== -->
+<div id="park-app" class="hidden">
+  <h1 class="pk-sr">Pokémon Park</h1>
+  <div id="park-stage">
+    <canvas id="park-cv" aria-label="Your park. Residents can also be picked from the Residents button."></canvas>
+    <div id="park-hint"></div>
+    <!-- Pan and zoom of the scene (js/park/view.js): drag, wheel, pinch or keys also work; these are the visible controls -->
+    <div id="park-zoom" class="pk-zoom" role="group" aria-label="Map view">
+      <button type="button" class="btn small" data-act="view-in" aria-label="Zoom in (+)">+</button>
+      <button type="button" class="btn small" data-act="view-out" aria-label="Zoom out (-)">&minus;</button>
+      <button type="button" class="btn small" data-act="view-fit" aria-label="Fit the whole park (0)">Fit</button>
+    </div>
+    <!-- Sound (js/park/audio.js): the mute button, reachable on phones (the volumes live in the Account popup) -->
+    <div id="park-sound" class="pk-sound" role="group" aria-label="Sound">
+      <button type="button" class="btn small" id="pk-mute" data-act="sound-toggle" data-snd-mute aria-pressed="false" aria-label="Sound is on. Mute" title="Sound is on. Mute"></button>
+    </div>
+    <!-- Edit mode (js/ui/park-edit-ui.js): the selected object's panel and a line that says what the ghost can do -->
+    <div id="park-edit-panel" class="hidden" role="group" aria-label="Selected object"></div>
+    <div id="park-edit-status" class="pk-edit-status hidden" role="status" aria-live="polite"></div>
+  </div>
+  <!-- The bar: launchers, alerts and key stats (filled by js/ui/park-ui.js). The parks live in the Park popup. -->
+  <nav id="park-bar" aria-label="Park menu">
+    <div id="park-bar-tabs" class="pk-bar-tabs"></div>
+    <div class="pk-bar-info">
+      <div id="park-bar-alerts" class="pk-bar-alerts"></div>
+      <div id="park-bar-stats" class="pk-bar-stats"></div>
+    </div>
+  </nav>
+  <!-- The edit toolbar takes the bar's place while the park is edited (filled by js/ui/park-edit-ui.js) -->
+  <div id="park-edit-bar" role="toolbar" aria-label="Edit mode"></div>
+  <!-- The expansion preview bar (Confirm / Cancel) takes the bar's place while the new land is shown (js/ui/park-ui.js) -->
+  <div id="park-preview-bar" role="toolbar" aria-label="Expansion preview"></div>
+</div>
+
+<!-- Popups (js/ui/park-ui.js): one dialog per open popup, stacked; the backdrop covers the scene and the bar -->
+<div id="park-popups"></div>
+
+<!-- ====== Sign in (the same accounts and save as PokéSurvivor) ====== -->
+<section id="scr-park-login" class="scr dim hidden">
+  <div class="box" style="width:min(420px,100%)">
+    <div class="logo">
+      <div class="t1">Pokémon Park</div>
+      <div class="t2">Sanctuary Builder</div>
+    </div>
+    <p class="sub center">Care for the park, lead expeditions, welcome new residents. Same account as PokéSurvivor.</p>
+    <div class="tabs">
+      <div class="tab on" data-ptab="login">Sign in</div>
+      <div class="tab" data-ptab="register">Create account</div>
+    </div>
+    <form id="park-login-form" autocomplete="off">
+      <label for="park-user">Name</label>
+      <input id="park-user" class="field" maxlength="16" spellcheck="false">
+      <label for="park-pass">Password</label>
+      <input id="park-pass" class="field" type="password" maxlength="64">
+      <p id="park-login-err" class="err"></p>
+      <div class="row"><button id="park-auth" class="btn gold grow" type="submit">Sign in</button></div>
+    </form>
+    <div class="row" style="margin-top:10px"><button id="park-google" class="btn google grow hidden" type="button">Sign in with Google</button></div>
+    <div class="row" style="margin-top:10px"><button id="park-guest" class="btn ghost grow" type="button">Play as guest (not saved)</button></div>
+    <p class="note center" id="park-login-mode"></p>
+    <p class="note center"><a href="dev.html">PokéSurvivor</a> · Fan-made prototype. Pokémon is a trademark of its owners.</p>
+  </div>
+</section>
+
+<!-- ====== Choose your starter partner ====== -->
+<section id="scr-park-starter" class="scr dim hidden">
+  <div class="box" style="width:min(640px,100%)">
+    <h2 class="center">Choose your partner</h2>
+    <p class="sub center">You inherit a small, worn-down Meadow sanctuary. Your partner starts by working in the park and later leads your expeditions.</p>
+    <div id="park-starters" class="pk-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))"></div>
+  </div>
+</section>
+
+<noscript>
+  <div class="boot noscript"><div class="boot-in"><h1>Pokémon Park</h1><p>This game needs JavaScript to run. Please enable it.</p></div></div>
+</noscript>
+
+<!-- The list of the hand-made art (assets/park/, made by tools/make_park_manifest.js): a plain script, so it also loads when
+     this page is opened by double-click (file://), where a fetch of manifest.json is refused. It must come before the scripts. -->
+<script src="assets/park/manifest.js?v=23485c22b8"></script>
+<script defer src="js/park.min.js?v=0047c39c8b"></script>
+</body>
+</html>
