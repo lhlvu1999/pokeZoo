@@ -5,7 +5,8 @@
  *                              which works on a page opened by double-click (file://), where the browser refuses to fetch a .json
  *   assets/park/manifest.json  the same data, fetched over http only when the script is absent
  *
- *   { "v": 1, "ver": "<fingerprint of the prepared files>",
+ *   { "v": 1, "ver": "<fingerprint of the prepared files and the cries>",
+ *     "cries": { "25": "ogg" },                                       only when assets/park/cries/<dex>.ogg|mp3 recordings exist (js/park/cries.js)
  *     "files": ["props/tree-oak-a.png", ...],                         the raw delivered files
  *     "ready": { "props/tree-oak-a": { "1": [w, h, x0, y0, x1, y1], "2": [...] } } }   the prepared files of assets/park/ready/:
  *                                                                      size of each (px) and the box of its visible pixels
@@ -55,6 +56,18 @@ function collect(dir) {
   const ready = {};
   const orphans = [];
   const hash = crypto.createHash("sha1");
+  // Optional recordings of the species' cries (assets/park/cries/<dex>.ogg or .mp3): listed by species, a missing one is never requested.
+  const cries = {};
+  const criesDir = path.join(dir, "cries");
+  if (fs.existsSync(criesDir))
+    for (const f of fs.readdirSync(criesDir).sort()) {
+      const m = /^(\d{1,4})\.(ogg|mp3)$/.exec(f);
+      if (!m || +m[1] < 1) ignored.push(`cries/${f}`);
+      else if (!cries[+m[1]] || m[2] === "ogg") {
+        cries[+m[1]] = m[2]; // both formats of one species: the .ogg is the one that is listed
+        hash.update(`cries/${f}:`).update(fs.readFileSync(path.join(criesDir, f)));
+      }
+    }
   for (const f of files) {
     const key = f.replace(/\.png$/, "");
     const [g, id] = key.split("/");
@@ -79,8 +92,8 @@ function collect(dir) {
           if (/\.png$/.test(f) && !files.includes(`${g}/${f}`))
             orphans.push(`ready/${res === 1 ? "1x/" : ""}${g}/${f}`);
     }
-  const ver = Object.keys(ready).length ? hash.digest("hex").slice(0, 10) : "";
-  return { payload: { v: 1, ver, files, ready }, ignored, orphans };
+  const ver = Object.keys(ready).length || Object.keys(cries).length ? hash.digest("hex").slice(0, 10) : "";
+  return { payload: { v: 1, ver, files, ready, ...(Object.keys(cries).length ? { cries } : {}) }, ignored, orphans };
 }
 
 /** The payload as text: one line per file and per prepared picture, so a change shows up well in a diff. */
@@ -100,9 +113,10 @@ function format(p) {
     Object.keys(p.ready)
       .map((k) => `  ${JSON.stringify(k)}: ${JSON.stringify(p.ready[k])}`)
       .join(",\n"),
-    " }",
-    "}",
+    p.cries ? " }," : " }",
   );
+  if (p.cries) lines.push(' "cries": ' + JSON.stringify(p.cries));
+  lines.push("}");
   return lines.join("\n");
 }
 

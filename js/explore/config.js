@@ -475,6 +475,25 @@ G.Explore.Config = (() => {
       repeat: 0.1, // weight left to a species for each copy already placed on the map (only with rules.wildSpread)
     },
 
+    // PACK LEADERS (rules.groups, switched on by the park): a wild Pokémon of these species is met at the head of a small pack. `follow` is
+    // the species of its followers, `n` how many. The followers walk in formation behind the leader (they are never met on their own: the
+    // leader is the encounter) and scatter when it is caught or gets away; meeting the leader also notes the followers as sightings.
+    GROUPS: {
+      625: { follow: 624, n: 2 }, // Bisharp leads Pawniard
+      57: { follow: 56, n: 2 }, // Primeape leads Mankey
+      229: { follow: 228, n: 2 }, // Houndoom leads Houndour
+      22: { follow: 21, n: 2 }, // Fearow leads Spearow
+    },
+    PACK: { gap: 1.1, side: 0.9, near: 0.35 }, // tiles: behind the leader, between followers, and the distance at which a follower stands still
+
+    // TIME OF DAY (rules.tod = 'day' | 'dusk' | 'night', given by the park from its clock at departure; none = daylight, as ever): a
+    // screen tint, an edge darkening and a glow round the team. It changes how the walk LOOKS only; indoor biomes have none.
+    TOD: {
+      day: { name: "Day" },
+      dusk: { name: "Dusk", tint: "rgba(255,130,60,.12)", edge: "rgba(70,25,60,.34)", glow: 0 },
+      night: { name: "Night", tint: "rgba(8,14,70,.40)", edge: "rgba(2,4,30,.62)", glow: 0.14 },
+    },
+
     // A SHINY wild Pokémon (a rules.wildPool entry flagged `shiny`, placed by mapgen.js, plain data: this module knows nothing of the
     // park). It keeps its species' temperament but is a bit more skittish, it is seen from farther away (its sparkle peeks through
     // the fog) and it does not hang around for ever: `stay` seconds (run clock, never counted during an encounter) after the moment

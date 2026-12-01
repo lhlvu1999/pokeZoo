@@ -99,6 +99,15 @@ test('PROJECTS (2026-12-01, F-R5): rank 5, three projects of three stages, 39,50
   assert.deepEqual(clone(PC.REWARD), { stage: { rep: 0.5 }, done: { rep: 1 } });
 });
 
+test('PACK LEADERS and TIME OF DAY (2026-12-01, F-GRP and F-TOD): four leader species with two followers each; a pack costs the catch odds 4 points a follower; the time of day is a look and nothing else', () => {
+  const GR = G.Explore.Config.GROUPS;
+  assert.deepEqual(clone(Object.fromEntries(Object.entries(GR).map(([k, v]) => [k, [v.follow, v.n]]))), { 22: [21, 2], 57: [56, 2], 229: [228, 2], 625: [624, 2] });
+  assert.deepEqual(clone(P.CatchConfig.GROUP), { odds: 0.04 });
+  assert.deepEqual(clone(P.WildConfig.NIGHT), { from: 20, to: 6 });
+  assert.deepEqual(clone(P.WildConfig.DUSK), { from: 18 });
+  assert.deepEqual(Object.keys(G.Explore.Config.TOD), ['day', 'dusk', 'night']);
+});
+
 test('LOCKED: land policy B ships (one more land slot at the last size step where five buildings do not fit)', () => {
   assert.equal(P.LandPolicy.ACTIVE, 'B');
   assert.equal(P.LandPolicy.active, 'B');

@@ -81,5 +81,11 @@ G.Park.CatchConfig = (() => {
     ballFlee: 1.5,
   };
 
-  return { ODDS, KO, GUIDE, PEACE };
+  /**
+   * A PACK LEADER (explore/config.js GROUPS: a Bisharp met at the head of its Pawniard). Its followers watch the fight, so every
+   * catch odds of the scene lose `odds` per follower (a factor of the odds, like the weather); knocking it out pays as any other.
+   */
+  const GROUP = { odds: 0.04 };
+
+  return { ODDS, KO, GUIDE, PEACE, GROUP };
 })();

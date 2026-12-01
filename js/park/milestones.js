@@ -153,7 +153,7 @@ G.Park.Milestones = (() => {
   const SOURCES = {
     beauty_showcase: { kind: "milestone", text: "Put it on show on your trainer card while it lives in a park with a Welcome Center and a Thriving mood (75+), happy (80+) and a friend (50+): the visitors love it." },
     coop_session: { kind: "milestone", text: "Finish one co-op run of PokéSurvivor on this account (the park reads that your record has one)." },
-    defeat_bisharp_leaders: { kind: "milestone", text: "Knock out three Bisharp in expedition battles (the finishing move of a battle, not a catch)." },
+    defeat_bisharp_leaders: { kind: "milestone", text: "Knock out three Bisharp that lead a Pawniard pack in expedition battles (the finishing move of a battle, not a catch)." },
     meltan_candies: { kind: "milestone", text: "Share candy with a Meltan from its profile: each costs 3 berries, and 40 candies make a hoard (400 in the main games)." },
     "recoil_damage:294": { kind: "battle", text: "Use recoil moves in expedition battles (the Double-Edge and Head Smash lessons): each stamina lost to recoil counts 25, 294 in all." },
     shed_shell: { kind: "milestone", text: "Keep room in its park for one more resident: when a Nincada evolves into Ninjask, its shell becomes a Shedinja." },

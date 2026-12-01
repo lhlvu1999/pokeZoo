@@ -196,6 +196,11 @@ G.ParkUI = (() => {
       ? `Wild: ${w.total} species, such as ${w.names.join(", ")}. Rarer ones need a higher rank, some a weather or the time of day.`
       : "";
   };
+  /** " · Night" / " · Dusk" for a trip that left in the evening (the walk looks that way: F-TOD); nothing by day or indoors. */
+  const todWord = (exp) => {
+    const td = exp.wild && P.Wild.todOf(exp.wild.hour, P.parkOf(p, exp.park).biome);
+    return td === "night" ? " · Night" : td === "dusk" ? " · Dusk" : "";
+  };
   const away = (r) => !!(p.expedition && p.expedition.team.includes(r.id));
   const onTeam = (r) => p.team.includes(r.id);
   const tired = (r) => r.stamina < X.MIN_STAMINA;
@@ -1912,7 +1917,7 @@ G.ParkUI = (() => {
     return `<div class="pk-head"><h3>${enc.ambushed ? "Ambush! " : ""}Wild ${enc.shiny ? "shiny " : ""}${S.name(enc.dex)} ${enc.shiny ? `<span class="pk-chip shiny" role="status">${ico("shiny", 14)} Shiny</span> ` : ""}<span class="pk-muted">Lv ${enc.lvl}</span></h3>${enc.over ? "" : `<button type="button" class="btn small ghost" data-act="help" aria-expanded="${helpOpen}" aria-controls="pk-help">${AUI ? AUI.only("help", 14) : ""} Help</button>`}</div>
         <div class="pk-scene${enc.shiny ? " shiny" : ""}" id="pk-scene" data-scene="${P.parkOf(p, exp.park).biome}"><div class="pk-team">${allies}</div>
           <div class="pk-foe" id="pk-foe">${spr(enc.dex, 128, { scale: 3, dir: 6, h: 120, key: "foe", shiny: !!enc.shiny })}${enc.shiny ? '<div class="pk-sparkle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' : ""}</div>${enc.shiny ? `<span class="pk-badge-shiny" aria-hidden="true">${ico("badge-shiny", 28)}</span>` : ""}</div>
-        ${G.UI.typeChips(S.types(enc.dex))} <span class="pk-chip">${known && AUI ? AUI.ico(AUI.temper(enc.temper), 14) + " " : ""}${known ? tm.label : "Unknown temper"}</span>${enc.ambushed ? ' <span class="pk-chip no">Ambushed</span>' : ""}${enc.calmed ? ' <span class="pk-chip ok">Calmed</span>' : ""}`;
+        ${G.UI.typeChips(S.types(enc.dex))} <span class="pk-chip">${known && AUI ? AUI.ico(AUI.temper(enc.temper), 14) + " " : ""}${known ? tm.label : "Unknown temper"}</span>${enc.group ? ` <span class="pk-chip" data-pack>Leads ${enc.group.n} ${esc(S.name(enc.group.dex))}</span>` : ""}${enc.ambushed ? ' <span class="pk-chip no">Ambushed</span>' : ""}${enc.calmed ? ' <span class="pk-chip ok">Calmed</span>' : ""}`;
   }
 
   /** The end of the scene: what happened, and (for a knock out) that it is NOT a catch and what the team got. */
@@ -2120,7 +2125,7 @@ G.ParkUI = (() => {
         ? "The trip is saved. Pick it up where you left it."
         : "The team is about to set out.";
     return `<div class="pk-card"><h3>Expedition underway</h3>
-      <p class="pk-muted">From ${parkName(exp.park)} · ${esc(B.REGIONS[exp.region].name)} · ${AUI ? AUI.only(AUI.weather(exp.weather), 16) + " " : ""}${esc(B.weatherById(P.parkOf(p, exp.park).biome, exp.weather).name)}</p>
+      <p class="pk-muted">From ${parkName(exp.park)} · ${esc(B.REGIONS[exp.region].name)} · ${AUI ? AUI.only(AUI.weather(exp.weather), 16) + " " : ""}${esc(B.weatherById(P.parkOf(p, exp.park).biome, exp.weather).name)}${todWord(exp)}</p>
       <div class="pk-grid">${team.map((r) => `<div class="pk-cell">${sprR(r, 56, { scale: 2, h: 52 })}<div>${name(r)}${shinyBadge(r, 12)}</div>${pips(r)}<div class="pk-muted">${roleIco(r.role, 12)}${esc(r.role)}</div></div>`).join("")}</div>
       <p>${where}</p>
       <div class="pk-actions"><button class="btn gold" data-act="resume-trip" ${Host.active ? "disabled" : ""}>Continue the expedition</button>

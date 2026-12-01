@@ -367,7 +367,7 @@ G.Park.Cries = (() => {
   }
   function scanManifests() {
     const w = typeof window !== "undefined" ? window : {};
-    const found = Object.assign({}, w.PS_PARK_CRIES || {});
+    const found = Object.assign({}, w.PS_PARK_CRIES || {}, (w.PS_PARK_ART && w.PS_PARK_ART.cries) || {}); // (the art manifest lists the recordings that exist)
     for (const f of (w.PS_PARK_ART && w.PS_PARK_ART.files) || []) {
       const m = /^cries\/(\d+)\.(ogg|mp3)$/.exec(f);
       if (m) found[m[1]] = m[2];

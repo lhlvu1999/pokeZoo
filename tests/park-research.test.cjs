@@ -410,7 +410,9 @@ test('buying: the whole tree can be bought with a level 3 Lab, in an order that 
 
 // The hash of snapshot() recorded on the code of the commit before the tree (23f9590d). If a hook ever changes a plain number this fails.
 // (Unchanged by version 21 and the land policy: the four last buildings, their plots and the land policy B leave a plain game's numbers alone.)
-const GOLDEN_SNAPSHOT = '78380cf19ed0bc72';
+// Re-recorded once for Phase 4 (2026-12-01): the walk's rules now also say `groups` (pack leaders) and the time of day of the departure
+// hour (`tod`), which the snapshot hashes inside rulesFor(). Every number of the park itself is unchanged: 78380cf19ed0bc72 before.
+const GOLDEN_SNAPSHOT = '33698504d014691a';
 
 test('equivalence: a park with no research bought plays exactly as it did before the tree (health, ticks, upkeep, income, nursery, storage, medicine, requests, wild draws, the walk)', () => {
   const g = snap.boot();

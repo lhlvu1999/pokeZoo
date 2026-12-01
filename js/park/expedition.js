@@ -736,6 +736,7 @@ G.Park.Expedition = (() => {
       dex: +x.dex,
       lvl: clamp(int(x.lvl, 100), 1, 100),
       ...(x.shiny && out.wild && out.wild.shiny && out.wild.shiny[0] === +x.dex ? { shiny: 1 } : {}), // only the trip's own shiny is one
+      ...(isObj(x.group) && G.DEX_BY[+x.group.dex] ? { group: { dex: +x.group.dex, n: clamp(int(x.group.n, 3), 1, 3) } } : {}),
       maxHp,
       hp: clamp(int(x.hp, 999), 1, maxHp),
       temper: S().TEMPERS[x.temper] ? x.temper : S().get(+x.dex).temper,

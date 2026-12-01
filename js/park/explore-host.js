@@ -86,6 +86,10 @@ G.Park.ExploreHost = (() => {
       field = fieldFor(p),
       legend = P().Legends ? P().Legends.rulesOf(exp) : null; // a guardian trip: the walk places the guardian of the trail (rules.legend)
     if (legend) rules.legend = legend;
+    rules.groups = true; // pack leaders (explore/config.js GROUPS): a Bisharp comes with its Pawniard
+    const pk = P().parkOf(p, exp.park) || p.parks[0],
+      tod = exp.wild && P().Wild.todOf(exp.wild.hour, pk.biome); // the clock hour the trip left at (never the hour it is played at): a saved walk looks the same
+    if (tod) rules.tod = tod;
     if (exp.wild && exp.wild.lead) rules.lead = true; // a rare lead trip: the rare sighting is its objective ("Rare lead", explore/objectives.js)
     return field ? Object.assign(rules, { field }) : rules; // no research: the walk gets exactly the rules it always got
   }

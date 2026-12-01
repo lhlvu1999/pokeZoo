@@ -82,6 +82,8 @@ G.Park.WildConfig = (() => {
 
   /** Night = the local park clock from `from` o'clock until `to` o'clock; the rest is day. Captured once, at departure. */
   const NIGHT = { from: 20, to: 6 };
+  /** Dusk is the two hours before night (the same 18:00 the evolutions use): the walk looks warm and dim, nothing else changes. */
+  const DUSK = { from: 18 };
 
   // ---------------- the shared rule tables ----------------
 
@@ -713,7 +715,9 @@ const stageClass = (dex) =>
     LEVEL,
     SELECT,
     NIGHT,
+    DUSK,
     WEATHERS,
+    indoor: (biome) => !!(PROFILES[biome] && PROFILES[biome].indoor),
     PROFILES,
     WHEN,
     HOME,

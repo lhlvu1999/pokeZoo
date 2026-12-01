@@ -56,6 +56,14 @@ G.Explore.Wild = (() => {
   function create(map, rules) {
     const out = createSpawns(map);
     const lg = rules && rules.legend;
+    if (rules && rules.groups)
+      for (const w of out.slice()) {
+        const pack = packOf(w, map);
+        if (!pack.length) continue;
+        w.pack = pack.length;
+        w.packDex = pack[0].dex;
+        out.push(...pack);
+      }
     if (lg && lg.active && lg.guardian && G.DEX_BY && G.DEX_BY[+lg.guardian.dex]) {
       const spot = legendSpot(map, lg.guardian);
       if (spot)
@@ -89,6 +97,46 @@ G.Explore.Wild = (() => {
     }
     return out;
   }
+  /** The pack of a leader species (config.js GROUPS): its followers, placed round its home. Pure, ids above the map's spawns. */
+  function packOf(w, map) {
+    const g = C.GROUPS[w.dex];
+    if (!g || !G.DEX_BY || !G.DEX_BY[g.follow]) return [];
+    const out = [];
+    for (let k = 0; k < g.n; k++) {
+      const side = (k - (g.n - 1) / 2) * C.PACK.side;
+      out.push({
+        id: PACK_ID + w.id * 4 + k,
+        dex: g.follow,
+        temper: w.temper,
+        rare: false,
+        guard: -1,
+        follow: w.id,
+        slot: side,
+        x: w.hx + side * TS,
+        y: w.hy + C.PACK.gap * TS,
+        hx: w.hx,
+        hy: w.hy,
+        roam: 0,
+        face: w.face,
+        state: "wander",
+        st: 0,
+        tx: null,
+        ty: null,
+        rev: 0,
+        calm: 0,
+        scared: 0,
+        cool: 0,
+        trust: 0,
+        obs: -999, // a follower is never a sighting on its own
+        lure: -1,
+        gone: false,
+        moving: false,
+      });
+    }
+    return out;
+  }
+  /** The wild id of the first follower slot: above the map's spawns (fewer than 60) and below the guardian's id. */
+  const PACK_ID = 100;
   function createSpawns(map) {
     return map.spawns.map((s) => ({
       id: s.id,
@@ -404,12 +452,34 @@ G.Explore.Wild = (() => {
     keepOutOfCamps(sess, w);
   }
 
+  const PACE = { chase: "chase", flee: "flee", approach: "approach", return: "wander" };
+  /** The followers of a pack leader walk in formation behind it: no decisions of their own (a follower is never met on its own). */
+  function followStep(sess, w, dt) {
+    const L = sess.wild.find((q) => q.id === w.follow);
+    w.moving = false;
+    if (!L || L.gone) {
+      w.gone = true;
+      return;
+    }
+    const f = L.face,
+      tx = L.x - Math.cos(f) * C.PACK.gap * TS - Math.sin(f) * w.slot * TS,
+      ty = L.y - Math.sin(f) * C.PACK.gap * TS + Math.cos(f) * w.slot * TS,
+      d = Math.hypot(tx - w.x, ty - w.y);
+    if (d < C.PACK.near * TS) {
+      w.face = L.face;
+      return;
+    }
+    const T = tempOf(L),
+      pace = T[PACE[L.state] || "wander"] || 25; // as fast as the leader's own pace: its chase, its flight, its stroll
+    moveTo(sess, w, tx, ty, pace * (1 + Math.min(2, d / (3 * TS))), dt);
+  }
+
   /** The (up to maxActive) nearest live Pokemon around the leader. */
   function active(sess) {
     const l = sess.leader(),
       R = W.activeRadius * TS;
     return sess.wild
-      .filter((w) => !w.gone && Math.hypot(w.x - l.x, w.y - l.y) <= R)
+      .filter((w) => !w.gone && !w.follow && Math.hypot(w.x - l.x, w.y - l.y) <= R)
       .sort(
         (a, b) =>
           Math.hypot(a.x - l.x, a.y - l.y) - Math.hypot(b.x - l.x, b.y - l.y) ||
@@ -487,6 +557,7 @@ G.Explore.Wild = (() => {
       step(sess, w, dt);
       if (w.obs > -900) observe(sess, w, dt);
     }
+    for (const w of sess.wild) if (w.follow && !w.gone) followStep(sess, w, dt);
     // Contact with ANY member of the team starts an encounter.
     for (const w of act) {
       if (w.cool > sess.t || w.gone) continue;
@@ -555,6 +626,7 @@ G.Explore.Wild = (() => {
       temperLabel: T.label,
       rare: w.rare,
       ...(w.shiny ? { shiny: true } : {}),
+      ...(w.pack ? { group: { dex: w.packDex, name: nameOf({ dex: w.packDex }), n: sess.wild.filter((q) => q.follow === w.id && !q.gone).length || w.pack } } : {}), // the pack the leader came with
       ...(w.legend ? { legend: true, kind: "legend" } : {}), // the host opens the trust scene instead of the catch scene
       ambushed,
       approachOptions: w.legend ? [] : approachOptions(sess, w, ambushed),
@@ -593,10 +665,20 @@ G.Explore.Wild = (() => {
         );
     }
     sess.recordSighting(w.dex);
+    if (w.pack) sess.recordSighting(w.packDex); // its followers were seen with it
     if (w.rare) sess.completeSighting(w);
     const nm = nameOf(w);
+    const scatter = () => {
+      for (const f of sess.wild)
+        if (f.follow === w.id && !f.gone) {
+          f.gone = true;
+          sess.fx({ t: "burst", x: f.x, y: f.y - 12, color: "#d7dce8", n: 8 });
+        }
+      if (w.pack) sess.say(`The ${nameOf({ dex: w.packDex })} of its pack scatter into the ${sess.biome === "cave" ? "dark" : "grass"}.`, "info");
+    };
     if (out === "caught") {
       w.gone = true;
+      scatter();
       const c = res.caught || {};
       sess.caught.push({
         dex: w.dex,
@@ -607,6 +689,7 @@ G.Explore.Wild = (() => {
       sess.say(w.shiny ? `The shiny ${nm} decided to follow you home!` : `${nm} decided to follow you home!`, w.shiny ? "shiny" : "good");
     } else if (out === "fled") {
       w.gone = true;
+      scatter();
       sess.addClue(w.dex);
       sess.say(
         w.shiny
@@ -652,6 +735,8 @@ G.Explore.Wild = (() => {
 
   return {
     legendSpot,
+    packOf,
+    followStep,
     LEGEND_ID,
     create,
     update,

@@ -163,6 +163,9 @@ test('real cry files: only species that are LISTED are ever requested; nothing i
   w.b.run('window.PS_PARK_ART = { files: ["props/bench.png", "cries/7.ogg", "cries/x.ogg"] }; window.PS_PARK_CRIES = { "9": "mp3" };');
   Cr.scanManifests();
   assert.deepEqual(Object.keys(Cr.files).sort(), ['7', '9']);
+  w.b.run('window.PS_PARK_ART = { files: [], cries: { "25": "ogg", "26": "wav" } }; window.PS_PARK_CRIES = {};');
+  Cr.scanManifests();
+  assert.deepEqual(Object.keys(Cr.files), ['25'], 'the manifest\'s own list of recordings (tools/make_park_manifest.js) is read too');
   Cr.setFiles({});
   assert.equal(Cr.hasFile(7), false);
   // the code only fetches through fileUrl (never a guessed address)

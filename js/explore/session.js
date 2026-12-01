@@ -235,7 +235,7 @@ G.Explore.Session = (() => {
           this.revealArea(this.members[0].x, this.members[0].y, r);
       }
       this.say(
-        `${this.map.name} expedition begins. ${C.WEATHER[wid].name}.`,
+        `${this.map.name} expedition begins. ${C.WEATHER[wid].name}.${this.todName() && this.rules.tod !== "day" ? " " + this.todName() + "." : ""}`,
         "info",
       );
     }
@@ -320,6 +320,12 @@ G.Explore.Session = (() => {
       this.leaderMoving = !!d.leaderMoving;
       if (this.mode !== "finished") this.computeFocus();
       this.nextBait = num(d.nextBait, 1);
+    }
+
+    /** The time of day of the walk (rules.tod, config.js TOD): its name, or '' when the host gave none (daylight, as ever). */
+    todName() {
+      const t = C.TOD[this.rules && this.rules.tod];
+      return t ? t.name : "";
     }
 
     /** Re-announces a pending encounter after a resume (the caller shows its scene again). */
@@ -602,7 +608,7 @@ G.Explore.Session = (() => {
           });
       }
       for (const w of this.wild) {
-        if (w.gone || w.cool > this.t) continue;
+        if (w.gone || w.follow || w.cool > this.t) continue; // (a pack's followers are never met on their own)
         const d = dT(w.x, w.y);
         if (d <= C.MOVE.approach)
           push("wild", w.id, d, {

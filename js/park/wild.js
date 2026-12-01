@@ -35,6 +35,8 @@ G.Park.Wild = (() => {
   const hourAt = (now = Date.now()) => new Date(now).getHours();
   const isNight = (h) => h >= C().NIGHT.from || h < C().NIGHT.to;
   const timeOf = (h) => (isNight(h) ? "night" : "day");
+  /** The look of a walk by the clock hour it left at: 'day' | 'dusk' | 'night' (F-TOD); '' indoors, where there is no day or night. */
+  const todOf = (h, biome) => (biome && C().indoor(biome) ? "" : isNight(h) ? "night" : h >= C().DUSK.from ? "dusk" : "day");
   /** The walk's weather id of a park weather id (the host's table, else the walk's own aliases, else clear). */
   function walkWeather(id) {
     const H = G.Park.ExploreHost;
@@ -463,6 +465,7 @@ G.Park.Wild = (() => {
     hourAt,
     isNight,
     timeOf,
+    todOf,
     walkWeather,
     whenText,
     gateText,

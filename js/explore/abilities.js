@@ -64,7 +64,7 @@ G.Explore.Abilities = (() => {
 
   /** Wild Pokemon of the run that are active and within r tiles of a point. */
   const wildNear = (sess, x, y, r) =>
-    sess.wild.filter((w) => !w.gone && Math.hypot(w.x - x, w.y - y) <= r * TS);
+    sess.wild.filter((w) => !w.gone && !w.follow && Math.hypot(w.x - x, w.y - y) <= r * TS);
 
   /** Reveals hidden items within r tiles of the leader. */
   function revealItems(sess, r) {

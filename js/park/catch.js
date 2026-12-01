@@ -104,6 +104,7 @@ G.Park.Catch = (() => {
       lvl,
       maxHp,
       hp: maxHp,
+      ...(e.group && G.DEX_BY[+e.group.dex] ? { group: { dex: +e.group.dex, n: clamp(Math.floor(+e.group.n) || 1, 1, 3) } } : {}), // a pack leader (the walk's GROUPS): its followers watch
       ...(e.shiny ? { shiny: 1 } : {}), // a shiny wild Pokémon (shiny.js): the same odds and rules, only more words and a stronger confirmation
       temper,
       ambushed: e.ambushed ? 1 : 0,
@@ -169,6 +170,7 @@ G.Park.Catch = (() => {
       `Weakened (${Math.round((100 * enc.hp) / enc.maxHp)}% health)`,
     );
     if (hasRole(p, exp, "Charmer")) c += add(0.08, "A Charmer is on the team");
+    if (enc.group) c += add(-CC().GROUP.odds * enc.group.n, `Its pack of ${enc.group.n} ${S().name(enc.group.dex)} stands behind it`);
     if (enc.ambushed) c += add(-0.15, "Ambushed: the team starts off balance");
     if (enc.calmed) c += add(0.1, "It was calmed on the way in");
     const clues = Math.min(3, (p.clues[enc.dex] || 0) + (enc.clues || 0));

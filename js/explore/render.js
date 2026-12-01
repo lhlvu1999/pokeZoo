@@ -1043,6 +1043,22 @@ G.Explore.Render = (() => {
     }
   }
 
+  // ---------------- time of day (screen space) ----------------
+
+  /** Dusk and night (rules.tod): a tint, a darker edge and a soft glow round the team. Looks only; daylight draws nothing. */
+  function drawTimeOfDay(ctx, w, h, sess) {
+    const T = C.TOD[sess.rules && sess.rules.tod];
+    if (!T || !T.tint) return;
+    ctx.fillStyle = T.tint;
+    ctx.fillRect(0, 0, w, h);
+    const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.18, w / 2, h / 2, Math.max(w, h) * 0.7);
+    g.addColorStop(0, `rgba(255,214,150,${T.glow})`);
+    g.addColorStop(0.35, "rgba(0,0,0,0)");
+    g.addColorStop(1, T.edge);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }
+
   // ---------------- effects queued by the rules ----------------
 
   function consumeFx(sess, rs) {
@@ -1340,7 +1356,7 @@ G.Explore.Render = (() => {
         },
       });
       const near = Math.hypot(wd.x - l.x, wd.y - l.y) < (wd.legend ? 22 : 11) * TS || wd.rev > t;
-      if (near) {
+      if (near && !wd.follow) {
         const T = C.TEMPERS[wd.temper];
         rs.labels.push({
           x: wd.x,
@@ -1359,7 +1375,8 @@ G.Explore.Render = (() => {
                 ? " · " + STATE_TEXT[wd.state]
                 : wd.calm > sess.t
                   ? " · Calm"
-                  : ""),
+                  : "") +
+              (wd.pack ? " · leads a pack" : ""),
           color: TEMPER_COLOR[wd.temper],
           temper: wd.temper,
           alert: ["chase", "warn"].includes(wd.state),
@@ -1426,6 +1443,7 @@ G.Explore.Render = (() => {
 
     // ---- screen space ----
     drawWeather(ctx, w, h, sess, rs, dt);
+    drawTimeOfDay(ctx, w, h, sess);
     const g = ctx.createRadialGradient(
       w / 2,
       h / 2,

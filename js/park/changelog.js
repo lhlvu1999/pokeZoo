@@ -7,6 +7,15 @@
 G.Park = G.Park || {};
 G.Park.Changelog = [
   {
+    d: "2026-12-01",
+    title: "Pack leaders and nightfall",
+    new: [
+      "Pack leaders on the trail: a Bisharp now walks at the head of two Pawniard, a Primeape with two Mankey, a Houndoom with two Houndour and a Fearow with two Spearow. The followers keep formation behind it and are never met on their own; the leader is the encounter, and the scene says \"Leads 2 Pawniard\". The pack's watching eyes cost the catch odds 4 points per follower (the odds list says so). Catching the leader or letting it get away scatters the pack. Knocking out three Bisharp now really is three pack leaders.",
+      "Nightfall on the trail: a trip that leaves at dusk (18:00) or at night (20:00 to 06:00 by your clock) looks that way on the walk: a warm dusk tint or a dark blue night with a soft glow round the team, and the walk's top line says Night. It is the hour the trip LEFT at, so a saved walk looks the same when you come back. The cave has no day or night. Only the look changes: the wild Pokémon that come out at night were already tied to the clock.",
+      "Recorded cries: put a recording named after the species number (for example 25.ogg, or .mp3) in assets/park/cries next to the art and run tools/make_park_manifest.js; the species is listed and plays its recording, every other species keeps its synthesized cry. No recording is shipped today.",
+    ],
+  },
+  {
     d: "2026-11-30",
     title: "The first hour: what to do next",
     new: [

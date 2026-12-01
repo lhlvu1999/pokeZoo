@@ -261,6 +261,36 @@ test('manifest: manifest.js and manifest.json carry the same data, and they agre
   }
 });
 
+test('manifest: recorded cries (assets/park/cries/<dex>.ogg or .mp3) are listed by species, change the fingerprint, and a folder without them has no such key', () => {
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'park-cries-'));
+  try {
+    const make = require('../tools/make_park_manifest.js');
+    const none = make.build(tmp, false);
+    assert.equal(none.payload.cries, undefined, 'no recordings: no key (the manifests of today stay as they are)');
+    fs.mkdirSync(path.join(tmp, 'cries'));
+    fs.writeFileSync(path.join(tmp, 'cries/25.ogg'), 'a');
+    fs.writeFileSync(path.join(tmp, 'cries/4.mp3'), 'b');
+    fs.writeFileSync(path.join(tmp, 'cries/4.ogg'), 'c');
+    fs.writeFileSync(path.join(tmp, 'cries/pikachu.ogg'), 'd');
+    fs.writeFileSync(path.join(tmp, 'cries/0.ogg'), 'e');
+    fs.writeFileSync(path.join(tmp, 'cries/7.wav'), 'f');
+    const r = make.build(tmp, true);
+    eq(r.payload.cries, { 4: 'ogg', 25: 'ogg' }, 'real species only; the .ogg wins over the .mp3 of one species');
+    eq(r.ignored.sort(), ['cries/0.ogg', 'cries/7.wav', 'cries/pikachu.ogg']);
+    const j = JSON.parse(fs.readFileSync(path.join(tmp, 'manifest.json'), 'utf8'));
+    eq(j.cries, { 4: 'ogg', 25: 'ogg' });
+    assert.notEqual(j.ver, '', 'the recordings alone give the page a fingerprint');
+    const ctx = { window: {} };
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(tmp, 'manifest.js'), 'utf8'), ctx);
+    eq(ctx.window.PS_PARK_ART, j, 'the plain script says the same');
+    fs.writeFileSync(path.join(tmp, 'cries/25.ogg'), 'changed');
+    assert.notEqual(make.build(tmp, false).payload.ver, j.ver, 'a new recording changes the fingerprint');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('manifest: the generator writes both files from a folder of prepared files, and --check says when they are stale', () => {
   const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'park-manifest-'));
   try {

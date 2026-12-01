@@ -4545,6 +4545,79 @@ async function main() {
         }));
       alive =
         alive &&
+        (await step("a night walk and a pack leader: a trip that left at 22:00 is dark blue (bluer than the same walk at noon, the HUD names the Night), and a Bisharp comes with its two Pawniard, all drawn without errors", async () => {
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await ev(() => Object.keys(localStorage).filter((k) => k.startsWith("pk.dev.")).forEach((k) => localStorage.removeItem(k)));
+          await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
+          await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev, "the sandbox park");
+          const go = (hour, pack) =>
+            ev(
+              async (hour, pack) => {
+                G.ParkUI.closeAll();
+                G.ParkDev.clock.setHour(hour);
+                const p = G.ParkUI.park;
+                const pk = p.parks[0];
+                p.expedition = null;
+                p.sel = pk.id;
+                let n = p.residents.filter((r) => r.park === pk.id).length;
+                for (const d of [25, 16, 19]) if (n < 3) (G.Park.addResident(p, d, { park: pk.id, seed: 50 + d, noRep: true, noDuty: true }), n++);
+                p.team = p.residents.filter((r) => r.park === pk.id).slice(0, 3).map((r) => r.id);
+                const r = G.Park.Expedition.start(p, p.team, pk.id, 4242);
+                if (!r.ok) throw new Error(r.why);
+                p.expedition.weather = "sun"; // the same sky at both hours: only the time of day differs
+                G.Park.Residents.setAway(p.expedition.team);
+                await G.Park.ExploreHost.begin();
+                let s = G.Park.ExploreHost.session;
+                for (let i = 0; i < 40 && !(s && s.obj && s.rules); i++) {
+                  await new Promise((res) => setTimeout(res, 100));
+                  s = G.Park.ExploreHost.session;
+                }
+                if (pack) {
+                  const l = s.leader();
+                  const out = G.Explore.Wild.create({ seed: 1, spawns: [{ id: 59, dex: 625, temper: "calm", tx: Math.floor(l.x / G.Explore.Config.TS) + 3, ty: Math.floor(l.y / G.Explore.Config.TS) - 2, roam: 0, rare: false, guard: -1 }] }, { groups: true });
+                  for (const w of out) s.wild.push(w);
+                }
+                return { tod: s.rules.tod || "", name: s.todName(), hud: s.log.map((x) => x.text || x.msg || "").join(" ") };
+              },
+              hour,
+              pack,
+            );
+          const lum = () =>
+            ev(() => {
+              const cv = document.getElementById("pkx-cv"),
+                ctx = cv.getContext("2d"),
+                d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+              let blue = 0,
+                all = 0;
+              for (let i = 0; i < d.length; i += 4 * 37) {
+                blue += d[i + 2];
+                all += d[i] + d[i + 1] + d[i + 2];
+              }
+              return blue / all; // the share of blue: the night tint is a dark blue (a tint also lifts the black of the fog, so brightness alone says nothing)
+            });
+          const day = await go(12, false);
+          await sleep(1800);
+          const dayL = await lum();
+          await shot("day-walk");
+          await ev(() => { G.Park.ExploreHost.leave(); });
+          await sleep(800);
+          const night = await go(22, true);
+          await sleep(1800);
+          const nightL = await lum();
+          await shot("night-walk");
+          const seen = await ev(() => {
+            const s = G.Park.ExploreHost.session;
+            return { followers: s.wild.filter((w) => w.follow).length, leaders: s.wild.filter((w) => w.pack).length };
+          });
+          await ev(() => { G.Park.ExploreHost.leave(); G.ParkDev.clock.setHour(12); });
+          if (day.tod !== "day") throw new Error("noon should be day: " + JSON.stringify(day));
+          if (night.tod !== "night" || night.name !== "Night" || !/Night\./.test(night.hud)) throw new Error("22:00 should be night: " + JSON.stringify(night));
+          if (!(nightL > dayL + 0.03)) throw new Error(`the night walk is not bluer: blue share ${nightL.toFixed(3)} vs ${dayL.toFixed(3)}`);
+          if (seen.leaders < 1 || seen.followers < 2 * seen.leaders) throw new Error("the pack is missing: " + JSON.stringify(seen));
+          return `blue share by day ${dayL.toFixed(3)}, by night ${nightL.toFixed(3)}; pack: ${seen.leaders} leader(s) with ${seen.followers} followers`;
+        }));
+      alive =
+        alive &&
         (await step("every id the walk can ever build loads from the art when it has a file: all 8 obstacle kinds open and closed, both gates, both camps, the 10 site states and the scenery of every biome", async () => {
           await page.goto(base + "dev-park.html?dev", { waitUntil: "load", timeout: TIMEOUT });
           await waitFor(() => window.G && window.G.Explore && window.G.Explore.Render && window.G.Park && window.G.Park.Art && window.G.Park.Biomes, "the walk and the art");

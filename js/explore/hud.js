@@ -536,7 +536,7 @@ G.Explore.Hud = (() => {
       ctx.fillStyle = "#a9bde8";
       const wi = pic(ctx, "icons", "w-" + sess.weather.id, bx, by + 29, 14);
       ctx.fillText(
-        `${sess.map.name} · ${wx} · ${G.U.mmss(sess.t)}`,
+        `${sess.map.name} · ${wx}${sess.todName() ? " · " + sess.todName() : ""} · ${G.U.mmss(sess.t)}`,
         bx + (wi ? 17 : 0),
         by + 40,
       );
