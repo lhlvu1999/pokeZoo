@@ -238,20 +238,23 @@ reload.)
 `cursor/park-social-trainer-card` (the whole linear history, 25 commits). For the stack use `park/00-english-base` ... `park/06-expedition-ux`
 (section 7.4). The PR head for review of everything at once is `cursor/park-social-trainer-card`.
 
-### 7.3 Strip the `Co-authored-by` trailers (local, rewrites all 25 commits, tree unchanged)
+### 7.3 Strip the `Co-authored-by` trailers and set the personal author (local, rewrites all commits since the fork, tree unchanged)
 
-Checked on a throwaway branch (at 19 commits, then the same command applies to 25): every commit rewritten, 0 trailers left, identical tree hash. Take a safety branch first.
+Checked on a throwaway branch: every commit rewritten, 0 trailers left, author and committer all `Bruce Le <62731280+lhlvu1999@users.noreply.github.com>`, identical tree hash, dates kept. Take a safety branch first.
 
 ```bash
 cd ~/Repo/Mino/pokesurvivor
 git status --short                                  # must be empty
-git branch backup/pre-strip-968c2064 HEAD           # local safety copy
+git branch backup/pre-strip-$(git rev-parse --short HEAD)    # local safety copy (never deleted)
+ID="Bruce Le"; MAIL="62731280+lhlvu1999@users.noreply.github.com"
 FILTER_BRANCH_SQUELCH_WARNING=1 git filter-branch -f \
+  --env-filter "export GIT_AUTHOR_NAME='$ID' GIT_AUTHOR_EMAIL='$MAIL' GIT_COMMITTER_NAME='$ID' GIT_COMMITTER_EMAIL='$MAIL'" \
   --msg-filter "perl -0pe 's/\n+Co-authored-by:[^\n]*\n?//gi; s/\s+\$/\n/'" 11fe868c..HEAD
 git log --format=%B 11fe868c..HEAD | grep -ci 'co-authored'        # expect 0
-git rev-parse HEAD^{tree}                                          # expect 38e2459f31c5a0774df1350d7a071be5c1f46b25 (the tree of 968c2064, unchanged by the rewrite)
+git log --format='%an <%ae> | %cn <%ce>' 11fe868c..HEAD | sort | uniq -c   # expect one line, the personal identity twice
+git rev-parse HEAD^{tree}                                          # must equal the tree hash printed before the rewrite
 git update-ref -d refs/original/refs/heads/cursor/park-social-trainer-card
-# any new commit gets the trailer again from the Cursor hook: strip once more right before pushing.
+# a new commit made by the Cursor agent hook may add a Co-authored-by trailer again: strip once more right before pushing.
 ```
 
 ### 7.4 Cut the stack (**not used**: kept only in case a stacked PR is wanted later) (after the strip; and after slice 0 is decided)
@@ -329,6 +332,7 @@ Notes:
 | `gh repo view JPTER78/pokesurvivor --json viewerPermission,nameWithOwner` | `Could not resolve to a Repository`: **no access (blocked)** |
 | `git ls-remote origin` / `git fetch origin` | `Repository not found`: fetch **not possible** |
 | Pending invitation for `lhlvu1999` | **none** (`gh api user/repository_invitations` is `[]`) |
+| Repo-local git identity (2026-12-01) | **`Bruce Le <62731280+lhlvu1999@users.noreply.github.com>`** (`git config --local`; the global config stays `Bruce <ble@axon.com>`, untouched). The noreply form (GitHub id 62731280) ties commits to `lhlvu1999` without publishing the gmail address; the GitHub profile name is "Vu Le", so the display name is one command if Bruce prefers it (`git config --local user.name "Vu Le"`). |
 | What `JPTER78` shows publicly | a real user (Jonathan Piera Torregrosa) with only two public repos: `pokesurvivor-live` and `portfoliojonathanpieratorregrosa`. So `JPTER78/pokesurvivor` is **private** (or renamed or deleted): a private repo is invisible, not "denied", to a user without access. `pokesurvivor-live` is public and is probably the published-site repo (it matches the `live` branch seen on the remote), not the source. |
 
 What unblocks it, in this order (nobody on this side can do step 1):
@@ -344,14 +348,16 @@ If the owner will not grant access, the alternative is a **private backup repo u
 ### 8.2 Work order once access works (one branch, one PR; each milestone reports auth, fetch, SHA, test count, push URL)
 
 1. **Pre-flight:** `gh auth status -h github.com` (the personal account active, not `ble_axoncorp`), `gh repo view <upstream> --json viewerPermission` (WRITE or ADMIN), `git fetch origin`, refresh the divergence numbers against the tip, run the full test suite. If any of it fails, stop and report.
-2. **Safety and trailers:** `git branch backup/pre-strip-<short-sha>`, strip `Co-authored-by` from every commit since `11fe868c` (7.3: tree unchanged), re-run the tests. Done **before** the merge, so the merge commit is the only commit that is not a rewrite.
+2. **Safety, trailers and authors:** `git branch backup/pre-strip-<short-sha>`, then the one pass of 7.3: strip `Co-authored-by` **and set author and committer to the personal identity** on every commit since `11fe868c` (tree unchanged), re-run the tests. Done **before** the merge, so the merge commit is the only commit that is not a rewrite.
 3. **Base A, on the canonical branch:** `git merge origin/main` (about 75 conflicting paths as of the last fetch): main's behaviour kept (events, ranking, co-op, mobile, cloud-read cuts), English source wins for strings, main's deletions honoured (`firestore.rules`, `docs/FIREBASE.md`, `infra/coturn/*`); regenerate with `node tools/build.js && node tools/export_data.js && python tools/make_seo_pages.py` (never hand-merge generated files); `docs/park-slice0-merge-notes.md` (repo and parent store) records the conflict summary; full tests green, plus the default, WALK, DEV, PLOTS and LEGENDS smokes at the usual viewports.
 4. **Push:** `git push -u origin cursor/park-social-trainer-card`, then **one draft PR** (base `main`, head the canonical branch, title and body from section 6). Rename the branch (for example `park/integration`) only if Bruce asks, before the push. `--force-with-lease` only on a branch Bruce owns after a later strip; never `--force`.
 5. Nothing else is opened: no slice PRs.
 
-### 8.3 Still open
+### 8.3 Locked and still open
 
-- **Access** (8.1): the only thing that blocks the push.
-- **Commit author identity (to decide before the first push).** All 30 commits are authored `Bruce <ble@axon.com>` (the employer address, the repo-local git config), and it becomes public on GitHub when pushed.
-  The personal address is `lhlvu.1999@gmail.com`. If Bruce wants it, the trailer strip (7.3) can rewrite the author and committer in the same pass (tree unchanged), and the repo-local config is set to match. Not done: it is Bruce's call.
+- **`authors: personal` (locked 2026-12-01, Bruce):** the trailer strip also rewrites the **author and committer** of every commit since the fork (`11fe868c`) to `Bruce Le <62731280+lhlvu1999@users.noreply.github.com>`: tree unchanged, dates kept, 30 commits at the time of writing. Nothing of the employer address `ble@axon.com` goes upstream.
+  The repo-local git identity is already set to the same value, so every new commit on the canonical branch (and the merge commit of base A) uses it. The global git config was not changed.
+  Checked on a throwaway branch (2026-12-01): 30 commits rewritten, 30 of 30 with the personal author and committer, 0 `Co-authored-by` left, identical tree hash, dates kept. The exact command is in 7.3.
+- **`gh` account:** `lhlvu1999` active (locked: personal project, not Axon).
+- **Access** (8.1): the only thing that blocks the push. Push stays blocked until `gh repo view JPTER78/pokesurvivor` works **or** Bruce says **`backup`** (a private `lhlvu1999/pokesurvivor`).
 - Whether slices 3 to 6 stay one PR: decided (one PR).

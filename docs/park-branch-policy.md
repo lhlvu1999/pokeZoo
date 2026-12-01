@@ -12,6 +12,7 @@ Decided by Bruce on 2026-12-01: **one branch holds all the park work, and it goe
 | **Other branches** | none for the park. `main` stays: it is the local copy of the fork point and tracks `origin/main` |
 | **Slice branches `park/00`..`park/06`** | **not created.** The slice table in `docs/park-push-plan.md` is only a map of which commit does what (for reading and for a later stacked PR if ever wanted) |
 | **Work from now on** | commit on the canonical branch; one commit per change; no side branches unless a change is risky enough to try apart (then merge it back fast-forward and delete the branch the same day) |
+| **Identity** | repo-local `Bruce Le <62731280+lhlvu1999@users.noreply.github.com>` (personal project, GitHub account `lhlvu1999`); the global git config is never touched; every new commit uses it |
 | **`backup/*`** | created only by the push prep (`backup/pre-strip-<short-sha>`); never deleted by clean-ups |
 
 ## What was removed on 2026-12-01
