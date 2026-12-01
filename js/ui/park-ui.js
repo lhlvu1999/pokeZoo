@@ -4029,7 +4029,7 @@ G.ParkUI = (() => {
     if (P.Clock) P.Clock.measure(); // the web's date for the calendar events (never in Dev mode)
     FacUI.init({ park: () => p, esc, toast, changed });
     MsUI.init({ park: () => p, esc, toast, changed });
-    TrainerUI.init({ park: () => p, esc, spr, bar, toast, changed, render });
+    TrainerUI.init({ park: () => p, esc, spr, bar, toast, changed, render, push: (id, arg) => pushPopup(id, arg) });
     LegendsUI.init({
       park: () => p,
       cur,

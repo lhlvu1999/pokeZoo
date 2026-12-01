@@ -232,3 +232,118 @@ test('the pasted code survives a redraw of the popup (the field is kept) and a n
   assert.equal(live(t).querySelector('#pk-tlook [data-view]'), null, 'reset forgets the code that was looked at');
   t.close();
 });
+
+// ---------------- the read-only Visit (F-SOC tier 0, docs/park-social-mvp.md) ----------------
+
+const visitPopup = t => t.q('.pk-pop:not(.under) .pk-visit');
+/** The whole game state a visit must never touch: the save without the book's own revision counter. */
+const gameState = t => JSON.stringify({ ...t.p, rev: undefined });
+
+test('the visit model is pure data from a clean view: card and park, partner first, nothing the code did not say, and nothing for what is not a view', opts, async () => {
+  const t = await game();
+  const other = t.P.create(25, 'Calm');
+  t.T.setProfile(other, { name: 'Misty', motto: 'Water first' });
+  const card = t.T.visit(t.T.share(other, 'card').view);
+  assert.equal(card.kind, 'card');
+  assert.equal(card.name, 'Misty');
+  assert.equal(card.motto, 'Water first');
+  assert.equal(card.rank, 1);
+  assert.equal(card.rankName, t.P.Economy.rankName(1));
+  assert.ok(card.stats.some(([k]) => k === 'species owned'));
+  assert.deepEqual(Array.from(card.highlights.map(h => h.why)), Array.from(card.highlights.map(h => h.why)).sort((a, b) => (a === 'Partner' ? -1 : b === 'Partner' ? 1 : 0)), 'the partner comes first');
+  const park = t.T.visit(t.T.share(other, 'park', other.parks[0].id).view);
+  assert.equal(park.kind, 'park');
+  assert.equal(park.owner, 'Misty');
+  assert.ok(park.park.biome && park.park.mood.overall >= 0 && park.park.moodLabel);
+  assert.equal(t.T.visit(null), null);
+  assert.equal(t.T.visit({ kind: 'card' }), null, 'an unclean object is not a view');
+  assert.equal(t.T.visit({ v: 1, kind: 'park', biome: 'atlantis' }), null);
+  // a view with markup keeps it as plain text in the model (the screen escapes it)
+  const evil = t.T.visit({ v: 1, kind: 'card', name: 'Eve<b>', counts: {}, showcase: [] });
+  assert.doesNotMatch(evil.name, /[<>]/);
+  t.close();
+});
+
+test('Visit from a code just read: a read-only screen on top of the trainer popup (the plate, the Pokémon they show, the numbers) with one button, and the game is untouched', opts, async () => {
+  const t = await game();
+  const other = t.P.create(25, 'Calm');
+  t.T.setProfile(other, { name: 'Misty', motto: 'Water first' });
+  const theirs = t.T.share(other, 'card').code;
+  openTrainer(t);
+  type(t, 'pk-timport', theirs);
+  t.click(live(t).querySelector('[data-act="trainer-look"]'));
+  const before = gameState(t);
+  const btn = live(t).querySelector('#pk-tlook [data-act="trainer-visit"]');
+  assert.ok(btn, 'Visit is offered next to Keep');
+  t.click(btn);
+  assert.deepEqual(ids(t).slice(-2), ['trainer', 'visit'], 'it opens on top of the trainer popup');
+  const v = visitPopup(t);
+  assert.ok(v && v.dataset.visit === 'card');
+  assert.match(v.querySelector('.pk-vro').textContent, /Read-only visit\. You can only look\. Nothing here can be changed, taken or sent, and your own game is not touched\./);
+  assert.match(v.textContent, /Misty/);
+  assert.match(v.textContent, /Water first/);
+  assert.match(v.textContent, /Rank 1:/);
+  assert.ok(v.querySelector('.pk-vstage'), 'the stage');
+  // nothing that changes anything: the only button is Leave (the header close is the popup's own)
+  const acts = Array.from(v.querySelectorAll('button')).map(b => b.dataset.act);
+  assert.deepEqual(acts, ['popup-close']);
+  assert.equal(v.querySelectorAll('input, textarea, select, a').length, 0);
+  assert.equal(gameState(t), before, 'visiting changed nothing of the game');
+  assert.deepEqual(Array.from(t.p.trainer.book), [], 'not even the book');
+  t.click(v.querySelector('[data-act="popup-close"]'));
+  assert.deepEqual(ids(t), ['trainer'], 'Leave goes back to where the player was');
+  assert.equal(gameState(t), before);
+  assert.equal(t.errors.length, 0, t.errors.join('\n'));
+  t.close();
+});
+
+test('Visit from the Trainer book and for a park snapshot: the stage takes the biome, the buildings and the mood come from the code, and no server is asked', opts, async () => {
+  const t = await game();
+  const other = t.P.create(25, 'Calm');
+  other.rep = 60;
+  other.coins = 5000;
+  t.T.setProfile(other, { name: 'Misty' });
+  t.P.Habitats.build(other, other.parks[0], 'welcome');
+  const code = t.T.share(other, 'park', other.parks[0].id).code;
+  assert.ok(t.T.keep(t.p, code).ok);
+  t.ui.render();
+  openTrainer(t);
+  const before = gameState(t);
+  const asked = [];
+  t.w.fetch = (...a) => (asked.push(a), Promise.reject(new Error('no server')));
+  t.click(live(t).querySelector('#pk-tbook [data-act="trainer-visit"]'));
+  const v = visitPopup(t);
+  assert.equal(v.dataset.visit, 'park');
+  assert.match(v.textContent, /A park of Misty/);
+  assert.match(v.textContent, /Mood/);
+  assert.match(v.textContent, /Buildings/);
+  assert.match(v.querySelector('.pk-vstage').getAttribute('style'), /linear-gradient/);
+  assert.match(v.querySelector('.pk-vro').textContent, /Read-only visit/);
+  assert.equal(asked.length, 0, 'a visit is made of the code alone: no request');
+  assert.equal(gameState(t), before);
+  t.click(v.querySelector('[data-act="popup-close"]'));
+  assert.equal(gameState(t), before);
+  assert.equal(t.errors.length, 0, t.errors.join('\n'));
+  t.close();
+});
+
+test('a visit never turns a stranger\'s text into markup, and a code with nobody to show still has a visit', opts, async () => {
+  const t = await game();
+  const evil = wrap(t.T, { v: 1, kind: 'card', name: '<img src=x onerror="window.__pwned=1">Eve', motto: '"><svg onload=window.__pwned=2>', counts: {}, showcase: [{ dex: 25, lvl: 5, nick: '<img src=y onerror=window.__pwned=3>', tier: 1 }] });
+  openTrainer(t);
+  type(t, 'pk-timport', evil);
+  t.click(live(t).querySelector('[data-act="trainer-look"]'));
+  t.click(live(t).querySelector('[data-act="trainer-visit"]'));
+  const v = visitPopup(t);
+  assert.match(v.textContent, /Eve/);
+  assert.equal(v.querySelectorAll('script, svg, [onerror], [onload]').length, 0, 'no element or handler came out of the text');
+  assert.doesNotMatch(v.innerHTML, /<script|<svg|onerror=|onload=/i);
+  assert.equal(t.w.__pwned, undefined);
+  t.click(v.querySelector('[data-act="popup-close"]'));
+  type(t, 'pk-timport', wrap(t.T, { v: 1, kind: 'card', name: 'Quiet', counts: {}, showcase: [] }));
+  t.click(live(t).querySelector('[data-act="trainer-look"]'));
+  t.click(live(t).querySelector('[data-act="trainer-visit"]'));
+  assert.match(visitPopup(t).textContent, /Nobody is out to meet you today\./);
+  assert.equal(t.errors.length, 0, t.errors.join('\n'));
+  t.close();
+});

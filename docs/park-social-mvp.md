@@ -1,6 +1,6 @@
 # Pokémon Park: social MVP (visits), plan only
 
-Status: **blocked on a hosting decision by Bruce.** Nothing in this document is built, there is no fake backend, and the client has **no social hooks that talk to any server**. What the park already has (offline trainer codes) is listed first, because the first tier of the MVP needs no server at all.
+Status: **Tier 0 is built** (the read-only Visit screen, below); **Tier 1 (signed codes) is optional and not built; Tier 2 is blocked on a hosting decision by Bruce.** There is no fake backend, and the client has **no social hooks that talk to any server**. What the park already has (offline trainer codes) is listed first, because the first tier of the MVP needs no server at all.
 
 The rules of the project apply: Firebase project `pokesurvivor-free` only (normal authentication, **never** Identity Platform), Cloudflare only for the domain (no Worker, no TURN), nothing paid (see `CLAUDE.md`). A park visit is **read-only**: nobody can change, take from, or send anything to another player's park.
 
@@ -13,7 +13,9 @@ The rules of the project apply: Firebase project `pokesurvivor-free` only (norma
 
 ## 2. The MVP in three tiers
 
-### Tier 0: the visit screen from a code (no server, no cost)
+### Tier 0: the visit screen from a code (no server, no cost): BUILT
+
+Built in `js/park/trainer.js` (`visit(view)`, pure) and `js/ui/park-trainer-ui.js` (the `visit` popup): **Visit** next to Keep in "Look at a code" and on every Trainer-book row opens the read-only screen on top of the trainer popup; its only button is Leave. Tests: `tests/park-trainer-ui.test.cjs` (the game state is identical before and after, no `fetch`, no markup from a stranger's text). What follows is the plan it implements.
 
 - "Visit" opens a **read-only view of a snapshot** in the same style as the park scene: the biome ground, the listed buildings and decoration totals, and the featured residents standing in it, with the owner's name, motto, title and rank on a plate. No walking in it, no buttons that change state, no residents' profiles beyond what the code holds.
 - Entry points: a Visit button on every Trainer-book entry and on the result of "Look at a code".

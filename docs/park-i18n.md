@@ -39,6 +39,17 @@ node --test tests/park-i18n.test.cjs                                            
 
 ## What is translated and what is not (phase 5)
 
-Translated: the whole interface chrome and the first-hour flow (bar, Park, Residents, Expedition and the catch scene, Evolve, Bag, Edit mode and the shop, the Pokédex screens, the Workshop and its items, the Account popup, the goals, requests, nursery, research, ranks, regions, legend-trail titles and the pack, time-of-day and walk texts of the page).
+Translated (slices 1 and 2): the whole interface chrome and the first-hour flow (bar, Park, Residents, Expedition and the catch scene, Evolve, Bag, Edit mode and the shop, the Pokédex screens, the Workshop and its items, the Account popup, the goals, requests, nursery, research, ranks, regions, legend-trail titles), **the evolution achievements** (every name and requirement text of `G.ACHIEVEMENT_DEFS` and the twelve ways the park earns them, `lang-park-09.js`) and **the walk's own texts that are built in code** (abilities, obstacles, hazards, statuses, weather, tempers, landmarks and sites, the HUD, the controls strip, the pocket panel, the objectives, the messages of the trail and the encounter choices, `lang-park-08.js`; the canvas wrapper of `i18n.js` translates them as they are drawn). `tests/park-i18n-walk.test.cjs` collects them from the game's own tables, so a new ability, hazard or achievement without a translation fails the build.
 
-**Not yet** (they stay English, still readable): the Pokédex entries' lore and the achievements' requirement texts (about 110 sentences), the legend trails' stories, the dialogue tables of the bonded partner (572 lines in five personalities and tones), the dev panels, the walk's canvas messages that are built in code (`js/explore/session.js` `say(...)`), and the park changelog. They are the next slice: add rows (`lang-park-07.js` and on), refresh the corpus, and the coverage test grows with them.
+**Not yet** (they stay English, still readable), with the size of each:
+
+| What | Size | How to take it |
+| --- | --- | --- |
+| The bonded partner's dialogue (`js/park/dialogue-config.js` `VOICES`, five personalities x events x tones) | 572 lines, plus the `ABOUT_PARTNER`, `WEATHER`, `TYPES`, `SPECIES`, `MOMENTS` and `HISTORY` tables | a mechanical extract is possible (the table is plain data: walk `VOICES`, one row per line); the lines are in the partner's voice, so they need a tone pass per language, not only a translation |
+| The legend trails' stories (`js/park/legends-config.js`) | about 450 long strings | a mechanical extract of the same kind; long prose |
+| The catch help panel (`js/park/catch-help.js`) | about 130 sentences with numbers | rows with `{x}`; the first-catch coach card is already translated |
+| The park's guide lines (`js/park/guide.js`) | about 30 | rows |
+| The Pokédex entries' lore beyond the labels | data-driven | follows the dialogue and legends extract |
+| Dev panels, the park changelog | not translated by rule | none |
+
+Each slice is: add rows (`lang-park-10.js` and on), `node tools/park_strings.cjs --write` if the page changed, `node tools/build_langs.js`, and the coverage tests grow with them.

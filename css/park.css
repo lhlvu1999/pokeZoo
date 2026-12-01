@@ -3256,6 +3256,48 @@ button,
 .pk-tmon small {
   opacity: 0.8;
 }
+/* The read-only visit (js/ui/park-trainer-ui.js): a stage with the Pokémon the owner shows */
+.pk-visit {
+  display: grid;
+  gap: 10px;
+}
+.pk-vro {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 4px solid #d9b95b;
+  border-radius: 6px;
+  background: rgba(217, 185, 91, 0.12);
+}
+.pk-vstage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px 14px;
+  min-height: 120px;
+  padding: 14px 10px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.pk-vmon {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 64px;
+}
+.pk-vmon small {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(8, 14, 20, 0.6);
+  color: #fff;
+}
+.pk-vempty {
+  align-self: center;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(8, 14, 20, 0.6);
+  color: #fff;
+}
 .pk-ttitles {
   display: flex;
   flex-wrap: wrap;

@@ -2,6 +2,9 @@
  * The screens of trainer.js (the rules, the codes and every limit are there). One popup, "trainer", reached from the Account popup
  * (the bar keeps its seven launchers). Its parts: your card, the profile (name, motto, title, the Pokémon to show), Share (a code and a
  * picture of your card or of one park), Look at a code (a stranger's code is only read and shown; it changes nothing) and the Trainer book.
+ * VISIT: a stranger's card or park (from Look at a code or the book) opens a read-only "visit" popup on top: a stage with the Pokémon the owner shows, the
+ * plate, the numbers and the park's buildings and mood, drawn from the code alone (trainer.js visit()). It has no button that changes anything, and it
+ * never touches the visitor's save. No server is involved (docs/park-social-mvp.md, Tier 0).
  * park-ui.js routes the clicks (`handles` / `act`). Every text that comes from a code is HTML-escaped before it is shown.
  */
 G.ParkTrainerUI = (() => {
@@ -12,6 +15,7 @@ G.ParkTrainerUI = (() => {
   let look = null; // { view, code } or { why }: the last code read in "Look at a code"
   let note = ""; // why the last profile edit was refused
   let copied = "";
+  let visiting = null; // the view of the visit popup (a clean view of a code), or null
 
   function init(helpers) {
     u = helpers;
@@ -22,6 +26,7 @@ G.ParkTrainerUI = (() => {
     look = null;
     note = "";
     copied = "";
+    visiting = null;
   };
 
   // ---------------- views ----------------
@@ -73,6 +78,44 @@ G.ParkTrainerUI = (() => {
       ${v.residents.featured.length ? `<h4>Residents</h4><div class="pk-tmons">${v.residents.featured.map(monHtml).join("")}</div>` : ""}</div>`;
   }
   const viewHtml = (v) => (v.kind === "card" ? cardHtml(v) : parkHtml(v));
+
+  // ---------------- the visit (read-only) ----------------
+
+  /** The visit of a view: a stage with the shown Pokémon, the plate, the numbers. Everything comes from `T().visit(view)`; nothing here can change a save. */
+  function visitHtml(view) {
+    const m = T().visit(view);
+    if (!m) return `<p class="pk-muted">There is nothing to visit.</p>`;
+    const look = m.kind === "park" ? (P.Biomes.get(m.park.biome) || {}).look : null;
+    const sky = look ? look.sky : ["#8fd0ff", "#e9f7ff"];
+    const ground = look ? look.ground : "#3e7a39";
+    const stage = `<div class="pk-vstage" role="img" aria-label="${esc(m.name)}" style="background:linear-gradient(180deg,${sky[0]} 0%,${sky[1]} 58%,${ground} 58%,${ground} 100%)">${
+      m.highlights.length
+        ? m.highlights
+            .map((h) => `<span class="pk-vmon" data-dex="${h.mon.dex}" title="${esc(h.why)}">${u.spr(h.mon.dex, 64, { shiny: !!h.mon.shiny, scale: 1 })}<small>${esc(h.mon.nick || P.Species.name(h.mon.dex))}</small></span>`)
+            .join("")
+        : `<span class="pk-vempty">Nobody is out to meet you today.</span>`
+    }</div>`;
+    const who =
+      m.kind === "card"
+        ? `<h3>${esc(m.name)} <span class="pk-chip">${esc(m.titleName)}</span></h3>${m.motto ? `<p class="pk-tmotto">“${esc(m.motto)}”</p>` : ""}
+           <p class="pk-muted">Rank ${m.rank}: ${esc(m.rankName)}${m.day ? ` · park day ${m.day}` : ""}</p>`
+        : `<h3>${esc(m.name)} <span class="pk-chip">${esc((P.Biomes.get(m.park.biome) || {}).name || m.park.biome)}</span></h3>
+           <p class="pk-muted">A park of ${esc(m.owner)} · size ${m.park.size.step}/${m.park.size.max}</p>`;
+    const park = m.park
+      ? `${u.bar("Mood", m.park.mood.overall, esc(m.park.moodLabel))}
+         ${m.park.buildings.length || m.park.nursery || m.park.lab ? `<h4>Buildings</h4><p>${m.park.buildings.map((id) => `<span class="pk-chip">${esc(P.Habitats.BUILDINGS[id].name)}</span>`).join(" ")}</p>` : ""}
+         ${m.park.decor.total ? `<h4>Decoration</h4><p class="pk-muted">${m.park.decor.total} objects${m.park.decor.top.length ? ": " + m.park.decor.top.map((d) => `${esc(P.DecorConfig.ITEMS[d.id].name)} ×${d.n}`).join(", ") : ""}</p>` : ""}`
+      : "";
+    const shown = m.highlights.length ? `<h4>${m.kind === "card" ? "Shown by " + esc(m.name) : "Residents you can meet"}</h4>` : "";
+    return `<div class="pk-visit" data-visit="${m.kind}">
+      <p class="pk-vro" role="note"><b>Read-only visit.</b> You can only look. Nothing here can be changed, taken or sent, and your own game is not touched.</p>
+      ${stage}
+      <div class="pk-card pk-tcard">${who}
+        <div class="pk-res">${m.stats.map(([k, n]) => stat(k, n)).join("")}</div>
+        ${park}${shown}
+        ${m.highlights.length ? `<div class="pk-tmons">${m.highlights.map((h) => monHtml(h.mon)).join("")}</div>` : ""}</div>
+      <div class="pk-actions"><button type="button" class="btn gold" data-act="popup-close">Leave</button></div></div>`;
+  }
 
   // ---------------- the popup ----------------
 
@@ -144,7 +187,7 @@ G.ParkTrainerUI = (() => {
   function lookCard() {
     const res = look
       ? look.view
-        ? `${viewHtml(look.view)}<div class="pk-actions"><button type="button" class="btn small" data-act="trainer-keep">Keep in my book</button></div>`
+        ? `${viewHtml(look.view)}<div class="pk-actions"><button type="button" class="btn small gold" data-act="trainer-visit" data-id="look">Visit</button><button type="button" class="btn small" data-act="trainer-keep">Keep in my book</button></div>`
         : `<p class="pk-nick-err" role="alert">${esc(look.why)}</p>`
       : "";
     return `<div class="pk-card" id="pk-tlook"><h3>Look at a code</h3>
@@ -166,6 +209,7 @@ G.ParkTrainerUI = (() => {
                 const v = e.view;
                 const what = v.kind === "card" ? `${esc(v.name)} · rank ${v.rank}, ${v.counts.owned} species` : `${esc(v.name)} · ${esc(P.Biomes.get(v.biome).name)} park of ${esc(v.owner)}`;
                 return `<li class="pk-tbook-row" data-index="${e.index}"><span class="grow">${what} <span class="pk-muted">kept on park day ${e.day}</span></span>
+                  <button type="button" class="btn small gold" data-act="trainer-visit" data-id="${e.index}">Visit</button>
                   <button type="button" class="btn small" data-act="trainer-open" data-id="${e.index}">Open</button>
                   <button type="button" class="btn small ghost" data-act="trainer-forget" data-id="${e.index}" aria-label="Remove ${what.replace(/<[^>]*>/g, "")} from the book">Remove</button></li>`;
               })
@@ -181,6 +225,7 @@ G.ParkTrainerUI = (() => {
 
   const POPUPS = {
     trainer: { title: "Trainer card", icon: "account", dismissOutside: true, body: () => body() },
+    visit: { title: "Visit", icon: "account", dismissOutside: true, body: () => visitHtml(visiting) },
   };
 
   /** The entry in the Account popup: the only way in, so the bar keeps its seven launchers. */
@@ -287,7 +332,7 @@ G.ParkTrainerUI = (() => {
 
   // ---------------- clicks ----------------
 
-  const ACTS = new Set(["trainer-save", "trainer-title", "trainer-show", "trainer-sel", "trainer-copy", "trainer-image", "trainer-look", "trainer-keep", "trainer-open", "trainer-forget"]);
+  const ACTS = new Set(["trainer-visit", "trainer-save", "trainer-title", "trainer-show", "trainer-sel", "trainer-copy", "trainer-image", "trainer-look", "trainer-keep", "trainer-open", "trainer-forget"]);
   const handles = (a) => ACTS.has(a);
   const value = (id) => {
     const el = document.getElementById(id);
@@ -338,6 +383,13 @@ G.ParkTrainerUI = (() => {
         if (!r.ok) return u.toast(r.why);
         u.toast(r.replaced ? "Updated in your book." : "Kept in your book.");
         return u.changed();
+      }
+      case "trainer-visit": {
+        // from the code just read ('look') or an entry of the book: the view is a clean copy of what the code said, kept only while the popup is open
+        const view = id === "look" ? look && look.view : (T().book(p).find((x) => String(x.index) === String(id)) || {}).view;
+        if (!view) return;
+        visiting = JSON.parse(JSON.stringify(view));
+        return u.push("visit");
       }
       case "trainer-open": {
         const e = T().book(p).find((x) => String(x.index) === String(id));

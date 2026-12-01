@@ -13,7 +13,8 @@
  *              Pokémon or rewards, and importing one changes no number of the game. decode() rebuilds the view field by field from a whitelist
  *              (cleanView): unknown keys, unknown species, buildings or decorations, and everything beyond the limits are dropped, so a pasted
  *              code can neither grow the save nor put markup on the screen (the screens still HTML-escape every text).
- *   NOT IN HERE  rewards, a server, visiting or trading (design doc 11.2: after the MVP); nothing reaches PokéSurvivor.
+ *   VISIT      visit(view) is the model of the read-only Visit screen (js/ui/park-trainer-ui.js): pure, from the view alone, so a visit changes nothing.
+ *   NOT IN HERE  rewards, a server, live visits or trading (design doc 11.2, docs/park-social-mvp.md); nothing reaches PokéSurvivor.
  */
 G.Park = G.Park || {};
 G.Park.Trainer = (() => {
@@ -325,6 +326,51 @@ G.Park.Trainer = (() => {
     return null;
   }
 
+  /**
+   * The VISIT of a view (a stranger's card or park snapshot): what the read-only Visit screen shows, as plain data. Pure: it reads the view
+   * and nothing else (never the visitor's save), so a visit can change nothing. → null for anything that is not a clean view.
+   *   { kind, name, owner, titleName, motto, rank, rankName, day, highlights: [{ why, mon }], stats: [[label, number]], park? }
+   *   highlights   the Pokémon the owner chose to show: the partner first, then those on show (a card), or the featured residents (a park)
+   *   park         { biome, size: {step,max}, buildings: [id], nursery, lab, decor: {total, top}, mood: {overall,...}, moodLabel } (parks only)
+   */
+  function visit(view) {
+    const v = cleanView(view);
+    if (!v) return null;
+    if (v.kind === "card") {
+      const c = v.counts;
+      const t = titleOf(v.title);
+      const stats = [["species owned", c.owned], ["species seen", c.seen], [c.parks === 1 ? "park" : "parks", c.parks], [c.residents === 1 ? "resident" : "residents", c.residents]];
+      for (const [n, k] of [["shiny species", "shiny"], ["legend trails", "legends"], ["research nodes", "research"], ["staff", "staff"], ["hatched", "hatched"], ["expeditions", "expeditions"], ["achievements", "achievements"]])
+        if (c[k]) stats.push([n, c[k]]);
+      return {
+        kind: "card",
+        name: v.name,
+        owner: v.name,
+        titleName: t ? t.name : "Newcomer",
+        motto: v.motto,
+        rank: v.rank,
+        rankName: E().rankName(v.rank),
+        day: v.day,
+        total: c.total,
+        highlights: (v.partner ? [{ why: "Partner", mon: v.partner }] : []).concat(v.showcase.map((mon) => ({ why: "On show", mon }))),
+        stats,
+      };
+    }
+    return {
+      kind: "park",
+      name: v.name,
+      owner: v.owner,
+      titleName: "",
+      motto: "",
+      rank: 0,
+      rankName: "",
+      day: 0,
+      highlights: v.residents.featured.map((mon) => ({ why: "Resident", mon })),
+      stats: [["residents", v.residents.count], ["species", v.residents.species]],
+      park: { biome: v.biome, size: v.size, buildings: v.buildings, nursery: v.nursery, lab: v.lab, decor: v.decor, mood: v.mood, moodLabel: moodLabel(v.mood.overall) },
+    };
+  }
+
   /** Plain words for a view: the lines the text copy and the image use. */
   function summary(view) {
     if (!view) return [];
@@ -528,6 +574,7 @@ G.Park.Trainer = (() => {
     snapshot,
     cleanView,
     summary,
+    visit,
     moodLabel,
     encode,
     decode,
