@@ -87,10 +87,13 @@ G.LinkUI = (() => {
       hasPark = G.Link.hasPark(s);
     btn.classList.toggle("hidden", !url);
     const sub = btn.querySelector("small");
+    const rank = G.Link.parkRank(s);
+    // The button says which rank the park has reached (a fact the save already holds); a guest has no park to show.
     if (sub)
-      sub.textContent = G.T(
-        hasPark ? "Your Pokémon Park" : "Start your own sanctuary",
-      );
+      sub.textContent =
+        hasPark && !G.DB.guest && rank
+          ? G.I18n.f("Your Pokémon Park · Rank {x}", rank)
+          : G.T(hasPark ? "Your Pokémon Park" : "Start your own sanctuary");
     const notes = [];
     if (!G.DB.guest && hasPark) {
       const g = G.Link.claimGift(s);
@@ -128,6 +131,19 @@ G.LinkUI = (() => {
       }
     }
     if (giftNote) notes.push(...giftNote.split("\n"));
+    // Runs whose supplies the park has not taken yet: the park claims them when it opens (or after its daily limit), so say so here.
+    if (!G.DB.guest && hasPark && url) {
+      const w = G.Link.pending(s).length;
+      if (w)
+        notes.push(
+          G.I18n.f(
+            w === 1
+              ? "Supplies from your last run are waiting in your park"
+              : "Supplies from {x} runs are waiting in your park",
+            w,
+          ),
+        );
+    }
     box.innerHTML = notes
       .map(
         (n) =>

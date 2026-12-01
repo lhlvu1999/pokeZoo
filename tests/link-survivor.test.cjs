@@ -342,6 +342,38 @@ test('the menu: the Sanctuary button needs the page hint; the weekly gift is cla
   n.close();
 });
 
+test('the menu shows the park rank on the Sanctuary button and says when supplies from runs are waiting in the park (read-only, no buff)', async () => {
+  const t = await parkAccount({ rep: 45 }); // rank 4
+  const G = t.G,
+    d = t.d,
+    s = G.DB.save;
+  const sub = () => d.querySelector('#scr-menu [data-go="sanctuary"] small').textContent;
+  const note = () => d.getElementById('menu-link-note').textContent;
+  G.MenuUI.open();
+  assert.equal(sub(), 'Your Pokémon Park · Rank 4');
+  assert.doesNotMatch(note(), /Supplies from/, 'no run is waiting');
+  const now = Date.now();
+  s.link.deliveries.push({ id: 'r-1', at: now, runSec: 900, bosses: 1, rifts: 0 });
+  const before = JSON.stringify([s.link.deliveries, s.link.claimed, s.coins, s.tickets]);
+  G.MenuUI.open();
+  assert.match(note(), /Supplies from your last run are waiting in your park/);
+  s.link.deliveries.push({ id: 'r-2', at: now + 1, runSec: 600, bosses: 0, rifts: 0 });
+  G.MenuUI.open();
+  assert.match(note(), /Supplies from 2 runs are waiting in your park/);
+  assert.equal(JSON.stringify([s.link.deliveries.slice(0, 1), s.link.claimed, s.coins]), JSON.stringify([JSON.parse(before)[0], JSON.parse(before)[1], JSON.parse(before)[2]]), 'looking at the menu pays and claims nothing');
+  // the park took them: the line is gone
+  s.link.claimed.push('r-1', 'r-2');
+  G.MenuUI.open();
+  assert.doesNotMatch(note(), /Supplies from/);
+  // without the hint (a build with --no-park) there is no button and no line
+  s.link.claimed.length = 0;
+  d.querySelector('meta[name="ps-park"]').remove();
+  G.MenuUI.open();
+  assert.doesNotMatch(note(), /Supplies from/);
+  assert.deepEqual(t.errors, []);
+  t.close();
+});
+
 test('the Sanctuary button opens the park page named by the hint', async () => {
   const t = await parkAccount();
   assert.equal(t.G.LinkUI.parkUrl(), 'dev-park.html');
