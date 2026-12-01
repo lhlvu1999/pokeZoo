@@ -4,7 +4,7 @@ Companion to [park-next-steps.md](./park-next-steps.md) (Phase 3 there points he
 **Nothing in this document has been run against a remote. No `git push` was made.** Facts below were read from the checkout at
 `~/Repo/Mino/pokesurvivor` on 2026-11-30 and re-checked with the commands shown.
 
-> **Decision 2026-12-01 (Bruce, later): one integration branch and one PR.** The canonical branch is **`cursor/park-social-trainer-card`** (linear, 28 commits since `11fe868c`, tip `152db038` before this docs commit) and it goes out as **one draft PR** (base `main`). The 7-slice stack below is now only a **historical map of which commit does what** (section 4); `park/00` to `park/06` are **not created**, and there is no separate slice 0 branch: base A is done by `git merge origin/main` **on the canonical branch itself** (one merge commit). The redundant local branch pointers were deleted and the stale staff worktree removed: see `docs/park-branch-policy.md`. **Push is still blocked on repo access** (the active `gh` account is `ble_axoncorp`, a second login `lhlvu1999` has no access either; nothing was pushed, no merge was started). The pre-flight of section 8.2 applies the moment Bruce says go.
+> **Decision 2026-12-01 (Bruce, later): one integration branch and one PR.** The canonical branch is **`cursor/park-social-trainer-card`** (linear, 28 commits since `11fe868c`, tip `152db038` before this docs commit) and it goes out as **one draft PR** (base `main`). The 7-slice stack below is now only a **historical map of which commit does what** (section 4); `park/00` to `park/06` are **not created**, and there is no separate slice 0 branch: base A is done by `git merge origin/main` **on the canonical branch itself** (one merge commit). The redundant local branch pointers were deleted and the stale staff worktree removed: see `docs/park-branch-policy.md`. **Push is still blocked on repo access.** 2026-12-01 09:30: `gh` is now switched to the personal account **`lhlvu1999`** (active, `ble_axoncorp` kept but inactive), but `lhlvu1999` cannot see `JPTER78/pokesurvivor` ("Could not resolve to a Repository"; `git ls-remote origin` "Repository not found") and has **no pending invitation** (`gh api user/repository_invitations` returns `[]`). Nothing was pushed, no merge was started. The pre-flight of section 8.2 applies the moment Bruce says go.
 
 > **Decisions locked 2026-12-01 (Bruce): `auth: personal`, `base: A`** (details in section 8). Push as the **personal** GitHub account (never `ble_axoncorp`, never `git.taservs.net`); slice 0 is **option A**: merge `origin/main` into `park/00-english-base` (section 3), then rebase the park stack onto it. **Status 2026-12-01: blocked at pre-flight.** `gh auth status -h github.com` still shows only `ble_axoncorp`, `gh repo view JPTER78/pokesurvivor` returns "Could not resolve to a Repository" and `git ls-remote origin` returns "Repository not found", so `git fetch origin` cannot refresh `origin/main` (last fetched 2026-10-26, `bed34edb`) and the merge was **not started** (a merge against a stale `origin/main` would have to be redone). Nothing was pushed. Tip `a3b19c90` (plus a docs commit for this note), 26 commits since `11fe868c`, tests 1171/1171. What Bruce runs: section 8.1.
 
@@ -321,19 +321,25 @@ Notes:
 | Stack or fewer PRs | **decided 2026-12-01 (later): one integration branch, one PR** (override of the 7-stack default) | the slice table in section 4 is a commit map only |
 | `version.json` reload | **accepted** as part of the slice 0 merge (base A): every player's page reloads once (`js/core/updater.js`) | draft PR 0 only; Bruce merges it |
 
-### 8.1 What Bruce must run (blocked on access, 2026-12-01)
+### 8.1 Access (state 2026-12-01 09:30) and what Bruce must do
 
-```bash
-gh auth status -h github.com                 # today: only ble_axoncorp. Wrong account for this project.
-gh auth login -h github.com -p https -w      # log in as the PERSONAL account in the browser (the one that owns or collaborates on JPTER78/pokesurvivor)
-gh auth switch -h github.com                 # if two github.com accounts are listed, make the personal one active
-gh auth status -h github.com                 # confirm: "Active account: true" on the personal login
-gh repo view JPTER78/pokesurvivor --json viewerPermission   # expect {"viewerPermission":"WRITE"} or "ADMIN"
-```
+| Check | Result |
+| --- | --- |
+| Active `gh` account on github.com | **`lhlvu1999`** (personal; switched with `gh auth switch -h github.com -u lhlvu1999`). `ble_axoncorp` is still logged in but **inactive**, as is `git.taservs.net` (`ble`, not used for this project). |
+| `gh repo view JPTER78/pokesurvivor --json viewerPermission,nameWithOwner` | `Could not resolve to a Repository`: **no access (blocked)** |
+| `git ls-remote origin` / `git fetch origin` | `Repository not found`: fetch **not possible** |
+| Pending invitation for `lhlvu1999` | **none** (`gh api user/repository_invitations` is `[]`) |
+| What `JPTER78` shows publicly | a real user (Jonathan Piera Torregrosa) with only two public repos: `pokesurvivor-live` and `portfoliojonathanpieratorregrosa`. So `JPTER78/pokesurvivor` is **private** (or renamed or deleted): a private repo is invisible, not "denied", to a user without access. `pokesurvivor-live` is public and is probably the published-site repo (it matches the `live` branch seen on the remote), not the source. |
 
-If the personal login is not `JPTER78` and the repo is private, the owner first adds it as a collaborator (Settings, Collaborators, Write) and it accepts the invite. If the repo was
-renamed or moved, send the new `owner/name` and the remote is changed (`git remote set-url origin https://github.com/<owner>/<name>.git`). With write access no fork is needed.
-Then say "go": the work order below runs in that order.
+What unblocks it, in this order (nobody on this side can do step 1):
+
+1. **The owner (`JPTER78`) invites `lhlvu1999` as a collaborator with Write access** (repo Settings, Collaborators, Add people), or, if the source repo has another name or owner, sends the right `owner/name`
+   (then `git remote set-url origin https://github.com/<owner>/<name>.git`).
+2. `lhlvu1999` accepts the invite (the e-mail to lhlvu.1999@gmail.com, or https://github.com/JPTER78/pokesurvivor/invitations, or `gh api -X PATCH user/repository_invitations/<id>`).
+3. Check: `gh auth status -h github.com` (active `lhlvu1999`), then `gh repo view JPTER78/pokesurvivor --json viewerPermission,nameWithOwner` must show `WRITE` or `ADMIN`.
+4. Say "go": the work order in 8.2 starts at the pre-flight.
+
+If the owner will not grant access, the alternative is a **private backup repo under `lhlvu1999`** (`gh repo create lhlvu1999/pokesurvivor --private`), with the same one-branch, one-PR plan inside it; the slice-0 merge still needs a current `origin/main` from upstream, so that option cannot do base A on its own.
 
 ### 8.2 Work order once access works (one branch, one PR; each milestone reports auth, fetch, SHA, test count, push URL)
 
@@ -345,4 +351,7 @@ Then say "go": the work order below runs in that order.
 
 ### 8.3 Still open
 
-- Nothing blocks except access. Whether slices 3 to 6 become one PR can wait until PR 0 is reviewed.
+- **Access** (8.1): the only thing that blocks the push.
+- **Commit author identity (to decide before the first push).** All 30 commits are authored `Bruce <ble@axon.com>` (the employer address, the repo-local git config), and it becomes public on GitHub when pushed.
+  The personal address is `lhlvu.1999@gmail.com`. If Bruce wants it, the trailer strip (7.3) can rewrite the author and committer in the same pass (tree unchanged), and the repo-local config is set to match. Not done: it is Bruce's call.
+- Whether slices 3 to 6 stay one PR: decided (one PR).
