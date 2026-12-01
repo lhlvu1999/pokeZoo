@@ -27,7 +27,8 @@ function strings(root, skipKeys = []) {
   })(root, '');
   return out;
 }
-const norm = s => s.replace(/\d[\d,.]*/g, '{x}');
+/** The key of a text as the page shows it: a leading "~" (narration) is dropped, a placeholder ({name}, {park}...) and a number become {x}. */
+const norm = s => s.replace(/^~/, '').replace(/\{[a-z]+\}/g, '{x}').replace(/\d[\d,.]*/g, '{x}');
 
 function collect(what) {
   const G = fx.boot();

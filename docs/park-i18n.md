@@ -45,11 +45,10 @@ Slice 3 added **the legend trails** (every story, beat, note, trust choice, shri
 
 **The mechanical extract** is `node tools/park_extract.cjs legends|help|dialogue` (add `--all` for every text, `--json` for an array): it lists the English texts of those tables that no language covers yet, with where they come from; paste them into a new `lang-park-NN.js` as rows.
 
-**Not yet** (they stay English, still readable), with the size of each:
+Slice 4 added **the partner's dialogue**: all 432 unique lines of `js/park/dialogue-config.js` (334 in `VOICES`, five personalities x events x tones; `MOMENTS`, `TYPES`, `SPECIES`, `WEATHER`, `ABOUT_PARTNER` and `HISTORY`), in `lang-park-15` to `-18.js`. Each line was written in the voice of its personality and the tone of its bond tier (a: polite and unsure, b: warm, c: playful; Energetic = short and loud, Shy = hesitant, Calm = slow, Protective = steady, Curious = asking), not translated word by word. The player is "tu" (fr, it) and "você" (pt-BR), "你" in Chinese; the partner speaks in the masculine where a language needs a gender (the game gives its Pokémon no gender in a line).
 
-| What | Size | How to take it |
-| --- | --- | --- |
-| The bonded partner's dialogue (`js/park/dialogue-config.js`) | **432 unique lines** (334 in `VOICES`: five personalities x events x tones; plus `MOMENTS` 21, `TYPES` 29, `SPECIES` 23, `WEATHER` 15, `ABOUT_PARTNER` 7, `HISTORY` 3) | `node tools/park_extract.cjs dialogue` lists them; the lines are in the partner's voice (Curious, Calm, Energetic, Shy, Protective, in the tone of the bond tier), so they need a tone pass per language, not only a translation |
-| Dev panels, the park changelog | not translated by rule | none |
+How a line reaches the player: `dialogue.js` fills the placeholders (`{name}`, `{park}`, `{weather}`, `{item}`, `{n}`, `{partner}`) and the finished sentence is what the translator sees, so every row is a pattern with `{x}` in the same order (`Look at the {x}!`). The words that fill them are rows too (`lang-park-18.js`): the weather words come **with their article** in French, Italian and Portuguese (`la pluie`, `la pioggia`, `a chuva`) so a line can say `{x}` where English says `the {x}`; the gift is `berry` (feminine in all three). **The speech bubble** translates the whole sentence first and only then wraps it into rows (`js/park/bubbles.js`), draws the rows without a second translation (`I18n.rawCanvas`), and breaks Chinese between characters (a closing mark never starts a row). The captions, the live region and the bond moment popup are page text and are translated as they appear.
+
+**Still English, on purpose:** nothing of the dialogue. Left English in the park: the dev panels and the park changelog (by rule), and anything a player types (nicknames, names). `node tools/park_extract.cjs dialogue` lists 0 texts now; `tests/park-i18n-data.test.cjs` keeps it at 0.
 
 Each slice is: add rows (`lang-park-10.js` and on), `node tools/park_strings.cjs --write` if the page changed, `node tools/build_langs.js`, and the coverage tests grow with them.

@@ -68,21 +68,32 @@ G.Park.Bubbles = (() => {
   };
   const queued = () => queue.length;
 
-  /** Breaks the text into lines no wider than `max` px with the context's current font. */
-  function wrap(ctx, text, max) {
-    const words = String(text).split(/\s+/);
+  // Chinese has no spaces: every CJK character is a place where a line may break, but a closing mark never starts a line.
+  const CJK = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+  const CLOSING = /^[，。！？、：；）”’…」』》]$/;
+  const TOKENS = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]|[^\s\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+|\s+/g;
+  /** Breaks the text into lines no wider than `max` px with the context's current font (`width(text)` measures; the context's own by default). */
+  function wrap(ctx, text, max, width = (s) => ctx.measureText(s).width) {
     const lines = [];
-    let line = "";
-    for (const w of words) {
-      const t = line ? line + " " + w : w;
-      if (line && ctx.measureText(t).width > max) {
+    let line = "",
+      space = false;
+    for (const w of String(text).match(TOKENS) || []) {
+      if (/^\s+$/.test(w)) {
+        space = true;
+        continue;
+      }
+      const t = line ? line + (space ? " " : "") + w : w;
+      if (line && width(t) > max && !CLOSING.test(w)) {
         lines.push(line);
         line = w;
       } else line = t;
+      space = false;
     }
     if (line) lines.push(line);
     return lines;
   }
+  /** The words of a line in the player's language (the page's translator, js/core/i18n.js): the whole sentence, before it is wrapped into rows. */
+  const inLanguage = (text) => (G.I18n && G.I18n.lang !== "en" ? G.I18n.t(text) : text);
 
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -115,10 +126,13 @@ G.Park.Bubbles = (() => {
     const f = B().font;
     ctx.save();
     ctx.font = `${f}px ${G.FONT.sans}`;
-    if (!cur.lines) cur.lines = wrap(ctx, cur.text, B().maxWidth);
+    // In another language the rows are made of the translated sentence and measured and drawn without a second translation of each row.
+    const rawMode = G.I18n && G.I18n.lang !== "en" && !!G.I18n.rawCanvas;
+    const measure = (s) => (rawMode ? G.I18n.rawCanvas(ctx, "measureText", s) : ctx.measureText(s)).width;
+    if (!cur.lines) cur.lines = wrap(ctx, inLanguage(cur.text), B().maxWidth, measure);
     const lh = Math.round(f * 1.3),
       pad = 8;
-    const tw = Math.max(...cur.lines.map((l) => ctx.measureText(l).width));
+    const tw = Math.max(...cur.lines.map(measure));
     const bw = Math.ceil(tw) + pad * 2,
       bh = cur.lines.length * lh + pad * 2 - 2;
     const rise = still ? 0 : Math.min(6, age / 600);
@@ -147,7 +161,7 @@ G.Park.Bubbles = (() => {
     ctx.fillRect(tx - 5, y + bh - 3, 10, 4); // hides the bubble's outline under the tail
     ctx.fillStyle = "#1b2440";
     ctx.textBaseline = "top";
-    cur.lines.forEach((l, i) => ctx.fillText(l, x + pad, y + pad - 1 + i * lh));
+    cur.lines.forEach((l, i) => (rawMode ? G.I18n.rawCanvas(ctx, "fillText", l, x + pad, y + pad - 1 + i * lh) : ctx.fillText(l, x + pad, y + pad - 1 + i * lh)));
     ctx.restore();
     return true;
   }

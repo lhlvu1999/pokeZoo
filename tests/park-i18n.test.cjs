@@ -182,3 +182,26 @@ test('a French player: the page boots in French from the dictionaries, the bar a
   assert.ok(en.qa('#park-bar .pk-btab').some(b => /Bag/.test(b.textContent)), 'English players see English');
   en.close();
 });
+
+test('a French player: a bond moment (the narration, the partner\'s lines, the history line, the title) is shown in French', dom.opts, async () => {
+  const t = await dom.bootClean({ lang: 'fr' });
+  for (const [d, l, c] of t.w.PS_LANG_Q) t.G.I18n.add(d, l, c); // (jsdom runs the dictionaries late: see the test above)
+  t.G.Park.Talk.reset();
+  t.ui.bond.reset();
+  const p = t.park();
+  const r = p.residents.find(x => x.from !== 'starter');
+  t.ui.closeAll();
+  r.friend = 45;
+  t.G.Park.commit(p);
+  let d = null;
+  for (let i = 0; i < 60 && !(d = t.q('.pk-pop:not(.under) [data-moment="1"]')); i++) await new Promise(res => setTimeout(res, 50));
+  assert.ok(d, 'the moment opened');
+  const lines = [...d.querySelectorAll('.pk-moment-lines p')].map(x => x.textContent.trim());
+  assert.ok(lines.length >= 3);
+  const english = /\b(the|you|your|I'm|I'll|with|and|is)\b/i;
+  for (const l of lines) assert.doesNotMatch(l, english, 'a line left in English: ' + l);
+  assert.match(d.textContent, /Devenu ami avec le joueur|Est devenu ami avec le joueur/);
+  assert.match(d.closest('.pk-pop').querySelector('h2').textContent, /Un moment avec/);
+  assert.deepEqual(t.errors, []);
+  t.close();
+});

@@ -119,6 +119,6 @@ The golden snapshot of `park-research.test.cjs` was re-recorded once (the walk's
 | F-SOC Tier 1: signed codes (Ed25519 / ECDSA, `PPK2`, trainer id, no server) | **Done** (`js/park/signing.js`, `trainer.js`, `park-trainer-ui.js`; `tests/park-signing.test.cjs`; park save version 24; what shipped is in `docs/park-social-mvp.md`) |
 | F-SOC Tier 2: published parks, visits by trainer id | **Blocked** on Bruce's hosting decision (Firestore free plan, rules, privacy line, reports, kill switch) |
 | F-I18N slice 3: the legend trails, the catch help panel, the guide lines | **Done** (`lang-park-11..14.js`, `tools/park_extract.cjs`, `tests/park-i18n-data.test.cjs`) |
-| F-I18N slice 4: the partner's dialogue | Open: **432 unique lines** (`node tools/park_extract.cjs dialogue`); needs a tone pass per language (five personalities x bond tiers) |
+| F-I18N slice 4: the partner's dialogue | **Done**: all 432 unique lines in `lang-park-15..18.js`, written per personality and bond tier; the bubble translates before it wraps and breaks Chinese by character; `tests/park-i18n-data.test.cjs` keeps the untranslated count at 0 |
 | F-BIO: more biomes | Open; needs art, pools and trails scoped first |
 | Playtest of Phases 1 to 5 (levers, night look, pack odds, languages on a phone) | Open; `docs/park-playtest-checklist.md` |

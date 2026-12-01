@@ -10,6 +10,7 @@ G.Park.Changelog = [
     d: "2026-12-01",
     title: "Pack leaders and nightfall",
     new: [
+      "Your partner and the other residents now speak your language: all their lines, the bond moments and their little remarks about the weather and their type are in French, Italian, Portuguese and Chinese, each in the voice of its personality (curious, calm, energetic, shy, protective) and in the tone of how close you are. The speech bubbles wrap Chinese correctly.",
       "Signed trainer codes: the codes you share are now signed with a key that belongs to your account, and carry your trainer id (xxxxx-xxxxx), the same on every code you share. When you look at, keep or visit someone's signed code, its signature is checked first: a code that was changed after it was made is not shown at all. Older unsigned codes still read and are marked as unsigned. Nothing is sent anywhere; the key is kept with your park save.",
       "The legend trails, the catch help panel and the guide lines now speak French, Italian, Portuguese and Chinese too. The partner's own lines are still English.",
       "Visit: in the Trainer card, the code of another trainer's card or park now opens a read-only visit: the stage with the Pokémon they show, their plate, their numbers and, for a park, its buildings and mood. You can only look; nothing in your game changes and nothing is sent anywhere. Visit is also on every Trainer book entry.",

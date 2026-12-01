@@ -40,8 +40,37 @@ test('the catch help panel and the park guide lines are translated in every lang
   for (const l of H.LANGS) assert.deepEqual(missing('help', H.translator(l)), [], l);
 });
 
-test('the partner\'s dialogue is the open slice: its untranslated count is pinned and can only go down', () => {
+test('the partner\'s dialogue is translated in every language: every voice line, moment, weather, type, species and history line (432 at the start of slice 4)', () => {
+  const n = X.collect('dialogue').size;
+  assert.ok(n >= 430, 'the table was collected: ' + n);
+  for (const l of H.LANGS) assert.deepEqual(missing('dialogue', H.translator(l)), [], l);
+});
+
+test('the lines keep the voice of the table: placeholders in the same order, a question stays a question, and no line is longer than twice the 90 characters of the English rule', () => {
+  const fxx = fx.boot();
+  const D = fxx.Park.DialogueConfig;
+  const rows = [...X.collect('dialogue').keys()].map(X.norm);
+  for (const l of H.LANGS) {
+    const T = H.translator(l);
+    for (const en of rows) {
+      const t = T.t(shown(en).replace(/\{x\}/g, 'Pikachu'));
+      if (/[?]/.test(en) && !/[?？]/.test(t)) assert.fail(`${l}: the question lost its mark: ${en} -> ${t}`);
+      assert.ok(t.length <= 190, `${l}: too long (${t.length}): ${t}`);
+      assert.doesNotMatch(t, /\{x\}/, `${l}: a slot is left in: ${t}`);
+    }
+  }
+  assert.equal(D.PERSONALITIES.length, 5);
+});
+
+test('the words that fill the placeholders (the weather, the gift) are translated, with their article where the language has one', () => {
+  const D = fx.boot().Park.DialogueConfig;
   const fr = H.translator('fr');
-  const left = missing('dialogue', fr).length;
-  assert.ok(left <= 432, `${left} lines of the partner's dialogue are still English (432 at the start of slice 3)`);
+  for (const w of Object.values(D.WEATHER_WORD)) assert.ok(fr.covers(w), 'weather word: ' + w);
+  // a line as the game says it, with the placeholder already filled by the weather word
+  assert.equal(fr.t('Look at the rain! Everything feels brand new!'), 'Regarde la pluie\u00a0! Tout a l\'air flambant neuf\u00a0!');
+  assert.equal(H.translator('zh-Hans').t('Look at the rain! Everything feels brand new!'), '快看雨！一切都焕然一新！');
+  assert.equal(H.translator('zh-Hant').t('Look at the storm! Everything feels brand new!'), '快看暴風雨！一切都煥然一新！');
+  assert.equal(H.translator('pt-BR').t('Look at the sunshine! Everything feels brand new!'), 'Olha o sol! Tudo parece novinho em folha!');
+  assert.equal(H.translator('it').t('A berry? Thank you. I\'d like to try it.'), 'Una bacca? Grazie. Mi piacerebbe provarla.');
+  assert.equal(fr.t('Pikachu tilts its head and studies your face for a long moment.'), 'Pikachu penche la tête et étudie ton visage un long moment.');
 });

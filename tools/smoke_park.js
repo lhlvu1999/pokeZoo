@@ -4469,6 +4469,10 @@ async function main() {
           await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev, "the sandbox park");
           const go = () =>
             ev(async () => {
+              if (G.Park.ExploreHost.active) {
+                G.Park.ExploreHost.leave();
+                for (let i = 0; i < 40 && G.Park.ExploreHost.active; i++) await new Promise((res) => setTimeout(res, 100));
+              }
               G.ParkUI.closeAll();
               const p = G.ParkUI.park;
               const pk = p.parks[0];
@@ -4480,7 +4484,7 @@ async function main() {
               const r = G.Park.Expedition.start(p, p.team, pk.id);
               if (!r.ok) throw new Error(r.why);
               G.Park.Residents.setAway(p.expedition.team);
-              await G.Park.ExploreHost.begin();
+              if (!(await G.Park.ExploreHost.begin())) throw new Error("the walk did not begin (the last one was still on screen)");
               return { tips: !!G.Park.ExploreHost.session.tips, seen: !!p.flags.walk_tips_seen };
             });
           await sleep(500);
@@ -4510,6 +4514,10 @@ async function main() {
           await waitFor(() => window.G && window.G.ParkUI && window.G.ParkUI.park && window.G.ParkDev, "the sandbox park");
           const go = (lead) =>
             ev(async (lead) => {
+              if (G.Park.ExploreHost.active) {
+                G.Park.ExploreHost.leave();
+                for (let i = 0; i < 40 && G.Park.ExploreHost.active; i++) await new Promise((res) => setTimeout(res, 100));
+              }
               G.ParkUI.closeAll();
               const p = G.ParkUI.park;
               const pk = p.parks[0];
@@ -4522,9 +4530,9 @@ async function main() {
               const r = G.Park.Expedition.start(p, p.team, pk.id, undefined, { lead });
               if (!r.ok) throw new Error(r.why);
               G.Park.Residents.setAway(p.expedition.team);
-              await G.Park.ExploreHost.begin();
+              if (!(await G.Park.ExploreHost.begin())) throw new Error("the walk did not begin (the last one was still on screen)");
               let s = G.Park.ExploreHost.session;
-              for (let i = 0; i < 40 && !(s && s.obj && s.rules); i++) {
+              for (let i = 0; i < 40 && !(s && s.obj && s.rules && s.seed === p.expedition.seed); i++) {
                 await new Promise((res) => setTimeout(res, 100));
                 s = G.Park.ExploreHost.session;
               }
@@ -4553,6 +4561,10 @@ async function main() {
           const go = (hour, pack) =>
             ev(
               async (hour, pack) => {
+                if (G.Park.ExploreHost.active) {
+                  G.Park.ExploreHost.leave();
+                  for (let i = 0; i < 40 && G.Park.ExploreHost.active; i++) await new Promise((res) => setTimeout(res, 100));
+                }
                 G.ParkUI.closeAll();
                 G.ParkDev.clock.setHour(hour);
                 const p = G.ParkUI.park;
@@ -4566,9 +4578,9 @@ async function main() {
                 if (!r.ok) throw new Error(r.why);
                 p.expedition.weather = "sun"; // the same sky at both hours: only the time of day differs
                 G.Park.Residents.setAway(p.expedition.team);
-                await G.Park.ExploreHost.begin();
+                if (!(await G.Park.ExploreHost.begin())) throw new Error("the walk did not begin (the last one was still on screen)");
                 let s = G.Park.ExploreHost.session;
-                for (let i = 0; i < 40 && !(s && s.obj && s.rules); i++) {
+                for (let i = 0; i < 40 && !(s && s.obj && s.rules && s.seed === p.expedition.seed); i++) {
                   await new Promise((res) => setTimeout(res, 100));
                   s = G.Park.ExploreHost.session;
                 }

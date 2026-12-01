@@ -405,6 +405,46 @@ test('a bubble draws on a canvas: wrapped text with a tail, over the speaker; no
   }
 });
 
+test('a bubble in another language: the sentence is translated BEFORE it is wrapped, Chinese breaks between characters (a closing mark never starts a row), and no row is translated again', () => {
+  const Bu = P.Bubbles;
+  const had = G.I18n;
+  const seen = [];
+  const raw = [];
+  // a translator that only knows this sentence, and a canvas that records what is drawn through rawCanvas
+  const tr = { 'Hello there, friend. This is a rather long line.': '你好呀，朋友。这是一句相当长的话，需要换成好几行来显示才行。' };
+  G.I18n = {
+    lang: 'zh-Hans',
+    t: s => (seen.push(s), tr[s] || s),
+    rawCanvas: (ctx, method, s, ...a) => (raw.push([method, s]), method === 'measureText' ? { width: String(s).length * 12 } : undefined)
+  };
+  try {
+    const ctx = new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => { throw new Error('a row must be measured without a second translation'); } : k === 'fillText' ? () => { throw new Error('a row must be drawn without a second translation'); } : () => {}), set: () => true });
+    Bu.clear();
+    Bu.show({ rid: 3, text: 'Hello there, friend. This is a rather long line.', prio: 2, at: 100 }, 100);
+    assert.equal(Bu.draw(ctx, { w: 800, h: 600 }, () => ({ x: 300, y: 300 }), 300), true);
+    assert.deepEqual(seen, ['Hello there, friend. This is a rather long line.'], 'the whole sentence is asked once');
+    const rows = raw.filter(c => c[0] === 'fillText').map(c => c[1]);
+    assert.ok(rows.length >= 2, 'wrapped into rows: ' + rows.length);
+    assert.equal(rows.join(''), tr['Hello there, friend. This is a rather long line.'], 'the rows are the translated sentence, with no space invented');
+    for (const r of rows.slice(1)) assert.doesNotMatch(r, /^[，。！？、：；）”]/, 'a closing mark does not start a row: ' + r);
+    for (const r of rows) assert.ok(r.length * 12 <= P.BondConfig.BUBBLE.maxWidth + 12, 'a row fits the bubble: ' + r);
+    // English: untouched, the context's own measure and draw are used
+    G.I18n = { lang: 'en', t: () => { throw new Error('English is never translated'); } };
+    const calls = [];
+    const ctx2 = new Proxy({}, { get: (t, k) => (k === 'measureText' ? s => ({ width: String(s).length * 6 }) : (...a) => (calls.push([k, ...a]), undefined)), set: () => true });
+    Bu.clear();
+    Bu.show({ rid: 3, text: 'Short and sweet.', prio: 2, at: 100 }, 100);
+    assert.equal(Bu.draw(ctx2, { w: 800, h: 600 }, () => ({ x: 300, y: 300 }), 300), true);
+    assert.deepEqual(calls.filter(c => c[0] === 'fillText').map(c => c[1]), ['Short and sweet.']);
+  } finally {
+    G.I18n = had;
+    Bu.clear();
+  }
+  // the wrap itself: Latin words as before, CJK between characters
+  assert.deepEqual(Array.from(Bu.wrap({ measureText: s => ({ width: s.length * 10 }) }, 'aa bb cc dd', 50)), ['aa bb', 'cc dd']);
+  assert.deepEqual(Array.from(Bu.wrap({ measureText: s => ({ width: s.length * 10 }) }, '你好吗，朋友。', 40)), ['你好吗，', '朋友。']);
+});
+
 // ---------------------------------------------------------------- the events the rules raise ----------------------------------------------------------------
 
 test('wiring: a tap, a return, a hatch, a catch, a gift, Storage (store, withdraw, release) and a request each produce a line', () => {

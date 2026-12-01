@@ -1346,6 +1346,7 @@
  ["Your park. Residents can also be picked from the Residents button.","boot"],
  ["Your parks ({x} of {x}). Coins, berries and the team are shared.","park"],
  ["Your partner","park"],
+ ["Your partner and the other residents now speak your language: all their lines, the bond moments and their little remarks about the weather and their type are in French, Italian, Portuguese and Chinese, each in the voice of its personality (curious, calm, energetic, shy, protective) and in the tone of how close you are. The speech bubbles wrap Chinese correctly.","status"],
  ["Your profile","status>trainer"],
  ["Your runs send supplies here, the sanctuary sends a weekly gift and titles back, and nothing from the park ever helps inside a run.","status"],
  ["Your {x}","dexentry"],
