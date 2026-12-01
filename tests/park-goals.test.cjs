@@ -348,7 +348,7 @@ test('every counter is fed from the place the park already counts it (a scan: th
 
 test('a new game starts with a blank record that sanitize leaves alone; the first look draws the goals; the version moved to 23', () => {
   const p = game();
-  assert.equal(P.VERSION, 23);
+  assert.equal(P.VERSION, 24);
   assert.deepEqual(clone(p.goals), { v: 1, day: -1, week: -1, daily: [], weekly: [], events: {}, lead: { d: -1, n: 0 } });
   const q = P.sanitize ? P.sanitize(clone(p)) : clone(p);
   assert.deepEqual(clone(q.goals), clone(p.goals));

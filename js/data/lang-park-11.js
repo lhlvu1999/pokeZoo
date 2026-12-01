@@ -1,0 +1,33 @@
+/* ============ lang-park-11.js: Pokémon Park translations, table 11 (signed trainer codes, the reasons a code is refused, the trainer card's messages) ============
+ * Rows: [English, fr, it, pt-BR, zh-Hans, zh-Hant (optional)]. See lang-park-01.js.
+ */
+G.ParkLang.rows([
+  ["Making your signed code…", "Création de ton code signé…", "Creazione del tuo codice firmato…", "Criando o seu código assinado…", "正在生成你的签名代码…"],
+  ["Signed with your trainer id", "Signé avec ton identifiant de dresseur", "Firmato con il tuo ID allenatore", "Assinado com o seu ID de treinador", "已用你的训练家编号签名"],
+  [". The same id is on every code you share, and it changes only if you lose your save.", ". Le même identifiant figure sur chaque code que tu partages, et il ne change que si tu perds ta sauvegarde.", ". Lo stesso ID è su ogni codice che condividi e cambia solo se perdi il salvataggio.", ". O mesmo ID está em todos os códigos que você compartilha e só muda se você perder o seu save.", "。你分享的每个代码上都是同一个编号，只有丢失存档时才会改变。"],
+  ["Signatures are not available in this browser: this code is unsigned.", "Les signatures ne sont pas disponibles dans ce navigateur : ce code n'est pas signé.", "Le firme non sono disponibili in questo browser: questo codice non è firmato.", "As assinaturas não estão disponíveis neste navegador: este código não é assinado.", "此浏览器不支持签名：这个代码没有签名。"],
+  ["Checking the signature…", "Vérification de la signature…", "Controllo della firma…", "Verificando a assinatura…", "正在检查签名…"],
+  ["Signed by trainer", "Signé par le dresseur", "Firmato dall'allenatore", "Assinado pelo treinador", "签名者：训练家"],
+  ["The signature is good, so the code was made by this trainer and was not changed. It does not prove that the park is honest.", "La signature est valide : le code a donc été créé par ce dresseur et n'a pas été modifié. Cela ne prouve pas que le parc est honnête.", "La firma è valida, quindi il codice è stato creato da questo allenatore e non è stato modificato. Non dimostra che il parco sia onesto.", "A assinatura é válida, então o código foi feito por este treinador e não foi alterado. Isso não prova que o parque seja honesto.", "签名有效，所以这个代码确实出自这位训练家，且没有被改动。但这并不能证明公园本身是诚实的。"],
+  ["Unsigned code", "Code non signé", "Codice non firmato", "Código não assinado", "未签名的代码"],
+  ["An older kind of code: anyone could have written it.", "Un ancien type de code : n'importe qui aurait pu l'écrire.", "Un tipo di codice più vecchio: potrebbe averlo scritto chiunque.", "Um tipo de código mais antigo: qualquer pessoa poderia tê-lo escrito.", "较旧的代码类型：任何人都可能写出它。"],
+  ["Signed", "Signé", "Firmato", "Assinado", "已签名"],
+  ["Signed by trainer {x}", "Signé par le dresseur {x}", "Firmato dall'allenatore {x}", "Assinado pelo treinador {x}", "签名者：训练家 {x}"],
+  ["This browser cannot check signatures, so this signed code is not shown.", "Ce navigateur ne peut pas vérifier les signatures : ce code signé n'est donc pas affiché.", "Questo browser non può controllare le firme, quindi questo codice firmato non viene mostrato.", "Este navegador não consegue verificar assinaturas, então este código assinado não é exibido.", "此浏览器无法检查签名，所以不会显示这个已签名的代码。"],
+  ["This code was changed after it was made, or its signature does not match. It is not shown.", "Ce code a été modifié après sa création, ou sa signature ne correspond pas. Il n'est pas affiché.", "Questo codice è stato modificato dopo la creazione o la sua firma non corrisponde. Non viene mostrato.", "Este código foi alterado depois de criado, ou a assinatura não confere. Ele não é exibido.", "这个代码在生成后被改动过，或者签名不匹配。不会显示它。"],
+  ["Check the signature first.", "Vérifie d'abord la signature.", "Controlla prima la firma.", "Verifique a assinatura primeiro.", "请先检查签名。"],
+  ["The code looks damaged or cut short. Copy it again.", "Le code semble endommagé ou tronqué. Copie-le à nouveau.", "Il codice sembra danneggiato o troncato. Copialo di nuovo.", "O código parece danificado ou cortado. Copie-o de novo.", "这个代码似乎已损坏或被截断。请重新复制。"],
+  ["This does not look like a Pokémon Park code.", "Ceci ne ressemble pas à un code de Pokémon Park.", "Questo non sembra un codice di Pokémon Park.", "Isto não parece um código do Pokémon Park.", "这看起来不像 Pokémon Park 的代码。"],
+  ["This code was made by a different version of the game.", "Ce code a été créé par une autre version du jeu.", "Questo codice è stato creato da una versione diversa del gioco.", "Este código foi criado por uma versão diferente do jogo.", "这个代码由另一个版本的游戏生成。"],
+  ["This is not a trainer card or a park snapshot of this game.", "Ce n'est ni une carte de dresseur ni un aperçu de parc de ce jeu.", "Questa non è una tessera allenatore né un'istantanea di un parco di questo gioco.", "Isto não é um cartão de treinador nem um retrato de parque deste jogo.", "这不是本游戏的训练家卡片或公园快照。"],
+  ["Paste a code first.", "Colle d'abord un code.", "Incolla prima un codice.", "Cole um código primeiro.", "请先粘贴一个代码。"],
+  ["That text is too long to be a code of this game.", "Ce texte est trop long pour être un code de ce jeu.", "Quel testo è troppo lungo per essere un codice di questo gioco.", "Esse texto é longo demais para ser um código deste jogo.", "这段文字太长，不可能是本游戏的代码。"],
+  ["Kept in your book.", "Gardé dans ton carnet.", "Tenuto nel tuo libro.", "Guardado no seu livro.", "已存入你的手册。"],
+  ["Updated in your book.", "Mis à jour dans ton carnet.", "Aggiornato nel tuo libro.", "Atualizado no seu livro.", "已在你的手册中更新。"],
+  ["Profile saved.", "Profil enregistré.", "Profilo salvato.", "Perfil salvo.", "资料已保存。"],
+  ["Code copied.", "Code copié.", "Codice copiato.", "Código copiado.", "代码已复制。"],
+  ["Select the code and copy it with Ctrl+C.", "Sélectionne le code et copie-le avec Ctrl+C.", "Seleziona il codice e copialo con Ctrl+C.", "Selecione o código e copie com Ctrl+C.", "选中代码后用 Ctrl+C 复制。"],
+  ["Picture saved.", "Image enregistrée.", "Immagine salvata.", "Imagem salva.", "图片已保存。"],
+  ["Pictures cannot be made here. Copy the code instead.", "Les images ne peuvent pas être créées ici. Copie plutôt le code.", "Qui non si possono creare immagini. Copia invece il codice.", "Não é possível criar imagens aqui. Copie o código.", "这里无法生成图片。请改为复制代码。"],
+  ["Your signed code is being made.", "Ton code signé est en cours de création.", "Il tuo codice firmato è in preparazione.", "Seu código assinado está sendo criado.", "你的签名代码正在生成。"],
+]);

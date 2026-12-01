@@ -8,6 +8,12 @@
  *                park   { v, kind:'park', owner, name, biome, size:{step,max}, buildings:[id], nursery, lab, decor:{total,top:[{id,n}]},
  *                         residents:{count,species,featured:[mon]}, mood:{overall,comfort,food,safety} }
  *                mon    { dex, lvl, shiny, nick, tier }
+ *   SIGNED CODES (tier 1, signing.js): `PPK2-<base64url payload>-<trainer id>-<base64url signature>`; the payload is the JSON
+ *              { v:2, a:<'e'|'p'>, k:<public key>, w:<the view> }. decode() of a PPK2 code reads its SHAPE only (signed: { a, k, id, sig, payload }, never
+ *              trusted); `await verify(decoded)` is what makes it trusted (the signature is good and the trainer id is the hash of the key).
+ *              shareSigned(p, ...) makes your own (the key pair is made on the first one and kept in p.trainer.key). A tampered code, a wrong id,
+ *              a cut signature or another algorithm's key all fail verify(); nothing signed is ever shown or kept without it. PPK1 codes still read
+ *              (they are shown as unsigned).
  *   THE CODE   encode(view) -> "PPK1-<base64url of the JSON>-<8 hex>"; decode(text) -> { ok, view } | { ok:false, why }. The hash only catches a
  *              mistyped or cut code; it is not a signature. A code is a PICTURE of a moment, never a thing of value: it holds no coins, items,
  *              Pokémon or rewards, and importing one changes no number of the game. decode() rebuilds the view field by field from a whitelist
@@ -108,12 +114,13 @@ G.Park.Trainer = (() => {
 
   // ---------------- the profile ----------------
 
-  const blank = () => ({ v: C().VERSION, name: "", motto: "", title: "newcomer", showcase: [], book: [] });
+  const blank = () => ({ v: C().VERSION, name: "", motto: "", title: "newcomer", showcase: [], book: [], key: null });
   function state(p) {
     if (!isObj(p.trainer)) p.trainer = blank();
     const t = p.trainer;
     if (!Array.isArray(t.showcase)) t.showcase = [];
     if (!Array.isArray(t.book)) t.book = [];
+    if (!("key" in t)) t.key = null;
     return t;
   }
   /** The trainer's name as shown: what the player typed, else "Trainer". */
@@ -461,6 +468,7 @@ G.Park.Trainer = (() => {
     const code = typeof input === "string" ? input.replace(/\s+/g, "") : "";
     if (!code) return { ok: false, why: "Paste a code first." };
     if (code.length > L().code) return { ok: false, why: "That text is too long to be a code of this game." };
+    if (code.startsWith(C().PREFIX2 + "-")) return decodeSigned(code);
     if (/^PPK\d+-/.test(code) && !code.startsWith(C().PREFIX + "-"))
       return { ok: false, why: "This code was made by a different version of the game." };
     const m = /^PPK1-([A-Za-z0-9_-]+)-([0-9a-f]{8})$/.exec(code);
@@ -478,6 +486,90 @@ G.Park.Trainer = (() => {
     return { ok: true, view };
   }
 
+  // ---------------- signed codes (PPK2) ----------------
+
+  const SG = () => G.Park.Signing;
+  const BAD = "The code looks damaged or cut short. Copy it again.";
+
+  /** The SHAPE of a PPK2 code: → { ok, view, signed: { a, k, id, sig, payload } } (NOT trusted until verify()), or { ok: false, why }. Pure and sync. */
+  function decodeSigned(code) {
+    const m = /^PPK2-([A-Za-z0-9_-]+)-([0-9a-hjkmnp-tv-z]{10})-([A-Za-z0-9_-]{80,100})$/.exec(code);
+    if (!m) return { ok: false, why: "This does not look like a Pokémon Park code." };
+    const payload = fromBase64Url(m[1]);
+    if (payload == null) return { ok: false, why: BAD };
+    let raw;
+    try {
+      raw = JSON.parse(payload);
+    } catch (e) {
+      return { ok: false, why: BAD };
+    }
+    if (!isObj(raw) || raw.v !== 2 || !SG().wellFormedKey(raw.a, raw.k) || !SG().fromB64(m[3]) || SG().fromB64(m[3]).length !== SG().SIG_LEN) return { ok: false, why: BAD };
+    const view = cleanView(raw.w);
+    if (!view) return { ok: false, why: "This is not a trainer card or a park snapshot of this game." };
+    return { ok: true, view, signed: { a: raw.a, k: raw.k, id: m[2], sig: m[3], payload } };
+  }
+
+  /**
+   * Makes a decoded code TRUSTED, or says why not. → { ok: true, signed: false } for an unsigned PPK1 code,
+   * { ok: true, signed: true, id } when the signature is good and the id is the hash of the key, { ok: false, why, unavailable? } otherwise.
+   */
+  async function verify(decoded) {
+    if (!decoded || !decoded.ok) return { ok: false, why: (decoded && decoded.why) || BAD };
+    if (!decoded.signed) return { ok: true, signed: false };
+    const s = decoded.signed;
+    if (!SG().available()) return { ok: false, unavailable: true, why: "This browser cannot check signatures, so this signed code is not shown." };
+    let id = "";
+    try {
+      id = await SG().idOf(s.a, s.k);
+    } catch (e) {
+      return { ok: false, why: BAD };
+    }
+    if (id !== s.id || !(await SG().verify(s.a, s.k, s.sig, s.payload)))
+      return { ok: false, why: "This code was changed after it was made, or its signature does not match. It is not shown." };
+    return { ok: true, signed: true, id };
+  }
+
+  /** The key pair of the account: the one in the save when it is whole, else a new one (kept in p.trainer.key). → { key, created } */
+  async function ensureKey(p) {
+    const t = state(p);
+    const have = await SG().cleanKey(t.key);
+    if (have) {
+      t.key = have;
+      return { key: have, created: false };
+    }
+    t.key = await SG().generate();
+    return { key: t.key, created: true };
+  }
+
+  /** The signed code of a view with a key. → the code, or null when it does not fit the limit */
+  async function encodeSigned(view, key) {
+    const v = cleanView(view);
+    if (!v || !key) return null;
+    const payload = JSON.stringify({ v: 2, a: key.a, k: key.k, w: v });
+    const sig = await SG().sign(key, payload);
+    const code = `${C().PREFIX2}-${toBase64Url(payload)}-${key.id}-${sig}`;
+    return code.length <= L().code ? code : null;
+  }
+
+  /**
+   * Your own SIGNED share code (kind 'card', or 'park' with the park id). The first one makes the key pair (`created`: the caller saves).
+   * Where the browser cannot sign it falls back to the unsigned PPK1 code and says so. → { ok, view, code, lines, signed, id?, created? }
+   */
+  async function shareSigned(p, kind, parkId) {
+    const base = share(p, kind, parkId);
+    if (!base.ok || !SG().available()) return Object.assign(base, { signed: false });
+    try {
+      const { key, created } = await ensureKey(p);
+      const code = await encodeSigned(base.view, key);
+      if (!code) return Object.assign(base, { signed: false });
+      return { ok: true, view: base.view, code, lines: base.lines, signed: true, id: key.id, created };
+    } catch (e) {
+      return Object.assign(base, { signed: false }); // a browser without the algorithms: the older code still works
+    }
+  }
+  /** The trainer id of this account's key ('' before the first signed code). */
+  const ownId = (p) => (isObj(p.trainer) && isObj(p.trainer.key) && SG().isId(p.trainer.key.id) ? p.trainer.key.id : "");
+
   /** Your own share code: kind 'card', or 'park' with the id of the park. → { ok, view, code, lines } */
   function share(p, kind, parkId) {
     const view = kind === "park" ? snapshot(p, parkId) : card(p);
@@ -489,20 +581,33 @@ G.Park.Trainer = (() => {
 
   // ---------------- the Trainer book ----------------
 
-  const keyOf = (v) => (v.kind === "card" ? `card|${v.name}` : `park|${v.owner}|${v.name}`);
+  /** Who an entry is about: an unsigned code by the name it says; a signed one by the trainer id (the name may change, the key does not). */
+  const nameKey = (v) => (v.kind === "card" ? `card|${v.name}` : `park|${v.owner}|${v.name}`);
+  const idKey = (id, v) => (v.kind === "card" ? `id|${id}|card` : `id|${id}|park|${v.name}`);
+  const keysOf = (d) => (d.signed ? [idKey(d.signed.id, d.view)] : [nameKey(d.view)]); // a signed entry is only ever the same as another of its own trainer id (a name proves nothing)
 
-  /** Keeps a pasted code in the book (a newer one of the same trainer or park replaces the older). → { ok, why?, view, replaced } */
-  function keep(p, input) {
+  /**
+   * Keeps a pasted code in the book (a newer one of the same trainer or park replaces the older: by trainer id for a signed code, which also
+   * replaces an older unsigned code of the same name). A SIGNED code is only kept once verify() said yes: `o.verified` is that answer.
+   * → { ok, why?, view, replaced, signed }
+   */
+  function keep(p, input, o = {}) {
     const r = decode(input);
     if (!r.ok) return r;
+    if (r.signed && !o.verified) return { ok: false, why: "Check the signature first." };
     const t = state(p);
-    const code = encode(r.view);
-    const key = keyOf(r.view);
-    const at = t.book.findIndex((e) => { const d = decode(e.code); return d.ok && keyOf(d.view) === key; });
-    if (at >= 0) t.book.splice(at, 1);
-    t.book.unshift({ code, day: int(p.day, 0, 1e7) });
+    const code = r.signed ? String(input).replace(/\s+/g, "") : encode(r.view);
+    const mine = new Set(r.signed ? [idKey(r.signed.id, r.view), nameKey(r.view)] : [nameKey(r.view)]);
+    let replaced = false;
+    t.book = t.book.filter((e) => {
+      const d = decode(e.code);
+      const same = d.ok && keysOf(d).some((k) => mine.has(k));
+      if (same) replaced = true;
+      return !same;
+    });
+    t.book.unshift(r.signed ? { code, day: int(p.day, 0, 1e7), sid: r.signed.id } : { code, day: int(p.day, 0, 1e7) });
     t.book = t.book.slice(0, L().book);
-    return { ok: true, view: r.view, replaced: at >= 0 };
+    return { ok: true, view: r.view, replaced, signed: !!r.signed };
   }
   /** Takes the entry at `index` out of the book. */
   function forget(p, index) {
@@ -511,9 +616,14 @@ G.Park.Trainer = (() => {
     t.book.splice(+index, 1);
     return { ok: true };
   }
-  /** The book with every code read again: [ { index, day, view } ]. */
+  /** The book with every code read again: [ { index, day, view, code, sid } ] (sid: the trainer id of a signed code, '' for an unsigned one; it is checked when the entry is visited). */
   function book(p) {
-    return state(p).book.map((e, index) => ({ index, day: e.day, view: decode(e.code).view })).filter((e) => e.view);
+    return state(p)
+      .book.map((e, index) => {
+        const d = decode(e.code);
+        return { index, day: e.day, view: d.view, code: e.code, sid: d.signed ? d.signed.id : "" };
+      })
+      .filter((e) => e.view);
   }
 
   // ---------------- repair and merge ----------------
@@ -525,10 +635,10 @@ G.Park.Trainer = (() => {
       if (!isObj(e)) continue;
       const d = decode(e.code);
       if (!d.ok) continue;
-      const key = keyOf(d.view);
-      if (keys.has(key)) continue;
-      keys.add(key);
-      out.push({ code: encode(d.view), day: int(e.day, 0, 1e7) });
+      const ks = keysOf(d);
+      if (ks.some((k) => keys.has(k))) continue;
+      ks.forEach((k) => keys.add(k));
+      out.push(d.signed ? { code: String(e.code).replace(/\s+/g, ""), day: int(e.day, 0, 1e7), sid: d.signed.id } : { code: encode(d.view), day: int(e.day, 0, 1e7) });
       if (out.length >= L().book) break;
     }
     return out;
@@ -546,6 +656,7 @@ G.Park.Trainer = (() => {
       title: titleOf(t.title) ? t.title : "newcomer",
       showcase,
       book: cleanBook(t.book),
+      key: SG().shapeOfKey(t.key), // the account's signing key pair (signing.js), or null; its id is checked when it is used
     };
     if (p.trainer.title !== "newcomer" && !earned(p, p.trainer.title)) p.trainer.title = "newcomer";
     return p.trainer;
@@ -559,6 +670,7 @@ G.Park.Trainer = (() => {
     if (!w.name) w.name = text(l.name, L().name);
     if (!w.motto) w.motto = text(l.motto, L().motto);
     w.book = cleanBook([...w.book, ...(Array.isArray(l.book) ? l.book : [])]);
+    if (!SG().shapeOfKey(w.key)) w.key = SG().shapeOfKey(l.key); // the winner keeps its key; a winner with none takes the other's (one trainer id for the account)
   }
 
   return {
@@ -578,6 +690,11 @@ G.Park.Trainer = (() => {
     moodLabel,
     encode,
     decode,
+    verify,
+    ensureKey,
+    encodeSigned,
+    shareSigned,
+    ownId,
     share,
     keep,
     forget,

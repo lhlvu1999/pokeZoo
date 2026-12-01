@@ -42,7 +42,7 @@ test('config: the limits are sane and every title reads a known fact of the save
 
 test('a new game has a blank profile; sanitize leaves it alone; the version is the current one; an older save gets one and its revision goes up once', () => {
   const p = game();
-  eq(p.trainer, { v: 1, name: '', motto: '', title: 'newcomer', showcase: [], book: [] });
+  eq(p.trainer, { v: 1, name: '', motto: '', title: 'newcomer', showcase: [], book: [], key: null });
   assert.ok(P.VERSION >= 22);
   const q = P.sanitize(clone(p));
   eq(q.trainer, p.trainer);
@@ -214,7 +214,7 @@ test('codes: a mistyped, cut, foreign or oversized text is refused with a plain 
   const flipped = code.slice(0, mid) + (code[mid] === 'A' ? 'B' : 'A') + code.slice(mid + 1);
   assert.match(T.decode(flipped).why, /damaged or cut short/);
   assert.match(T.decode(code.slice(0, -12)).why, /does not look like|damaged/);
-  assert.match(T.decode(code.replace('PPK1', 'PPK2')).why, /different version/);
+  assert.match(T.decode(code.replace('PPK1', 'PPK3')).why, /different version/); // (PPK2 is the signed code: tests/park-signing.test.cjs));
   assert.match(T.decode('hello there').why, /does not look like/);
   assert.match(T.decode('PPK1-' + 'A'.repeat(C.LIMITS.code) + '-00000000').why, /too long/);
   assert.match(T.decode(wrap({ v: 1, kind: 'bag' })).why, /not a trainer card or a park snapshot/);

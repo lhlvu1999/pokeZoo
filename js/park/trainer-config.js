@@ -19,7 +19,7 @@ G.Park.TrainerConfig = (() => {
     buildings: 12,
     decorTop: 5, // the most placed kinds of decoration a snapshot lists
     book: 8, // cards and snapshots kept in the Trainer book
-    code: 3000, // characters of a share code (a code of this game is about 1,500 at most)
+    code: 3400, // characters of a share code (a PPK1 code is about 1,500 at most; a signed PPK2 one adds about 190)
     level: 100,
   };
 
@@ -47,5 +47,5 @@ G.Park.TrainerConfig = (() => {
   const TITLE_BY_ID = {};
   for (const t of TITLES) TITLE_BY_ID[t.id] = t;
 
-  return { LIMITS, FACTS, TITLES, TITLE_BY_ID, PREFIX: "PPK1", VERSION: 1 };
+  return { LIMITS, FACTS, TITLES, TITLE_BY_ID, PREFIX: "PPK1", PREFIX2: "PPK2", VERSION: 1 };
 })();

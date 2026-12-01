@@ -60,6 +60,11 @@ async function boot(o = {}) {
     virtualConsole: vc,
     beforeParse(w) {
       if (o.lang) Object.defineProperty(w.navigator, 'languages', { get: () => [o.lang] }); // the player's language (js/core/locales.js reads it)
+      if (!o.noCrypto) {
+        // jsdom has no WebCrypto: the page signs and verifies trainer codes with the platform's own (signing.js)
+        Object.defineProperty(w, 'crypto', { value: require('node:crypto').webcrypto, configurable: true });
+        if (!w.TextEncoder) w.TextEncoder = TextEncoder;
+      }
       w.HTMLCanvasElement.prototype.getContext = function () {
         if (!this.__c) {
           this.__c = ctxStub();

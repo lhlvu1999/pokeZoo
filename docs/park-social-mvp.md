@@ -1,6 +1,6 @@
 # Pokémon Park: social MVP (visits), plan only
 
-Status: **Tier 0 is built** (the read-only Visit screen, below); **Tier 1 (signed codes) is optional and not built; Tier 2 is blocked on a hosting decision by Bruce.** There is no fake backend, and the client has **no social hooks that talk to any server**. What the park already has (offline trainer codes) is listed first, because the first tier of the MVP needs no server at all.
+Status: **Tier 0 (the read-only Visit screen) and Tier 1 (signed codes) are built; Tier 2 is blocked on a hosting decision by Bruce.** There is no fake backend, and the client has **no social hooks that talk to any server**. What the park already has (offline trainer codes) is listed first, because the first tier of the MVP needs no server at all.
 
 The rules of the project apply: Firebase project `pokesurvivor-free` only (normal authentication, **never** Identity Platform), Cloudflare only for the domain (no Worker, no TURN), nothing paid (see `CLAUDE.md`). A park visit is **read-only**: nobody can change, take from, or send anything to another player's park.
 
@@ -22,7 +22,22 @@ Built in `js/park/trainer.js` (`visit(view)`, pure) and `js/ui/park-trainer-ui.j
 - All work is local: decode, render, close. **Zero network calls**, so it can ship without any hosting decision.
 - Risks to cover with tests: the same whitelist as today, size limits (the code length, residents shown), no `innerHTML` of code content, no change of the viewer's save.
 
-### Tier 1: signed codes (no server, no cost)
+### Tier 1: signed codes (no server, no cost): BUILT
+
+**What shipped** (`js/park/signing.js`, `js/park/trainer.js`, `js/ui/park-trainer-ui.js`; tests `tests/park-signing.test.cjs` and the signed-code tests of `tests/park-trainer-ui.test.cjs`):
+
+- **Code format** `PPK2-<base64url payload>-<trainer id>-<base64url signature>`. The payload is the JSON `{ "v": 2, "a": "e" | "p", "k": <public key>, "w": <the card or park view> }`; the signature (64 bytes, 86 characters, for both algorithms) is over `"PPK2\n" + payload`, so a signature made for anything else is never a valid code. The code limit went from 3,000 to 3,400 characters. `PPK1` codes still read and are shown as **unsigned**.
+- **Algorithms:** Ed25519 where the browser has it, ECDSA P-256 (SHA-256, the raw r||s form) where it does not, through `crypto.subtle` only. A page without WebCrypto still shares the unsigned code and says so.
+- **Key pair:** one per account, made the first time a signed code is shared and kept in the park save as `p.trainer.key = { a, k, jwk, id }` (the private key as a JWK with only the fields of its curve). The save is version 24; sanitize drops a key that is not whole (wrong lengths, markup, another curve, a bad id), and a key whose id does not match its public key is replaced when it is used. In a merge the winner keeps its key and a winner without one takes the other's.
+- **Trainer id:** 10 characters of Crockford base32 (no i, l, o, u) of the SHA-256 of `"ppk2|<a>|<raw public key>"`, shown as `xxxxx-xxxxx`. The same key is always the same id, whatever the name or the park; the card and every park of an account share it.
+- **Verification** (`Trainer.verify`): `decode()` of a PPK2 code reads its shape only (it is never trusted by itself); `verify` recomputes the id from the key and checks the signature. It runs on **Look at a code**, on **Open** and **Visit** of a book entry (again every time), and before **Keep** (Keep refuses a signed code that was not verified). A code that fails is **not shown at all**: no view, no Keep, no Visit. A browser that cannot check signatures refuses a signed code with that reason rather than showing it unchecked.
+- **The Trainer book** keeps a signed entry by its trainer id: a newer signed code of the same id replaces the older whatever the name, a different trainer with the same name is a separate entry (a name proves nothing), and a signed code also replaces an older unsigned code of that name; an unsigned code never replaces a signed entry. Book rows say "Signed"; the Visit screen says "Signed by trainer xxxxx-xxxxx" or "Unsigned code".
+- **Screens:** Share shows the signed code (made in the background, "Making your signed code…") with your trainer id and the sentence that it only changes if you lose your save; Look shows "Checking the signature…" and then the id and what a signature does and does not prove.
+- **No server:** the three modules contain no network call (a test reads their source), and a visit still makes none.
+
+What it does not do, as planned: it does not make a park honest (a player can sign a flattering snapshot), there is no revocation (a lost key is a new id and old codes stay valid), and there is no mute list yet (that belongs with Tier 2's moderation).
+
+The text below is the plan it implements.
 
 Goal: a code that cannot be altered after it was made, and a **trainer id** that stays the same for the same player, so a book entry can be updated ("the newer code of the same trainer") and a trainer can be muted.
 

@@ -60,6 +60,7 @@ const FILES = [
   'js/park/projects-config.js',
   'js/park/projects.js',
   'js/park/trainer-config.js',
+  'js/park/signing.js',
   'js/park/trainer.js',
   'js/park/art-reduce.js',
   'js/park/art.js',
@@ -104,6 +105,10 @@ function boot(o = {}) {
     console,
     Math,
     Date,
+    // WebCrypto for the signed codes (signing.js); o.noCrypto leaves the page without it, as an old browser is
+    ...(o.noCrypto ? {} : { crypto: require('node:crypto').webcrypto }),
+    TextEncoder,
+    TextDecoder,
     navigator: { language: 'en-US', onLine: true },
     location: { protocol: 'file:', hostname: '', search: o.search != null ? o.search : o.dev ? '?dev' : '' },
     localStorage: {

@@ -108,14 +108,27 @@ test('on show: a Pokémon is added and taken off by its button, at most three, a
   t.close();
 });
 
-test('share: the card and each park show their view and a code; the code is the real one; Copy and Save picture work or say why not', opts, async () => {
+/** Waits for the signed code of the Share card (it is made in the background). */
+const signedCode = async t => {
+  for (let i = 0; i < 100 && !t.q('#pk-tcode'); i++) await wait(20);
+  return t.q('#pk-tcode');
+};
+
+test('share: the card and each park show their view and a SIGNED code; the code is the real one; Copy and Save picture work or say why not', opts, async () => {
   const t = await game();
   openTrainer(t);
+  assert.match(live(t).querySelector('#pk-tshare [data-signing]').textContent, /Making your signed code/);
+  await signedCode(t);
   const code = () => t.q('#pk-tcode').value;
-  assert.equal(code(), t.T.share(t.p, 'card').code);
+  assert.match(code(), /^PPK2-/);
+  assert.deepEqual(JSON.parse(JSON.stringify(t.T.decode(code()).view)), JSON.parse(JSON.stringify(t.T.share(t.p, 'card').view)), 'the same card');
+  assert.equal((await t.T.verify(t.T.decode(code()))).ok, true);
+  assert.match(live(t).querySelector('#pk-tshare [data-signed="yes"]').textContent, /Signed with your trainer id/);
   assert.equal(t.q('#pk-tcode').readOnly, true);
+  assert.ok(t.p.trainer.key, 'the key pair was made and is part of the save');
   const pid = t.p.parks[0].id;
   t.click(t.q(`#pk-tshare [data-act="trainer-sel"][data-id="${pid}"]`));
+  await signedCode(t);
   assert.ok(live(t).querySelector('#pk-tshare [data-view="park"]'), 'the snapshot of the park');
   assert.equal(t.T.decode(code()).view.kind, 'park');
   assert.equal(t.q(`#pk-tshare [data-act="trainer-sel"][data-id="${pid}"]`).getAttribute('aria-pressed'), 'true');
@@ -344,6 +357,145 @@ test('a visit never turns a stranger\'s text into markup, and a code with nobody
   t.click(live(t).querySelector('[data-act="trainer-look"]'));
   t.click(live(t).querySelector('[data-act="trainer-visit"]'));
   assert.match(visitPopup(t).textContent, /Nobody is out to meet you today\./);
+  assert.equal(t.errors.length, 0, t.errors.join('\n'));
+  t.close();
+});
+
+// ---------------- signed codes in the screens (F-SOC tier 1) ----------------
+
+/** A signed code of another trainer, made with the platform's own WebCrypto. */
+async function theirSigned(t, name = 'Misty', kind = 'card') {
+  const other = t.P.create(25, 'Calm');
+  t.T.setProfile(other, { name, motto: 'Water first' });
+  const r = await t.T.shareSigned(other, kind, other.parks[0].id);
+  return { code: r.code, id: r.id, other };
+}
+const splitSigned = code => {
+  const m = /^(PPK2)-(.+)-([0-9a-hjkmnp-tv-z]{10})-([A-Za-z0-9_-]{86})$/.exec(code);
+  return [m[1], m[2], m[3], m[4]];
+};
+const lookAt = async (t, code) => {
+  type(t, 'pk-timport', code);
+  t.click(live(t).querySelector('[data-act="trainer-look"]'));
+};
+const settle = async (t, sel) => {
+  for (let i = 0; i < 100 && !t.q(sel); i++) await wait(20);
+  return t.q(sel);
+};
+
+test('Look at a signed code: it says it is checking, then shows the view with the trainer id; Keep and Visit only after that; the book remembers the id', opts, async () => {
+  const t = await game();
+  const { code, id } = await theirSigned(t);
+  openTrainer(t);
+  await lookAt(t, code);
+  assert.ok(live(t).querySelector('#pk-tlook [data-trust="checking"]') || live(t).querySelector('#pk-tlook [data-trust="ok"]'), 'the check starts at once');
+  const ok = await settle(t, '#pk-tlook [data-trust="ok"]');
+  assert.ok(ok, 'the signature checked out');
+  assert.match(ok.textContent, new RegExp('Signed by trainer ' + id.slice(0, 5) + '-' + id.slice(5)));
+  assert.match(ok.textContent, /does not prove that the park is honest/);
+  assert.ok(live(t).querySelector('#pk-tlook [data-view="card"]'), 'the view is shown only now');
+  const before = JSON.stringify({ ...t.p, rev: undefined, trainer: undefined });
+  t.click(live(t).querySelector('#pk-tlook [data-act="trainer-keep"]'));
+  assert.deepEqual(Array.from(t.T.book(t.p), e => e.sid), [id]);
+  assert.equal(JSON.stringify({ ...t.p, rev: undefined, trainer: undefined }), before);
+  t.ui.render();
+  assert.match(live(t).querySelector('#pk-tbook').textContent, /Signed/);
+  t.click(live(t).querySelector('#pk-tbook [data-act="trainer-visit"]'));
+  const v = await settle(t, '.pk-pop:not(.under) .pk-visit');
+  assert.ok(v, 'the book entry was checked again and opens');
+  assert.equal(v.querySelector('[data-visit-trust]').dataset.visitTrust, 'signed');
+  assert.match(v.querySelector('[data-visit-trust]').textContent, new RegExp(id.slice(0, 5) + '-' + id.slice(5)));
+  assert.equal(t.errors.length, 0, t.errors.join('\n'));
+  t.close();
+});
+
+test('a TAMPERED signed code is never shown: not the view, not Keep, not Visit; a signed code that was damaged in the book does not open either', opts, async () => {
+  const t = await game();
+  const { code } = await theirSigned(t);
+  const [, payload, id, sig] = splitSigned(code);
+  const raw = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  raw.w.name = 'Eve';
+  const forged = `PPK2-${Buffer.from(JSON.stringify(raw)).toString('base64url')}-${id}-${sig}`;
+  openTrainer(t);
+  await lookAt(t, forged);
+  const bad = await settle(t, '#pk-tlook [role="alert"]');
+  assert.match(bad.textContent, /changed after it was made/);
+  assert.equal(live(t).querySelector('#pk-tlook [data-view]'), null, 'nothing of the forged code is shown');
+  assert.equal(live(t).querySelector('#pk-tlook [data-act="trainer-keep"]'), null);
+  assert.equal(live(t).querySelector('#pk-tlook [data-act="trainer-visit"]'), null);
+  assert.deepEqual(Array.from(t.p.trainer.book), []);
+  // a code that was good, kept, then edited in the save: the book shows it, but Visit and Open check it again and refuse
+  const good = await theirSigned(t, 'Brock');
+  assert.ok(t.T.keep(t.p, good.code, { verified: true }).ok);
+  const e = t.p.trainer.book[0];
+  const gp = splitSigned(good.code);
+  const gr = JSON.parse(Buffer.from(gp[1], 'base64url').toString('utf8'));
+  gr.w.rank = 40;
+  e.code = `PPK2-${Buffer.from(JSON.stringify(gr)).toString('base64url')}-${gp[2]}-${gp[3]}`;
+  t.ui.render();
+  t.click(live(t).querySelector('#pk-tbook [data-act="trainer-visit"]'));
+  await wait(150);
+  assert.equal(t.q('.pk-pop:not(.under) .pk-visit'), null, 'no visit of a changed code');
+  assert.ok(t.toasts.some(m => /changed after it was made/.test(m)));
+  t.click(live(t).querySelector('#pk-tbook [data-act="trainer-open"]'));
+  assert.ok(await settle(t, '#pk-tlook [role="alert"]'));
+  assert.equal(live(t).querySelector('#pk-tlook [data-view]'), null);
+  assert.equal(t.errors.length, 0, t.errors.join('\n'));
+  t.close();
+});
+
+test('an unsigned older code is still read, marked as unsigned, and its Visit says so', opts, async () => {
+  const t = await game();
+  const other = t.P.create(25, 'Calm');
+  t.T.setProfile(other, { name: 'Old' });
+  openTrainer(t);
+  await lookAt(t, t.T.share(other, 'card').code);
+  const un = live(t).querySelector('#pk-tlook [data-trust="unsigned"]');
+  assert.ok(un, 'at once, with no check');
+  assert.match(un.textContent, /Unsigned code/);
+  assert.ok(live(t).querySelector('#pk-tlook [data-view="card"]'));
+  t.click(live(t).querySelector('#pk-tlook [data-act="trainer-visit"]'));
+  assert.equal(visitPopup(t).querySelector('[data-visit-trust]').dataset.visitTrust, 'unsigned');
+  assert.equal(t.errors.length, 0, t.errors.join('\n'));
+  t.close();
+});
+
+test('where the page has no WebCrypto: Share gives the unsigned code and says so, and a signed code is refused with the reason', opts, async () => {
+  const t = await bootClean({ noCrypto: true });
+  t.toasts = [];
+  t.P = t.G.Park;
+  t.T = t.P.Trainer;
+  t.p = t.park();
+  t.ui.trainer.reset();
+  assert.equal(t.P.Signing.available(), false);
+  openTrainer(t);
+  assert.match(t.q('#pk-tcode').value, /^PPK1-/);
+  assert.match(live(t).querySelector('#pk-tshare [data-signed="no"]').textContent, /Signatures are not available in this browser/);
+  const withKey = t.G.Park.Trainer.codec; // (a code signed elsewhere is made by a second page below)
+  assert.ok(withKey);
+  const signer = await game();
+  const { code } = await theirSigned(signer);
+  signer.close();
+  await lookAt(t, code);
+  const bad = await settle(t, '#pk-tlook [role="alert"]');
+  assert.match(bad.textContent, /cannot check signatures/);
+  assert.equal(live(t).querySelector('#pk-tlook [data-view]'), null);
+  assert.equal(t.errors.length, 0, t.errors.join('\n'));
+  t.close();
+});
+
+test('the key pair is saved with the park: the trainer id stays the same after a reload and in a second Share', opts, async () => {
+  const t = await game();
+  openTrainer(t);
+  await signedCode(t);
+  const id1 = t.T.ownId(t.p);
+  assert.ok(id1);
+  const back = t.P.sanitize(JSON.parse(JSON.stringify(t.p)));
+  assert.equal(t.T.ownId(back), id1);
+  t.click(t.q(`#pk-tshare [data-act="trainer-sel"][data-id="${t.p.parks[0].id}"]`));
+  await signedCode(t);
+  assert.equal(t.T.ownId(t.p), id1, 'one trainer id for the card and the parks');
+  assert.match(live(t).querySelector('#pk-tshare [data-signed="yes"]').textContent, new RegExp(id1.slice(0, 5) + '-' + id1.slice(5)));
   assert.equal(t.errors.length, 0, t.errors.join('\n'));
   t.close();
 });

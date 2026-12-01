@@ -5,6 +5,9 @@
  * VISIT: a stranger's card or park (from Look at a code or the book) opens a read-only "visit" popup on top: a stage with the Pokémon the owner shows, the
  * plate, the numbers and the park's buildings and mood, drawn from the code alone (trainer.js visit()). It has no button that changes anything, and it
  * never touches the visitor's save. No server is involved (docs/park-social-mvp.md, Tier 0).
+ * SIGNED CODES (tier 1, signing.js): Share shows your code SIGNED (PPK2, with your trainer id; the key pair is made at the first one and saved with
+ * the park); Look and Open check the signature before anything of a signed code is shown, Keep and Visit only work on a code that checked out, and a
+ * code that fails the check is not shown at all. Unsigned PPK1 codes still read, marked as unsigned. No server is involved.
  * park-ui.js routes the clicks (`handles` / `act`). Every text that comes from a code is HTML-escaped before it is shown.
  */
 G.ParkTrainerUI = (() => {
@@ -15,7 +18,10 @@ G.ParkTrainerUI = (() => {
   let look = null; // { view, code } or { why }: the last code read in "Look at a code"
   let note = ""; // why the last profile edit was refused
   let copied = "";
-  let visiting = null; // the view of the visit popup (a clean view of a code), or null
+  let visiting = null; // { view, sid } of the visit popup (a clean view of a code and the trainer id that signed it, or ''), or null
+  let signedCodes = {}; // what Share shows by selection: { vjson, code, id, signed } (the code signed for exactly that view)
+  let signingNow = {}; // selections being signed
+  let lookToken = 0; // a newer look makes an older check's answer stale
 
   function init(helpers) {
     u = helpers;
@@ -27,6 +33,9 @@ G.ParkTrainerUI = (() => {
     note = "";
     copied = "";
     visiting = null;
+    signedCodes = {};
+    signingNow = {};
+    lookToken++;
   };
 
   // ---------------- views ----------------
@@ -82,7 +91,8 @@ G.ParkTrainerUI = (() => {
   // ---------------- the visit (read-only) ----------------
 
   /** The visit of a view: a stage with the shown Pokémon, the plate, the numbers. Everything comes from `T().visit(view)`; nothing here can change a save. */
-  function visitHtml(view) {
+  function visitHtml(vis) {
+    const view = vis && vis.view;
     const m = T().visit(view);
     if (!m) return `<p class="pk-muted">There is nothing to visit.</p>`;
     const look = m.kind === "park" ? (P.Biomes.get(m.park.biome) || {}).look : null;
@@ -109,6 +119,7 @@ G.ParkTrainerUI = (() => {
     const shown = m.highlights.length ? `<h4>${m.kind === "card" ? "Shown by " + esc(m.name) : "Residents you can meet"}</h4>` : "";
     return `<div class="pk-visit" data-visit="${m.kind}">
       <p class="pk-vro" role="note"><b>Read-only visit.</b> You can only look. Nothing here can be changed, taken or sent, and your own game is not touched.</p>
+      <p class="pk-muted" data-visit-trust="${vis.sid ? "signed" : "unsigned"}">${vis.sid ? `<span class="pk-chip ok">Signed by trainer <span translate="no">${esc(P.Signing.showId(vis.sid))}</span></span>` : `<span class="pk-chip">Unsigned code</span> An older kind of code: anyone could have written it.`}</p>
       ${stage}
       <div class="pk-card pk-tcard">${who}
         <div class="pk-res">${m.stats.map(([k, n]) => stat(k, n)).join("")}</div>
@@ -158,9 +169,38 @@ G.ParkTrainerUI = (() => {
       }</div></div>`;
   }
 
+  /**
+   * The code Share shows for the selection: the SIGNED one made for exactly this view (it is made in the background the first time and after every
+   * change of the view), else the unsigned older code while the browser cannot sign. → { r (the share result), code, signed, id, pending }
+   */
+  function sharing(p) {
+    const r = T().share(p, sel === "card" ? "card" : "park", sel);
+    if (!r.ok) return { r, code: "", signed: false, id: "", pending: false };
+    if (!P.Signing || !P.Signing.available()) return { r, code: r.code, signed: false, id: "", pending: false };
+    const vjson = JSON.stringify(r.view);
+    const have = signedCodes[sel];
+    if (have && have.vjson === vjson) return { r, code: have.code, signed: have.signed, id: have.id, pending: false };
+    if (!signingNow[sel]) {
+      const mine = sel;
+      signingNow[mine] = true;
+      T()
+        .shareSigned(p, mine === "card" ? "card" : "park", mine)
+        .then((res) => {
+          delete signingNow[mine];
+          if (!res.ok) return;
+          signedCodes[mine] = { vjson: JSON.stringify(res.view), code: res.code, id: res.id || "", signed: !!res.signed };
+          if (res.created) u.changed(); // a new key pair is part of the save
+          else u.render();
+        })
+        .catch(() => delete signingNow[mine]);
+    }
+    return { r, code: "", signed: false, id: "", pending: true };
+  }
+
   function shareCard(p) {
     if (sel !== "card" && !p.parks.some((k) => k.id === sel)) sel = "card";
-    const r = T().share(p, sel === "card" ? "card" : "park", sel);
+    const sh = sharing(p);
+    const r = sh.r;
     const chips = [`<button type="button" class="btn small ${sel === "card" ? "gold" : "ghost"}" data-act="trainer-sel" data-id="card" aria-pressed="${sel === "card"}">Trainer card</button>`]
       .concat(
         p.parks.map(
@@ -174,20 +214,40 @@ G.ParkTrainerUI = (() => {
       <div class="pk-ttitles" role="group" aria-label="What to share">${chips}</div>
       ${r.ok ? viewHtml(r.view) : ""}
       ${
-        r.ok
-          ? `<label for="pk-tcode" class="pk-nick-l">Code</label>
-        <textarea id="pk-tcode" class="field pk-tcode" readonly rows="4" spellcheck="false" aria-describedby="pk-tcopied">${esc(r.code)}</textarea>
+        r.ok && sh.pending
+          ? `<p class="pk-muted" data-signing role="status">Making your signed code…</p>
+        <div class="pk-actions"><button type="button" class="btn small ghost" data-act="trainer-image">Save picture</button></div>`
+          : r.ok
+            ? `<label for="pk-tcode" class="pk-nick-l">Code</label>
+        <textarea id="pk-tcode" class="field pk-tcode" readonly rows="4" spellcheck="false" aria-describedby="pk-tcopied">${esc(sh.code)}</textarea>
+        <p class="pk-muted" data-signed="${sh.signed ? "yes" : "no"}">${
+          sh.signed
+            ? `Signed with your trainer id <b translate="no">${esc(P.Signing.showId(sh.id))}</b>. The same id is on every code you share, and it changes only if you lose your save.`
+            : "Signatures are not available in this browser: this code is unsigned."
+        }</p>
         <div class="pk-actions"><button type="button" class="btn small" data-act="trainer-copy">Copy code</button>
           <button type="button" class="btn small ghost" data-act="trainer-image">Save picture</button></div>
         <p class="pk-muted" id="pk-tcopied" role="status">${esc(copied)}</p>`
-          : `<p class="pk-muted">${esc(r.why || "")}</p>`
+            : `<p class="pk-muted">${esc(r.why || "")}</p>`
       }</div>`;
   }
+
+  /** The chip that says what is known about the maker of a code. */
+  const trustHtml = (l) =>
+    l.trust === "checking"
+      ? `<p class="pk-muted" data-trust="checking" role="status">Checking the signature…</p>`
+      : l.trust === "ok"
+        ? `<p class="pk-muted" data-trust="ok"><span class="pk-chip ok">Signed by trainer <span translate="no">${esc(P.Signing.showId(l.sid))}</span></span> The signature is good, so the code was made by this trainer and was not changed. It does not prove that the park is honest.</p>`
+        : `<p class="pk-muted" data-trust="unsigned"><span class="pk-chip">Unsigned code</span> An older kind of code: anyone could have written it.</p>`;
 
   function lookCard() {
     const res = look
       ? look.view
-        ? `${viewHtml(look.view)}<div class="pk-actions"><button type="button" class="btn small gold" data-act="trainer-visit" data-id="look">Visit</button><button type="button" class="btn small" data-act="trainer-keep">Keep in my book</button></div>`
+        ? `${look.trust === "checking" ? "" : viewHtml(look.view)}${trustHtml(look)}${
+            look.trust === "checking"
+              ? ""
+              : `<div class="pk-actions"><button type="button" class="btn small gold" data-act="trainer-visit" data-id="look">Visit</button><button type="button" class="btn small" data-act="trainer-keep">Keep in my book</button></div>`
+          }`
         : `<p class="pk-nick-err" role="alert">${esc(look.why)}</p>`
       : "";
     return `<div class="pk-card" id="pk-tlook"><h3>Look at a code</h3>
@@ -209,6 +269,7 @@ G.ParkTrainerUI = (() => {
                 const v = e.view;
                 const what = v.kind === "card" ? `${esc(v.name)} · rank ${v.rank}, ${v.counts.owned} species` : `${esc(v.name)} · ${esc(P.Biomes.get(v.biome).name)} park of ${esc(v.owner)}`;
                 return `<li class="pk-tbook-row" data-index="${e.index}"><span class="grow">${what} <span class="pk-muted">kept on park day ${e.day}</span></span>
+                  ${e.sid ? `<span class="pk-chip ok" title="Signed by trainer ${esc(P.Signing.showId(e.sid))}">Signed</span>` : ""}
                   <button type="button" class="btn small gold" data-act="trainer-visit" data-id="${e.index}">Visit</button>
                   <button type="button" class="btn small" data-act="trainer-open" data-id="${e.index}">Open</button>
                   <button type="button" class="btn small ghost" data-act="trainer-forget" data-id="${e.index}" aria-label="Remove ${what.replace(/<[^>]*>/g, "")} from the book">Remove</button></li>`;
@@ -332,6 +393,32 @@ G.ParkTrainerUI = (() => {
 
   // ---------------- clicks ----------------
 
+  /**
+   * Shows a decoded code in "Look at a code": an unsigned one at once; a SIGNED one only after its signature checked out (until then a
+   * "Checking…" line, and a code that fails is never shown). `code` is the text to keep (null: the one that was pasted).
+   */
+  function openCode(d, code) {
+    const mine = ++lookToken;
+    if (!d.ok) {
+      look = { why: d.why };
+      return u.render();
+    }
+    if (!d.signed) {
+      look = { view: d.view, code: code || T().encode(d.view), trust: "unsigned", sid: "" };
+      return u.render();
+    }
+    const text = (code || value("pk-timport")).replace(/\s+/g, "");
+    look = { view: d.view, code: text, trust: "checking", sid: d.signed.id };
+    u.render();
+    return T()
+      .verify(d)
+      .then((v) => {
+        if (mine !== lookToken) return; // another code was looked at meanwhile
+        look = v.ok ? { view: d.view, code: text, trust: "ok", sid: v.id } : { why: v.why };
+        u.render();
+      });
+  }
+
   const ACTS = new Set(["trainer-visit", "trainer-save", "trainer-title", "trainer-show", "trainer-sel", "trainer-copy", "trainer-image", "trainer-look", "trainer-keep", "trainer-open", "trainer-forget"]);
   const handles = (a) => ACTS.has(a);
   const value = (id) => {
@@ -365,36 +452,48 @@ G.ParkTrainerUI = (() => {
         copied = "";
         return u.render();
       case "trainer-copy": {
-        const r = T().share(p, sel === "card" ? "card" : "park", sel);
-        return r.ok ? copyCode(r.code) : u.toast(r.why);
+        const sh = sharing(p); // the signed code when it is ready, else the unsigned one
+        return sh.r.ok && sh.code ? copyCode(sh.code) : u.toast(sh.r.why || "Your signed code is being made.");
       }
       case "trainer-image": {
         const r = T().share(p, sel === "card" ? "card" : "park", sel);
         return r.ok ? savePicture(r.view) : u.toast(r.why);
       }
-      case "trainer-look": {
-        const d = T().decode(value("pk-timport"));
-        look = d.ok ? { view: d.view, code: T().encode(d.view) } : { why: d.why };
-        return u.render();
-      }
+      case "trainer-look":
+        return openCode(T().decode(value("pk-timport")), null);
       case "trainer-keep": {
-        if (!look || !look.view) return;
-        const r = T().keep(p, look.code);
+        if (!look || !look.view || look.trust === "checking") return;
+        const r = T().keep(p, look.code, { verified: look.trust === "ok" });
         if (!r.ok) return u.toast(r.why);
         u.toast(r.replaced ? "Updated in your book." : "Kept in your book.");
         return u.changed();
       }
       case "trainer-visit": {
-        // from the code just read ('look') or an entry of the book: the view is a clean copy of what the code said, kept only while the popup is open
-        const view = id === "look" ? look && look.view : (T().book(p).find((x) => String(x.index) === String(id)) || {}).view;
-        if (!view) return;
-        visiting = JSON.parse(JSON.stringify(view));
-        return u.push("visit");
+        // from the code just read ('look', already checked) or an entry of the book (a signed one is checked again now): the view is a clean copy of
+        // what the code said, kept only while the popup is open
+        if (id === "look") {
+          if (!look || !look.view || look.trust === "checking") return;
+          visiting = { view: JSON.parse(JSON.stringify(look.view)), sid: look.trust === "ok" ? look.sid : "" };
+          return u.push("visit");
+        }
+        const e = T().book(p).find((x) => String(x.index) === String(id));
+        if (!e) return;
+        if (!e.sid) {
+          visiting = { view: JSON.parse(JSON.stringify(e.view)), sid: "" };
+          return u.push("visit");
+        }
+        return T()
+          .verify(T().decode(e.code))
+          .then((v) => {
+            if (!v.ok) return u.toast(v.why);
+            visiting = { view: JSON.parse(JSON.stringify(e.view)), sid: v.signed ? v.id : "" };
+            u.push("visit");
+          });
       }
       case "trainer-open": {
         const e = T().book(p).find((x) => String(x.index) === String(id));
-        if (e) look = { view: e.view, code: T().encode(e.view) };
-        return u.render();
+        if (e) openCode(T().decode(e.code), e.code);
+        return;
       }
       case "trainer-forget": {
         const r = T().forget(p, id);

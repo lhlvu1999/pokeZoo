@@ -116,9 +116,9 @@ The golden snapshot of `park-research.test.cjs` was re-recorded once (the walk's
 | --- | --- |
 | F-SOC Tier 0: the read-only Visit of a trainer code | **Done** (Visit on "Look at a code" and on every Trainer-book row; `trainer.visit`, `tests/park-trainer-ui.test.cjs`; no server, no write to the visitor's save) |
 | F-I18N slice 2: achievements and the walk's own texts | **Done** (`lang-park-08.js` walk, `lang-park-09.js` achievements, `lang-park-10.js` Visit; `tests/park-i18n-walk.test.cjs` reads the game's own tables) |
-| F-SOC Tier 1: signed codes (Ed25519 / ECDSA, `PPK2`, trainer id, no server) | Optional next; plan in `docs/park-social-mvp.md` |
+| F-SOC Tier 1: signed codes (Ed25519 / ECDSA, `PPK2`, trainer id, no server) | **Done** (`js/park/signing.js`, `trainer.js`, `park-trainer-ui.js`; `tests/park-signing.test.cjs`; park save version 24; what shipped is in `docs/park-social-mvp.md`) |
 | F-SOC Tier 2: published parks, visits by trainer id | **Blocked** on Bruce's hosting decision (Firestore free plan, rules, privacy line, reports, kill switch) |
-| F-I18N slice 3: the partner's dialogue (572 lines in `dialogue-config.js` `VOICES` plus five small tables) | Open. A mechanical extract is possible (plain data); needs a tone pass per language |
-| F-I18N slice 3: the legend trails' stories (about 450 long strings), the catch help panel (about 130 sentences), the park guide lines (about 30) | Open (sizes and method in `docs/park-i18n.md`) |
+| F-I18N slice 3: the legend trails, the catch help panel, the guide lines | **Done** (`lang-park-11..14.js`, `tools/park_extract.cjs`, `tests/park-i18n-data.test.cjs`) |
+| F-I18N slice 4: the partner's dialogue | Open: **432 unique lines** (`node tools/park_extract.cjs dialogue`); needs a tone pass per language (five personalities x bond tiers) |
 | F-BIO: more biomes | Open; needs art, pools and trails scoped first |
 | Playtest of Phases 1 to 5 (levers, night look, pack odds, languages on a phone) | Open; `docs/park-playtest-checklist.md` |
