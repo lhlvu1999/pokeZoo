@@ -4487,8 +4487,10 @@ async function main() {
           const first = await go();
           await sleep(1500);
           if (!first.tips || first.seen) throw new Error("the first walk should start with the strip on and the flag unset: " + JSON.stringify(first));
-          await ev(() => G.Explore.Team.press("tipsOff"));
-          for (let i = 0; i < 24 && (await ev(() => G.Park.ExploreHost.session.tips)); i++) await sleep(250); // (the press is read by the next frame)
+          for (let i = 0; i < 24 && (await ev(() => G.Park.ExploreHost.session.tips)); i++) {
+            if (i % 6 === 0) await ev(() => G.Explore.Team.press("tipsOff")); // (the press is read by the next frame; asked again if that frame was missed)
+            await sleep(250);
+          }
           const after = await ev(() => ({ tips: !!G.Park.ExploreHost.session.tips, seen: !!G.ParkUI.park.flags.walk_tips_seen }));
           if (after.tips || !after.seen) throw new Error("a tap should hide the strip and save the flag: " + JSON.stringify(after));
           await ev(() => { G.Park.ExploreHost.leave(); }); // (a walk on screen is left and saved: recall() only handles a saved one)
@@ -4521,7 +4523,11 @@ async function main() {
               if (!r.ok) throw new Error(r.why);
               G.Park.Residents.setAway(p.expedition.team);
               await G.Park.ExploreHost.begin();
-              const s = G.Park.ExploreHost.session;
+              let s = G.Park.ExploreHost.session;
+              for (let i = 0; i < 40 && !(s && s.obj && s.rules); i++) {
+                await new Promise((res) => setTimeout(res, 100));
+                s = G.Park.ExploreHost.session;
+              }
               const o = G.Explore.Objectives.list(s).find((x) => x.id === "sighting");
               return { lead: !!(s.rules && s.rules.lead), obj: o ? { title: o.title, optional: o.optional } : null, rare: (s.rules.rarePool || []).length, pool: s.rules.wildPool.filter((x) => x.tier === "rare" || x.tier === "vrare").length };
             }, lead);

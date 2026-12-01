@@ -308,6 +308,7 @@ G.DB = (() => {
       if (r.park && loser && G.Park && G.Park.Staff && G.Park.Staff.mergeInto) G.Park.Staff.mergeInto(r.park, loser);
       if (r.park && loser && G.Park && G.Park.Seasons && G.Park.Seasons.mergeInto) G.Park.Seasons.mergeInto(r.park, loser);
       if (r.park && loser && G.Park && G.Park.Goals && G.Park.Goals.mergeInto) G.Park.Goals.mergeInto(r.park, loser);
+      if (r.park && loser && G.Park && G.Park.Projects && G.Park.Projects.mergeInto) G.Park.Projects.mergeInto(r.park, loser); // the higher stages (charged in coins and research)
       if (r.park && loser && G.Park && G.Park.Facilities && G.Park.Facilities.mergeInto) G.Park.Facilities.mergeInto(r.park, loser); // the higher Training Yard levels (charged in research)
       if (r.park && loser && G.Park && G.Park.Trainer && G.Park.Trainer.mergeInto) G.Park.Trainer.mergeInto(r.park, loser);
     }

@@ -1331,6 +1331,16 @@ A second, shorter rhythm beside the visitor requests (8.2) and the seasonal spot
 - **The reward.** Finding the lead pays **6 research and half a reputation and one more clue** for that species, at most **two trips a local day** (12 research and 1 reputation at most): a lead is a reason to choose a trip, not a way to farm. Not finding it pays nothing and costs nothing; the report says what happened (`r.lead`). The day's count is `p.goals.lead = { d, n }` (repaired on load, merged: a lead paid on the other device counts today).
 - **Never with a guardian trip** (9.3): a legend trail is its own trip.
 
+**Prestige projects (rank 5, World Sanctuary).** The sink after the mythical trails (8.3: "endgame projects, prestige goals"). Files: `js/park/projects-config.js`, `js/park/projects.js` (pure rules), `js/ui/park-projects-ui.js` (a card of the Account popup). Three works of three stages each, paid whole and in order in coins **and** research, with no refund and no timer:
+
+| **Project** | **Stage 1** | **Stage 2** | **Stage 3** | **Title** |
+| --- | --- | --- | --- | --- |
+| World Observatory | 2,500 coins, 120 research | 4,000, 200 | 6,000, 320 | Star Observer |
+| The Living Archive | 1,500, 250 | 2,500, 400 | 3,500, 600 | Keeper of the Archive |
+| The Great Garden | 4,000, 40 | 6,500, 60 | 9,000, 80 | Garden Warden |
+
+All three: **39,500 coins and 2,070 research**, about what opening the ten parks costs. They are **prestige only**: a built stage pays half a reputation, a finished project one more, and the trainer card has a title for each and **World Builder** for all three; nothing in the park gets stronger and nothing in PokéSurvivor changes. The Fund button asks twice. Save: `p.projects = { v, stage: { id: 0..3 } }` (park version 23), repaired on load and merged as the higher stage per project, charged to the winner in coins and research like the Research Lab's levels. A Next up line mentions them once at rank 5 until the first stage is built.
+
 ## 9. World Structure & Content Strategy
 
 Do not launch with all 967 species' assets. The roster is limited to the species that have Mystery Dungeon sprites in SpriteCollab (`G.DEX`; some national numbers up to 1024 have no sprites yet, and the Pokédex counts only the species that do). Visual assets are only one part of a species: each also needs habitat rules, rarity, roles, evolution, breeding, encounter behavior, catch conditions, and balance values.
@@ -2329,7 +2339,7 @@ What the tree does against what this document promises. Updated whenever a gap i
 | Trainer card and park snapshot: a profile with titles and Pokémon on show, safe share codes, a picture, a look-at-a-code box and the Trainer book | 16, 16.2 | Built (park save version 20; trainer-config, trainer, park-trainer-ui; no server, nothing of value in a code) |
 | **Phase 1 of the feature program** (2026-12-01): the park page is **publishable** with the game (`tools/build.js` builds `park.html` in the same run and points the Sanctuary button at it; `--no-park` for the game alone; `sw.js` caches it; `docs/PUBLICAR.md`; `tests/park-publish.test.cjs`); the **first catch** and the **first research buy** have step-through guides (`catch-help.js firstCatch`, `guide.js firstUpgrade`); the Survivor main menu shows the **park rank** and when **supplies from runs are waiting** (read-only); a break pays up to **10 minutes** of the park's day (`MAX_CATCHUP` 20) | 10.4, 11.4, 17.5, 20 | Built (no save version; tests `park-publish`, `park-guide`, `park-catch`, `link-survivor`) |
 | Daily and weekly park goals and calendar events (feature program Phase 2): the card, the bar alert, the Next up claim, five events from the web clock | 8.5 | Built (park save version 22; goals-config, goals, clock, park-goals-ui; tests `park-goals`, `park-decisions`, `park-ui`) |
-| Role mastery and Training Yard levels, rare lead expeditions (feature program Phase 3) | 3.3.1, 6.1, 8.6 | Built (park save version 23: `yardLv`, `goals.lead`; tests `park-facilities`, `park-lead`, `park-decisions`; `SMOKE_WALK`) |
+| Role mastery, Training Yard levels, rare lead expeditions and the rank 5 prestige projects (feature program Phase 3) | 3.3.1, 6.1, 8.6 | Built (park save version 23: `yardLv`, `goals.lead`, `p.projects`; tests `park-facilities`, `park-lead`, `park-projects`, `park-decisions`; `SMOKE_WALK`) |
 | Dev mode (sandbox, evolution self-check, shiny lab, link lab, legends lab, bond lab, staff and events lab...) | 18 | Built, never in the release bundle |
 | Hand-made art pipeline (ready files, manifest, file:// support) | ART_PROMPTS 11 | Built; 256 of 257 pack ids delivered |
 

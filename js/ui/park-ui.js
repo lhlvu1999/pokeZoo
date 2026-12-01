@@ -52,6 +52,7 @@ G.ParkUI = (() => {
     ResearchUI = G.ParkResearchUI, // the Research Lab and the research tree: its cards, the tree popup, its confirm step and the alert (js/ui/park-research-ui.js)
     EventsUI = G.ParkEventsUI, // specialist staff, seasons and conservation spotlights (js/ui/park-events-ui.js)
     GoalsUI = G.ParkGoalsUI, // the park goals and the calendar events (js/ui/park-goals-ui.js)
+    ProjectsUI = G.ParkProjectsUI, // the prestige projects of rank 5 (js/ui/park-projects-ui.js)
     MsUI = G.ParkMilestonesUI, // the evolution milestones of a profile: candy, spin, towers, shell, showcase (js/ui/park-milestones-ui.js)
     FacUI = G.ParkFacilitiesUI, // the Training Yard block, the Workshop card and the notes of the last four buildings (js/ui/park-facilities-ui.js)
     TrainerUI = G.ParkTrainerUI, // the trainer card, the park snapshot and the Trainer book (js/ui/park-trainer-ui.js)
@@ -1569,6 +1570,7 @@ G.ParkUI = (() => {
           <div class="pk-rep wide"><span class="bar"><i style="width:${rk.pct}%"></i></span></div>
           <p class="pk-muted">Reputation ${Math.floor(p.rep)} · ${toNext}. Rank unlocks more parks, specialist staff and seasonal events. It is earned from new residents, catches, expedition returns and thriving parks.</p></div>
         ${EventsUI ? EventsUI.accountSection(p) : ""}
+        ${ProjectsUI ? ProjectsUI.card(p) : ""}
         ${P.Audio ? P.Audio.settingsHtml() : ""}
         ${TrainerUI.accountCard(p)}
         ${newsCard()}
@@ -2736,6 +2738,7 @@ G.ParkUI = (() => {
         else if (BondUI.handles(a)) BondUI.act(a, el); // the partner, Talk, the bond moments and the Account switch
         else if (EventsUI && EventsUI.handles(a)) EventsUI.act(a, el, { p }); // staff hire, conservation spotlight
         else if (GoalsUI && GoalsUI.handles(a)) GoalsUI.act(a, el); // a park goal claimed
+        else if (ProjectsUI && ProjectsUI.handles(a)) ProjectsUI.act(a, el); // a prestige project stage funded (asks twice)
         else if (FacUI.handles(a)) FacUI.act(a, el); // the Training Yard: practise
         else if (MsUI.handles(a)) MsUI.act(a, el); // the evolution milestones: candy, spin
         else if (TrainerUI.handles(a)) TrainerUI.act(a, el); // the trainer card: profile, share, look at a code, the book
@@ -4001,6 +4004,7 @@ G.ParkUI = (() => {
     ResearchUI.init({ park: () => p, cur, esc, ico, strip, stat, toast, changed, push: (id, arg) => pushPopup(id, arg), closeTop: () => closePopup(), popupIds: () => stack.map((e) => e.id) });
     if (EventsUI) EventsUI.init({ esc, toast, changed });
     if (GoalsUI) GoalsUI.init({ esc, toast, changed, park: () => p });
+    if (ProjectsUI) ProjectsUI.init({ esc, toast, changed, render, park: () => p });
     if (P.Clock) P.Clock.measure(); // the web's date for the calendar events (never in Dev mode)
     FacUI.init({ park: () => p, esc, toast, changed });
     MsUI.init({ park: () => p, esc, toast, changed });

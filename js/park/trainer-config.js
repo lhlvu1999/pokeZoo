@@ -24,7 +24,7 @@ G.Park.TrainerConfig = (() => {
   };
 
   /** The facts of a save the titles read (trainer.js facts()). */
-  const FACTS = ["owned", "expeditions", "hatched", "released", "legends", "shiny", "parks", "research"];
+  const FACTS = ["owned", "expeditions", "hatched", "released", "legends", "shiny", "parks", "research", "projects", "observatory", "archive", "garden"];
 
   const TITLES = [
     { id: "newcomer", name: "Newcomer", need: ["owned", 0], text: "Everyone starts here." },
@@ -38,6 +38,11 @@ G.Park.TrainerConfig = (() => {
     { id: "shiny_spotter", name: "Shiny Spotter", need: ["shiny", 1], text: "A shiny found in the park." },
     { id: "builder", name: "Sanctuary Builder", need: ["parks", 3], text: "Three parks open." },
     { id: "legend_keeper", name: "Legend Keeper", need: ["legends", 1], text: "One legend trail finished." },
+    // The prestige projects of rank 5 (projects-config.js): a title for each finished project and one for all three.
+    { id: "star_observer", name: "Star Observer", need: ["observatory", 3], text: "The World Observatory is finished." },
+    { id: "archive_keeper", name: "Keeper of the Archive", need: ["archive", 3], text: "The Living Archive is finished." },
+    { id: "garden_warden", name: "Garden Warden", need: ["garden", 3], text: "The Great Garden is finished." },
+    { id: "world_builder", name: "World Builder", need: ["projects", 3], text: "All three world projects are finished." },
   ];
   const TITLE_BY_ID = {};
   for (const t of TITLES) TITLE_BY_ID[t.id] = t;

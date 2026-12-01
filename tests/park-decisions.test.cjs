@@ -87,6 +87,18 @@ test('RARE LEADS (2026-12-01, F-RARE): rank 4, two paid trips a day, 6 research 
   assert.ok(L.perDay * L.rp <= 12 && L.perDay * L.rep <= 1);
 });
 
+test('PROJECTS (2026-12-01, F-R5): rank 5, three projects of three stages, 39,500 coins and 2,070 research in all, prestige only (half a reputation a stage, one more when finished)', () => {
+  const PC = P.ProjectsConfig;
+  assert.equal(PC.RANK, 5);
+  assert.deepEqual(clone(PC.PROJECTS.map(x => x.stages.map(s => [s.coins, s.rp]))), [
+    [[2500, 120], [4000, 200], [6000, 320]],
+    [[1500, 250], [2500, 400], [3500, 600]],
+    [[4000, 40], [6500, 60], [9000, 80]]
+  ]);
+  assert.deepEqual(clone(PC.TOTAL), { coins: 39500, rp: 2070 });
+  assert.deepEqual(clone(PC.REWARD), { stage: { rep: 0.5 }, done: { rep: 1 } });
+});
+
 test('LOCKED: land policy B ships (one more land slot at the last size step where five buildings do not fit)', () => {
   assert.equal(P.LandPolicy.ACTIVE, 'B');
   assert.equal(P.LandPolicy.active, 'B');

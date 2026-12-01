@@ -128,6 +128,9 @@ G.Park.Guide = (() => {
           label: "Land and buildings",
         });
     }
+    // 4b. the prestige projects open at rank 5 (World Sanctuary): one line until the first stage is built
+    if (P().Projects && P().Projects.isOpen(p) && !P().Projects.stagesBuilt(p))
+      out.push({ id: "projects", text: "World Sanctuary: the world projects are open, long works for coins and research that end in a title (Account popup).", go: "status", label: "Account" });
     // 5. the trainer card, once the first expedition is done (or the park reached the second rank): there is something to show on it
     if (p.residents.length >= 3 && (p.flags.first_expedition || E.rank(p.rep) >= 2) && !(p.trainer && p.trainer.name))
       out.push({ id: "trainer", text: "Make your trainer card: a name, a motto and up to three Pokémon on show, to share as a code.", go: "trainer", label: "Trainer card" });

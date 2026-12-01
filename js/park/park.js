@@ -307,6 +307,7 @@ Object.assign(
       if (G.Park.Staff) G.Park.Staff.clean(p); // a new game already holds what sanitize would add (staff, seasons)
       if (G.Park.Seasons) G.Park.Seasons.clean(p);
       if (G.Park.Goals) G.Park.Goals.clean(p);
+      if (G.Park.Projects) G.Park.Projects.clean(p);
       const starter = makeResident(p, starterDex, {
         from: "starter",
         lvl: 5,
@@ -750,6 +751,7 @@ Object.assign(
       if (G.Park.Staff) G.Park.Staff.clean(p); // specialist staff (version 19)
       if (G.Park.Seasons) G.Park.Seasons.clean(p); // seasons, migrations and conservation spotlights (version 19)
       if (G.Park.Goals) G.Park.Goals.clean(p); // the daily and weekly goals and the calendar events (version 22)
+      if (G.Park.Projects) G.Park.Projects.clean(p); // the prestige projects of rank 5 (version 23)
       p.nextId = Math.max(
         num(p.nextId, 1),
         ...p.residents.map((r) => r.id + 1),

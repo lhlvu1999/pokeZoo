@@ -1334,6 +1334,34 @@ test(
 );
 
 test(
+  "world projects: a locked line before rank 5; at rank 5 three projects with stages, and Fund asks twice before it pays",
+  opts,
+  async () => {
+    const t = await bootClean();
+    const p = t.park();
+    t.ui.open("status");
+    assert.match(t.q('.pk-pop:not(.under) [data-projects-locked]').textContent, /open at reputation rank 5/);
+    t.ui.closeAll();
+    p.rep = 70;
+    p.coins = 20000;
+    p.rp = 1000;
+    t.ui.open("status");
+    assert.deepEqual(t.qa('.pk-pop:not(.under) [data-project]').map((li) => li.dataset.project), ["observatory", "archive", "garden"]);
+    const btn = () => t.q('.pk-pop:not(.under) [data-project="observatory"] [data-act="project-fund"]');
+    assert.match(btn().textContent, /Fund stage 1 \(2,500 coins, 120 research\)/);
+    t.click(btn());
+    assert.equal(p.coins, 20000, "the first press only asks");
+    assert.match(btn().textContent, /Press again to pay/);
+    t.click(btn());
+    assert.equal(p.coins, 17500, "the second press pays the stage");
+    assert.equal(t.G.Park.Projects.stageOf(p, "observatory"), 1);
+    assert.match(btn().textContent, /Fund stage 2 \(4,000 coins, 200 research\)/);
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);
+
+test(
   "rare lead: nothing before rank 3, a teaser at rank 3, a switch at rank 4 that changes the Start button and says what finding the lead pays",
   opts,
   async () => {
