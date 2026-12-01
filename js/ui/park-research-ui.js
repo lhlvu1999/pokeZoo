@@ -126,6 +126,14 @@ G.ParkResearchUI = (() => {
       <li><b>Where research comes from.</b> New species, evolution, Pokédex steps, expeditions, hatching, requests and conservation releases. Research also pays for Workshop recipes, Nursery upgrades and move lessons, so spend it as you like.</li>
       <li><b>Never required.</b> Nothing in the game waits for a node; the bonuses are small on purpose.</li></ul></details>`;
 
+  /** The first research buy, step by step (guide.js firstUpgrade): on top of the popup until a first node is bought. */
+  function firstUpgradeCard(p) {
+    const g = P.Guide.firstUpgrade(p);
+    if (!g.on) return "";
+    return `<div class="pk-card pk-coach" data-card="first-upgrade"><h3>Your first upgrade</h3>
+      <ol>${g.steps.map((s) => `<li class="${s.done ? "done" : ""}${s.id === g.current ? " now" : ""}" data-step="${s.id}">${esc(s.text)}</li>`).join("")}</ol></div>`;
+  }
+
   function popupBody() {
     const p = u.park(),
       pk = u.cur();
@@ -152,7 +160,7 @@ G.ParkResearchUI = (() => {
           .map(([k, v]) => R.fmt(k, v))
           .join(" · ")}</p>`
       : `<p class="pk-muted">Nothing researched yet. Each node below is one small, permanent bonus.</p>`;
-    return `${back}${strip}${note}${lab}${RC.BRANCHES.map((b) => branchCard(p, b)).join("")}${helpCard()}`;
+    return `${back}${strip}${firstUpgradeCard(p)}${note}${lab}${RC.BRANCHES.map((b) => branchCard(p, b)).join("")}${helpCard()}`;
   }
 
   /** The confirm step: the effect before and after, the price, what is left, and the reminder that it is permanent. */

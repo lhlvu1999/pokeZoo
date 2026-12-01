@@ -207,6 +207,7 @@ G.Park.Catch = (() => {
     const enc = exp.enc;
     enc.over = how;
     enc.method = method || enc.method;
+    if (p.flags) p.flags.catch_guide_done = 1; // the first encounter of a save is over: its step-through (catch-help.js firstCatch) never comes back
     P().Evolution.onBattleEnd(p, exp); // the per-battle damage count starts again
     // The walk owns clues and the catch count (Expedition.finish); a failed try only leaves research.
     if (how === "caught")

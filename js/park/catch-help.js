@@ -595,8 +595,36 @@ G.Park.CatchHelp = (() => {
     ];
   }
 
+  /**
+   * The step-through of the FIRST catch scene of a save (design 11.4: a new player catches without developer help). Pure and read-only: the
+   * three steps follow the scene as it is (what the Pokémon's reactions are known, how much it trusts, whether the odds reached the target the
+   * suggested ball aims at), so the card shows where the player is and never asks for anything twice. `on` is false once the guide was skipped
+   * or a first encounter ended (`flags.catch_guide_done`, written by catch.js end and by the Skip button) and while the scene is over.
+   * → { on, steps: [{ id, text, done }], current: id | '' }
+   */
+  function firstCatch(p, exp) {
+    const enc = exp && exp.enc;
+    if (!enc || enc.over || enc.kind === "legend" || (p.flags && p.flags.catch_guide_done)) return { on: false, steps: [], current: "" };
+    const goodAt = CC().GUIDE.suggestTarget;
+    const peace = C().confidence(p, exp),
+      conf = enc.bag.balls > 0 ? C().confidence(p, exp, { ball: enc.ball }) : peace;
+    const steps = [
+      { id: "observe", done: isKnown(p, exp), text: "Look first: press Observe (or bring a Scout) to learn how it reacts. Its patience is the dots under the bars." },
+      { id: "trust", done: enc.trust >= 30, text: "Win its trust: Offer a berry or Calm it and watch the Trust bar climb. Aggressive ones do not like a battle first." },
+      {
+        id: "throw",
+        done: false,
+        text: enc.bag.balls > 0 ? `When the Catch odds read ${C().labelOf ? C().labelOf(goodAt) : "Good"} or better, pick a ball and throw it. A better ball is suggested when the odds are low.` : "No balls left: Befriend works when the Befriend odds are good.",
+        ready: conf.value >= goodAt,
+      },
+    ];
+    const current = (steps.find((s) => !s.done) || {}).id || "";
+    return { on: true, steps: steps.map(({ id, text, done }) => ({ id, text, done })), current };
+  }
+
   return {
     isKnown,
+    firstCatch,
     stateOf: (p, exp, key, actorId) => stateOf(ctx(p, exp, actorId), key),
     noteFor,
     notes,

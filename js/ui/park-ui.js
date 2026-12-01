@@ -1949,6 +1949,15 @@ G.ParkUI = (() => {
       <div class="pk-actions">${actBtn("ball:" + sel, `${ico(selBall.icon, 20)} Throw ${esc(selBall.name)} (${enc.bag.tiers[sel]})`, { act: "ball" })}</div>`;
   }
 
+  /** The first-catch step-through (catch-help.js firstCatch): three ticked steps and a way to skip it; nothing once it is done. */
+  function coachCard(exp) {
+    const c = CH.firstCatch(p, exp);
+    if (!c.on) return "";
+    return `<section class="pk-coach" data-coach="catch" aria-label="Your first catch"><h4>Your first catch</h4>
+      <ol>${c.steps.map((s) => `<li class="${s.done ? "done" : ""}${s.id === c.current ? " now" : ""}" data-step="${s.id}">${esc(s.text)}</li>`).join("")}</ol>
+      <div class="pk-actions"><button type="button" class="btn small ghost" data-act="coach-off">Skip the guide</button></div></section>`;
+  }
+
   /** The catch scene over the map: the walk's encounter, played with catch.js (peaceful, a light battle, a ball or a knock out). */
   function encounterCard(exp) {
     const enc = exp.enc;
@@ -2011,7 +2020,7 @@ G.ParkUI = (() => {
       : "";
     const factor = (f) =>
       `<li class="${f.v < 0 ? "neg" : "pos"}${f.ball ? " pk-bonus" : ""}">${f.v === 0 ? "±0" : (f.v > 0 ? "+" : "") + f.v}% ${esc(f.text)}</li>`;
-    return `<div class="pk-card">${head}${help}
+    return `<div class="pk-card">${head}${help}${coachCard(exp)}
         <p class="pk-guide" id="pk-guide" role="status" aria-live="polite"><b>What to do:</b> ${esc(guide.text)}</p>
         ${encMsg ? `<p>${esc(encMsg)}</p>` : ""}
         ${bar("Health", (enc.hp / enc.maxHp) * 100, `${enc.hp}/${enc.maxHp}`)}${bar("Trust", enc.trust, enc.trust + "%")}
@@ -2238,6 +2247,11 @@ G.ParkUI = (() => {
         break;
       case "alert":
         openAlert(arg, focusKey(el));
+        break;
+      case "coach-off": // the first-catch guide is skipped (the save remembers it, like finishing the first encounter)
+        p.flags.catch_guide_done = 1;
+        P.commit(p);
+        renderCatch();
         break;
       case "hints-off": // the player hides the "Next up" tips for good (the save keeps it)
         p.flags.hints_off = 1;

@@ -136,3 +136,45 @@ test('the Survivor loop: nothing without a link; the first run, supplies waiting
   own.link.companions[25] = { at: Date.now() };
   assert.deepEqual(ids(p, { save: own, survivor: 'index.html' }), [], 'one companion invited: the line is gone for good');
 });
+
+test('first research buy: four steps ticked from the state, gone once a node is bought or the tips are hidden', () => {
+  const p = game();
+  let f = Gd.firstUpgrade(p);
+  assert.ok(f.on);
+  assert.deepEqual(clone(f.steps.map(s => s.id)), ['rank', 'lab', 'rp', 'buy']);
+  assert.equal(f.current, 'rank');
+  assert.match(f.steps[0].text, /rank 3, Regional Reserve \(0\/25\)/);
+  p.rep = 25;
+  p.rp = 60;
+  f = Gd.firstUpgrade(p);
+  assert.deepEqual(clone(f.steps.map(s => s.done)), [true, false, true, false]);
+  assert.equal(f.current, 'lab');
+  p.parks[0].buildings.push('research_lab');
+  p.parks[0].lab = 1;
+  f = Gd.firstUpgrade(p);
+  assert.equal(f.current, 'buy');
+  assert.match(f.steps[2].text, /\(60\/54\)/);
+  p.research.bought.hab_space = 1;
+  assert.ok(!Gd.firstUpgrade(p).on, 'a first node bought: done for good');
+  const q = game();
+  q.flags.hints_off = 1;
+  assert.ok(!Gd.firstUpgrade(q).on);
+});
+
+test('Next up explains where research goes before rank 3 (after the first expedition, with research in hand), and not when a Lab or a node exists', () => {
+  const p = game();
+  p.trainer = { name: 'Ash' };
+  p.stats.requests = 1;
+  p.rp = 12;
+  assert.ok(!ids(p).includes('research_intro'), 'on the first day nobody is told');
+  p.flags.first_expedition = 1;
+  const h = clone(Gd.hints(p));
+  assert.deepEqual(h.map(x => x.id), ['research_intro']);
+  assert.match(h[0].text, /You have 12 research\. It is spent in the Research Lab \(rank 3\)/);
+  assert.equal(h[0].go, 'research');
+  p.rp = 2;
+  assert.deepEqual(ids(p), [], 'under 5 research there is nothing to explain yet');
+  p.rp = 12;
+  p.rep = 25;
+  assert.ok(!ids(p).includes('research_intro'), 'at rank 3 the Lab line takes over');
+});

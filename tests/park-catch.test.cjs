@@ -898,3 +898,42 @@ test('help: short sections that quote the config numbers (odds, balls, patience,
   assert.ok(all.includes(`${CC.KO.hpFraction * 100}%`) && all.includes('Knock out'));
   assert.ok(h.every(([t, x]) => t && x.length > 40 && x.length < 520), 'short');
 });
+
+// ---------------- the first-catch guide (design doc 11.4) ----------------
+
+test('first catch guide: three steps that follow the scene (observe, trust, throw), off once skipped, once an encounter ends and for a legend', () => {
+  const g = mk({ noScout: true });
+  let f = CH.firstCatch(g.p, g.exp);
+  assert.ok(f.on);
+  assert.deepEqual(clone(f.steps.map(s => s.id)), ['observe', 'trust', 'throw']);
+  assert.equal(f.current, 'observe', 'nothing is known yet');
+  assert.ok(f.steps.every(s => !s.done));
+  C.observe(g.p, g.exp);
+  f = CH.firstCatch(g.p, g.exp);
+  assert.ok(f.steps[0].done, 'a quiet look ticks the first step');
+  assert.equal(f.current, 'trust');
+  g.enc.trust = 40;
+  f = CH.firstCatch(g.p, g.exp);
+  assert.ok(f.steps[1].done);
+  assert.equal(f.current, 'throw');
+  assert.match(f.steps[2].text, /pick a ball and throw it/);
+  g.enc.bag.balls = 0;
+  g.enc.bag.tiers = BL.fresh(0);
+  assert.match(CH.firstCatch(g.p, g.exp).steps[2].text, /No balls left: Befriend/);
+});
+
+test('first catch guide: the flag is written when the first encounter ends and the guide never comes back; Skip writes it too; a legend scene has none', () => {
+  const g = mk();
+  assert.ok(!g.p.flags.catch_guide_done);
+  C.retreat(g.p, g.exp);
+  assert.equal(g.p.flags.catch_guide_done, 1);
+  const again = mk({ seed: 12 });
+  again.p.flags.catch_guide_done = 1;
+  assert.ok(!CH.firstCatch(again.p, again.exp).on, 'skipped or done: nothing');
+  const legend = mk({ seed: 13 });
+  legend.enc.kind = 'legend';
+  assert.ok(!CH.firstCatch(legend.p, legend.exp).on, 'the trust scene of a guardian has its own guide');
+  const over = mk({ seed: 14 });
+  over.enc.over = 'fled';
+  assert.ok(!CH.firstCatch(over.p, over.exp).on, 'an ended scene shows nothing');
+});

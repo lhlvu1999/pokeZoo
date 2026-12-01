@@ -911,7 +911,7 @@ test(
     const guide = t.q("#pk-guide");
     assert.ok(guide && /What to do:/.test(guide.textContent) && guide.getAttribute("role") === "status", "the guidance line is a live region");
     // The set of actions: every pressable action of the scene has a note, an (i) button and a description that exists.
-    const actions = t.qa("#test-catch [data-act]").filter((b) => !["actor", "help", "info", "continue", "ball-pick", "ko-do", "ko-cancel"].includes(b.dataset.act));
+    const actions = t.qa("#test-catch [data-act]").filter((b) => !["actor", "help", "info", "continue", "ball-pick", "ko-do", "ko-cancel", "coach-off"].includes(b.dataset.act));
     const acts = new Set(actions.map((b) => b.dataset.act));
     for (const a of ["observe", "offer", "calm", "befriend", "attack", "ball", "ko-ask", "retreat-enc"]) assert.ok(acts.has(a), a + " is in the scene");
     for (const b of actions) {
@@ -1278,6 +1278,56 @@ test(
     t.click('.pk-pop:not(.under) [data-act="hints-off"]');
     assert.equal(t.q('.pk-pop:not(.under) details[data-card="steps"]'), null);
     assert.ok(t.q(".pk-pop:not(.under) .pk-goals"), "without Next up the First steps card is open and plain");
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);
+
+test(
+  "first catch: a three-step guide sits above 'What to do', ticks follow the scene, Skip the guide is saved, and the next encounter has none",
+  opts,
+  async () => {
+    const t = await catchScene({});
+    const coach = () => t.q('#test-catch [data-coach="catch"]');
+    assert.ok(coach(), "the first scene of a save has the guide");
+    assert.deepEqual(t.qa('#test-catch [data-coach="catch"] li').map((li) => li.dataset.step), ["observe", "trust", "throw"]);
+    assert.ok(coach().querySelector('li[data-step="observe"].done'), "the team has a Scout: its reactions are known, the first step is ticked");
+    assert.ok(coach().querySelector('li[data-step="trust"].now'), "the first undone step is the current one");
+    assert.match(coach().textContent, /Observe/);
+    assert.ok(t.q("#test-catch #pk-guide"), "the live 'What to do' line is still there");
+    t.click('#test-catch [data-act="coach-off"]');
+    assert.equal(t.park().flags.catch_guide_done, 1, "skipping is saved");
+    assert.equal(coach(), null, "the guide is gone");
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);
+
+test(
+  "first research buy: the Research popup starts with four steps until a first node is bought; Next up explains where the research goes before rank 3",
+  opts,
+  async () => {
+    const t = await bootClean();
+    const p = t.park();
+    t.ui.open("research");
+    const card = () => t.q('.pk-pop:not(.under) [data-card="first-upgrade"]');
+    assert.ok(card(), "the first upgrade card is on top");
+    assert.deepEqual(t.qa('.pk-pop:not(.under) [data-card="first-upgrade"] li').map((li) => li.dataset.step), ["rank", "lab", "rp", "buy"]);
+    assert.ok(card().querySelector('li[data-step="rank"].now'));
+    t.ui.closeAll();
+    // later in the game: rank 3, a Lab, 60 research
+    p.rep = 25;
+    p.rp = 60;
+    p.parks[0].buildings.push("research_lab");
+    p.parks[0].lab = 1;
+    t.ui.open("research");
+    assert.ok(card().querySelector('li[data-step="rank"].done') && card().querySelector('li[data-step="lab"].done') && card().querySelector('li[data-step="rp"].done'));
+    assert.ok(card().querySelector('li[data-step="buy"].now'), "only the purchase is left");
+    // a first node bought: the card goes
+    p.research.bought.hab_space = 1;
+    t.ui.closeAll();
+    t.ui.open("research");
+    assert.equal(card(), null);
     assert.deepEqual(t.errors, []);
     t.close();
   },

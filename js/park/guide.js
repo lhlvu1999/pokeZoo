@@ -51,6 +51,28 @@ G.Park.Guide = (() => {
     return out;
   }
 
+  /**
+   * The step-through of the FIRST research buy (design 11.4): four steps, each ticked from the state, shown on top of the Research popup until a
+   * first node is bought. → { on, steps: [{ id, text, done }], current }
+   */
+  function firstUpgrade(p) {
+    const Rs = P().Research,
+      E = P().Economy,
+      RC = P().ResearchConfig;
+    if (!p || !Rs || (p.flags && p.flags.hints_off)) return { on: false, steps: [], current: "" };
+    const s = Rs.summary(p);
+    if (s.done > 0) return { on: false, steps: [], current: "" };
+    const price = firstNodePrice(),
+      at = E.RANKS[RC.LAB.rank - 1][0];
+    const steps = [
+      { id: "rank", done: E.rank(p.rep) >= RC.LAB.rank, text: `Reach reputation rank ${RC.LAB.rank}, ${E.rankName(RC.LAB.rank)} (${Math.floor(p.rep)}/${at}): catches, new residents and finished walks all count.` },
+      { id: "lab", done: !!s.lab.level, text: `Build a Research Lab (${RC.LAB.cost} coins, one land slot) in Land and buildings.` },
+      { id: "rp", done: p.rp >= price, text: `Collect ${price} research for the first upgrade (${Math.floor(p.rp)}/${price}): every Pokémon you win pays 5.` },
+      { id: "buy", done: false, text: "Pick a tier 1 node below, read its effect in the confirm step, and press Research it. It is permanent." },
+    ];
+    return { on: true, steps, current: (steps.find((x) => !x.done) || {}).id || "" };
+  }
+
   /** The next things to do, in the order a first hour needs them. */
   function hints(p, o = {}) {
     if (!p || !p.flags || p.flags.hints_off) return [];
@@ -81,6 +103,13 @@ G.Park.Guide = (() => {
     // 4. research: a node that can be bought now, or the Lab that opens the tree once there is research to spend
     if (Rs) {
       const now = Rs.summary(p);
+      if (!now.done && !now.lab.level && p.flags.first_expedition && E.rank(p.rep) < P().ResearchConfig.LAB.rank && p.rp >= 5)
+        out.push({
+          id: "research_intro",
+          text: `You have ${Math.floor(p.rp)} research. It is spent in the Research Lab (rank ${P().ResearchConfig.LAB.rank}): the Research popup shows the steps to your first upgrade.`,
+          go: "research",
+          label: "Research",
+        });
       if (now.buyable)
         out.push({ id: "research", text: `You can buy ${now.buyable === 1 ? "a research upgrade" : now.buyable + " research upgrades"} now.`, go: "research", label: "Research" });
       else if (!now.lab.level && E.rank(p.rep) >= P().ResearchConfig.LAB.rank && p.rp >= firstNodePrice())
@@ -97,5 +126,5 @@ G.Park.Guide = (() => {
     return out.slice(0, MAX);
   }
 
-  return { MAX, hints };
+  return { MAX, hints, firstUpgrade };
 })();

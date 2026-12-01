@@ -839,6 +839,35 @@
   content: '\25CB  ';
   color: var(--muted);
 }
+.pk-coach ol {
+  margin: 0 0 8px;
+  padding-left: 22px;
+  font-size: 13px;
+}
+.pk-coach li {
+  margin: 0 0 6px;
+  color: var(--muted);
+}
+.pk-coach li.done {
+  color: #b6f5c8;
+  text-decoration: line-through;
+  text-decoration-color: rgba(182, 245, 200, 0.5);
+}
+.pk-coach li.now {
+  color: #fff;
+  font-weight: 700;
+}
+section.pk-coach {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 210, 63, 0.55);
+  border-radius: 10px;
+  background: rgba(60, 44, 6, 0.35);
+}
+section.pk-coach h4 {
+  margin: 0 0 6px;
+  color: #ffd23f;
+}
 .pk-fold > summary {
   cursor: pointer;
   list-style-position: inside;
