@@ -6,6 +6,7 @@
  * - index.html is generated from dev.html, replacing the script block
  *   with js/app.min.js (with the hash in the URL so it doesn't stay cached).
  * - node tools/build.js --no-seo  ->  without the SEO parts (until pokesurvivor.com is set up).
+ * - node tools/build.js --no-park ->  the game alone: no park.html and no Sanctuary button (by default the park page is built in the same run).
  * - Afterwards, regenerate en/index.html: python tools/make_seo_pages.py
  */
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
@@ -73,9 +74,15 @@ if (!dev.includes(CSS)) throw new Error('dev.html no carga ' + CSS + ' como se e
 const cssHash = crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'css', 'style.css'))).digest('hex').slice(0, 10);
 html = html.replace(CSS, `<link rel="stylesheet" href="css/style.css?v=${cssHash}">`);
 html = html.replace(/<meta name="robots" content="noindex">\s*/, '');
-// The park page is not published yet: the published game must not link to it (no dead Sanctuary button). The hint of dev.html
-// (<meta name="ps-park">) is removed here; the day the park page is published, this line is the one to change.
-html = html.replace(/<!-- Entry to the Pok[^>]*?-->\s*<meta name="ps-park"[^>]*>\s*/, '').replace(/<meta name="ps-park"[^>]*>\s*/, '');
+// The Pokémon Park page is PUBLISHED with the game: the Sanctuary button of the menu appears when <meta name="ps-park"> is present, so the
+// hint of dev.html (dev-park.html) is pointed at the generated page (park.html), which this same run builds below. --no-park publishes the
+// game alone: the hint is removed (no dead Sanctuary button) and the park page is not built.
+const NO_PARK = process.argv.includes('--no-park');
+if (NO_PARK) html = html.replace(/<!-- Entry to the Pok[^>]*?-->\s*<meta name="ps-park"[^>]*>\s*/, '').replace(/<meta name="ps-park"[^>]*>\s*/, '');
+else {
+  if (!html.includes('<meta name="ps-park" content="dev-park.html">')) throw new Error('dev.html no longer carries the ps-park hint as expected: check build.js');
+  html = html.replace('<meta name="ps-park" content="dev-park.html">', '<meta name="ps-park" content="park.html">');
+}
 // --no-seo: no canonical/social tags/structured data or links to the pages
 // (for publishing before having the pokesurvivor.com domain).
 const NO_SEO = process.argv.includes('--no-seo');
@@ -89,6 +96,7 @@ const FORCE = process.argv.includes('--force');
 fs.writeFileSync(path.join(ROOT, 'version.json'), JSON.stringify(Object.assign({ v: hash, at: new Date().toISOString() }, FORCE ? { force: true } : {})) + '\n');
 console.log('ok: dictionaries ' + langSizes.join(' · '));
 console.log(`${FORCE ? '[MANDATORY] ' : ''}${NO_SEO ? '[no SEO] ' : ''}${EXPOSE ? '[UNPROTECTED, tests only] ' : ''}ok: ${files.length} scripts · ${(joined.length / 1024).toFixed(0)} KB -> ${(min.length / 1024).toFixed(0)} KB (app.min.js?v=${hash})`);
-// Pokémon Park page (dev-park.html -> park.html, js/park.min.js, park-version.json). Opt-in with --park,
-// because it has its own bundle and version: `node tools/build_park.js` builds it on its own.
-if (process.argv.includes('--park')) require('./build_park.js').build({ expose: EXPOSE, force: FORCE });
+// Pokémon Park page (dev-park.html -> park.html, js/park.min.js, park-version.json): built in the same run, so the Sanctuary button never points at
+// a page that is not there. It has its own bundle and its own version (park-version.json), so a release of one never reloads the other player base:
+// `node tools/build_park.js` still builds it on its own. --no-park: the game alone (and no Sanctuary button). (--park is accepted and does nothing.)
+if (!NO_PARK) require('./build_park.js').build({ expose: EXPOSE, force: FORCE });

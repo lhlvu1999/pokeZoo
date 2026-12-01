@@ -3,8 +3,8 @@
  *   - the run summary line: "Supplies sent to your sanctuary: ..." (only for an account with a park; otherwise a short invite)
  *   - the Sanctuary button of the main menu (opens the park page) and the notices under it: the weekly "Sanctuary gift"
  *     (claimed when the menu opens, idempotent per ISO week) and the partners the park unlocked ("X can now join you!")
- * The park page is reached through <meta name="ps-park" content="dev-park.html">: without that hint (the published game until the
- * park page is published) there is no button and no invite line, so nothing points at a page that does not exist.
+ * The park page is reached through <meta name="ps-park" content="dev-park.html"> (park.html in the published game, tools/build.js): without
+ * that hint (a build made with --no-park) there is no button and no invite line, so nothing points at a page that does not exist.
  * NOTHING here runs inside a run: the summary line is drawn after the run, the menu is the menu.
  */
 G.LinkUI = (() => {

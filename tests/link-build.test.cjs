@@ -1,6 +1,7 @@
 // The builds with the link: both bundles are made in a TEMPORARY copy of the repository (nothing real is built or published).
-//   - tools/build.js --expose  (the game: index.html, js/app.min.js, version.json): no park page hint reaches the published game, the park
-//     scripts are not in it, version.json is still written (CLAUDE.md: automatic player updates)
+//   - tools/build.js --expose  (the game: index.html, js/app.min.js, version.json): the published game points its Sanctuary button at park.html (built in
+//     the same run); the park scripts are not in the game bundle; version.json is still written (CLAUDE.md: automatic player updates);
+//     --no-park publishes the game alone (no hint, no park.html)
 //   - tools/build_park.js      (the park: park.html, js/park.min.js): the link scripts are in it in the guarded order, the dev lab is not,
 //     the PokéSurvivor hint names the published game
 //   node --test tests/link-build.test.cjs
@@ -20,18 +21,20 @@ function copyFor(what) {
   fs.cpSync(path.join(root, 'js'), path.join(tmp, 'js'), { recursive: true, filter: keep });
   fs.cpSync(path.join(root, 'css'), path.join(tmp, 'css'), { recursive: true });
   fs.mkdirSync(path.join(tmp, 'tools'));
-  for (const f of ['build.js', 'build_langs.js']) fs.copyFileSync(path.join(root, 'tools', f), path.join(tmp, 'tools', f));
+  for (const f of ['build.js', 'build_langs.js', 'build_park.js', 'make_park_manifest.js']) fs.copyFileSync(path.join(root, 'tools', f), path.join(tmp, 'tools', f));
   for (const f of ['dev.html', 'dev-park.html', 'sw.js']) if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(tmp, f));
   return tmp;
 }
 
-test('tools/build.js --expose: the published game has no link to the park page, no park scripts, and still writes version.json', () => {
+test('tools/build.js --expose: the published game links to park.html (built in the same run), has no park scripts, and still writes version.json', () => {
   const tmp = copyFor('game');
   try {
     execFileSync(process.execPath, [path.join(tmp, 'tools', 'build.js'), '--expose', '--no-seo'], { cwd: tmp, stdio: 'pipe' });
     const page = read(tmp, 'index.html'),
       bundle = read(tmp, 'js/app.min.js');
-    assert.doesNotMatch(page, /ps-park|dev-park\.html|Entry to the Pok/, 'the published game does not point at the unpublished park page');
+    assert.match(page, /<meta name="ps-park" content="park\.html">/, 'the published game points at the published park page');
+    assert.doesNotMatch(page, /dev-park\.html/, 'never at the source page');
+    assert.ok(fs.existsSync(path.join(tmp, 'park.html')) && fs.existsSync(path.join(tmp, 'js/park.min.js')) && fs.existsSync(path.join(tmp, 'park-version.json')), 'the same run built the park page, its bundle and its version');
     assert.match(page, /data-go="sanctuary"/, 'the (hidden) button is part of the page: without the hint it never shows');
     assert.match(page, /menu-link-note/);
     const v = JSON.parse(read(tmp, 'version.json'));
@@ -49,11 +52,25 @@ test('tools/build.js --expose: the published game has no link to the park page, 
   }
 });
 
-test('the dev page of the game keeps the hint (so the Sanctuary button shows in development) and the published build removes exactly it', () => {
+test('tools/build.js --no-park --expose: the game alone, no Sanctuary hint and no park page', () => {
+  const tmp = copyFor('game');
+  try {
+    execFileSync(process.execPath, [path.join(tmp, 'tools', 'build.js'), '--expose', '--no-seo', '--no-park'], { cwd: tmp, stdio: 'pipe' });
+    const page = read(tmp, 'index.html');
+    assert.doesNotMatch(page, /ps-park|dev-park\.html|Entry to the Pok/);
+    assert.ok(!fs.existsSync(path.join(tmp, 'park.html')) && !fs.existsSync(path.join(tmp, 'park-version.json')));
+    assert.match(read(tmp, 'version.json'), /"v":"[0-9a-f]{10}"/, 'version.json is still written');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('the dev page of the game keeps the hint (so the Sanctuary button shows in development) and the published build points it at park.html', () => {
   const dev = read(root, 'dev.html');
   assert.match(dev, /<meta name="ps-park" content="dev-park\.html">/);
   const gen = read(root, 'tools/build.js');
   assert.match(gen, /ps-park/);
+  assert.match(gen, /content="park\.html"/);
 });
 
 test('tools/build_park.js: the link scripts are in the park bundle in the guarded order, the dev lab is not, the hint names the published game', () => {

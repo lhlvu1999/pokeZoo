@@ -1,0 +1,67 @@
+# Park feature program (“build all”)
+
+**Intent (2026-12-01):** Bruce wants the full unshipped feature set, not polish-only. Work stays on **`cursor/park-social-trainer-card`**, hook-bypass commits, push to **lhlvu1999/pokeZoo**. Economy defaults stay locked unless a slice explicitly changes balance (then edit `park-decisions.test.cjs` + design §22.5).
+
+**Sources:** design doc §6.1, §8.3, §9.1, §10–11, §12, §16, §22; worker feature scan 2026-12-01; [rebalance-vs-polish-backlog.md](./rebalance-vs-polish-backlog.md).
+
+---
+
+## Phase 1 — Ship and first-session (M, do first)
+
+| ID | Feature | Acceptance (short) |
+| --- | --- | --- |
+| F-PUB | **Publish Park** | `build_park.js` output shippable; `assets/park/ready/` + manifest; `sw.js` caches park; `tools/build.js` exposes Sanctuary on live Survivor; [PUBLICAR.md](https://github.com/lhlvu1999/pokeZoo/blob/main/docs/PUBLICAR.md) updated; smoke for release bundle |
+| F-ONB | **Guided first catch + first research buy** | §11.4: step-through without dev help; tests in `park-guide` / UI tests |
+| F-SURV | **Survivor menu hooks** | Park rank and/or “supplies waiting” on Survivor shell (no run buffs) |
+| F-OFF | **Offline catch-up** (if approved in slice) | Tune `MAX_CATCHUP` with cap + copy; decision test if value changes materially |
+
+## Phase 2 — Retention (M)
+
+| ID | Feature | Acceptance |
+| --- | --- | --- |
+| F-DAILY | **Daily or weekly park goals** | Config + UI + save flags; complements visitor requests / seasons |
+| F-CAL | **Calendar events** | Real-date optional events (pattern from Survivor Halloween); park seasons unchanged |
+
+## Phase 3 — Mid and endgame (M–L)
+
+| ID | Feature | Acceptance |
+| --- | --- | --- |
+| F-RARE | **Rank-4 rare expeditions** | Distinct trip type / objectives vs generic rare sightings |
+| F-R5 | **Rank-5 endgame projects** | “World Sanctuary” prestige sink after mythicals (design §8.3) |
+| F-MAST | **Role / park-work mastery** | Training Yard counters drive bonuses or unlocks; design §6.1 numbers filled |
+| F-BLD | **Building levels** | Beyond Research Lab: at least one more building with levels |
+
+## Phase 4 — World and depth (M–L)
+
+| ID | Feature | Acceptance |
+| --- | --- | --- |
+| F-TOD | **Walk time-of-day** | Expedition visuals/spawns tied to park clock |
+| F-BIO | **More biomes** (optional) | Only if art + pools + trails scoped (Ember Mountain etc. §9.1) |
+| F-CRY | **Recorded cries** (optional) | `assets/park/cries/<dex>.ogg` pipeline + fallback |
+| F-GRP | **Group leaders in walk** | Bisharp-style leader behavior per §22.3 gap |
+
+## Phase 5 — Language and social (L)
+
+| ID | Feature | Acceptance |
+| --- | --- | --- |
+| F-I18N | **Park translations** | Match Survivor’s language set; English source frozen per slice |
+| F-SOC | **Visits / friends / trade** | Server + trust model; signed trainer codes; **blocked until hosting story exists** |
+
+## Explicitly out (unless Bruce reopens)
+
+- Ultra Beasts / Paradox (§22.3 excluded)
+- Companion re-invite (locked default)
+- Analytics (intentionally none)
+- Park buffs inside Survivor runs (`link-survivor.test.cjs`)
+
+---
+
+## Execution rules
+
+1. One **feature PR narrative** on GitHub: many commits on one branch, or stacked only if Bruce asks.
+2. Each phase ends with: `node --test tests/*.test.cjs`, park smokes, doc line in design §22 changelog if player-visible.
+3. **Playtest gate** between Phase 2 and 3 if economy/levers moved in Phase 1.
+
+## Current phase
+
+**Phase 1 in progress** (coordinator started 2026-12-01).

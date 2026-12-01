@@ -1,6 +1,8 @@
 /* ============ sw.js — lets the game be installed as an app ============
  * - Game code (html, js, css): network first, so every update arrives
  *   immediately; when offline, the last cached copy.
+ * - The Pokémon Park page (park.html and its bundle, styles and hand-made art under assets/park/) is game code too: network first, so a new
+ *   art file or version always arrives, with the cached copy when offline.
  * - Sprites, icons and font: they never change, so they're served from the cache
  *   (cached as they're used: nothing is downloaded all at once).
  * - Firebase and other external services are left untouched.
@@ -8,7 +10,9 @@
 const CODE = 'ps-code-v1', ART = 'ps-art-v1';
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CODE).then(c => c.addAll(['./', './index.html', './css/style.css', './manifest.webmanifest'])).catch(() => {}));
+  // Each file on its own: a build without the park page (--no-park) has no park.html, and one missing file must not empty the whole cache.
+  const first = ['./', './index.html', './css/style.css', './manifest.webmanifest', './park.html', './css/park.css', './css/explore.css'];
+  e.waitUntil(caches.open(CODE).then(c => Promise.all(first.map(u => c.add(u).catch(() => {})))).catch(() => {}));
   self.skipWaiting();
 });
 
