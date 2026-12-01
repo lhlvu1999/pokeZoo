@@ -73,4 +73,11 @@
 | F-SURV | Survivor menu: Sanctuary button shows the park rank; a line says when supplies from runs are waiting in the park; read-only, translated, news entry. |
 | F-OFF | Done, modest: `MAX_CATCHUP` 6 to 20 (3 to 10 minutes), welcome-back copy, pinned in `park-decisions.test.cjs`. |
 
-**Phase 2 next:** F-DAILY (daily or weekly park goals) and F-CAL (calendar events). Notes for it are in the report of the Phase 1 slice.
+**Phase 2 done (2026-12-01), gates green:** 1203/1203 tests, default, WALK, DEV, REQUESTS, SOCIAL and LINK smokes, `build_park.js` ok (134 scripts). Commit `a21dd33f`.
+
+| ID | Result |
+| --- | --- |
+| F-DAILY | `goals-config.js` (8 daily and 6 weekly goals, rank-gated, 3 and 2 drawn per day and week from the day number), `goals.js` (pure rules: draw, count, claim, repair, merge), hooks next to the existing counters (trip, gather, catch, claim, feed, hatch, evolve, release), the **Park goals** card, the bar alert, a Next up one-tap Claim. Park save **version 22** (`p.goals`). Ceilings pinned: a day 90 coins and 8 research, a week 190 coins, 13 research and 1 reputation. |
+| F-CAL | `clock.js` (the web server's date, never in Dev mode or from a file), five UTC date windows (New Year, spring eggs, midsummer, lantern nights, winter feast), one goal each, once a year; park seasons unchanged. |
+
+**Phase 3 next (not started):** F-RARE (rank-4 rare expeditions), F-R5 (rank-5 endgame projects), F-MAST (role and park-work mastery), F-BLD (building levels). Playtest gate first, because Phase 1 and 2 moved levers (offline catch-up, goal rewards).
