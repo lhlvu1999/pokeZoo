@@ -1,6 +1,6 @@
 # Pokémon Park: social MVP (visits), plan only
 
-Status: **Tier 0 (the read-only Visit screen) and Tier 1 (signed codes) are built; Tier 2 is blocked on a hosting decision by Bruce.** There is no fake backend, and the client has **no social hooks that talk to any server**. What the park already has (offline trainer codes) is listed first, because the first tier of the MVP needs no server at all.
+Status: **Tier 0 (the read-only Visit screen), Tier 1 (signed codes) and Tier 2 (published parks) are built.** Tier 2 is code-complete and tested but **dormant until Bruce deploys its rules** (section 2, Tier 2: "What Bruce must do"); until then the client's server calls are refused and every screen says so, and codes work as always. Tiers 0 and 1 have **no social hooks that talk to any server**; `js/park/published.js` (Tier 2) is the only park module that does. What the park already has (offline trainer codes) is listed first, because the first tier of the MVP needs no server at all.
 
 The rules of the project apply: Firebase project `pokesurvivor-free` only (normal authentication, **never** Identity Platform), Cloudflare only for the domain (no Worker, no TURN), nothing paid (see `CLAUDE.md`). A park visit is **read-only**: nobody can change, take from, or send anything to another player's park.
 
@@ -47,7 +47,43 @@ Goal: a code that cannot be altered after it was made, and a **trainer id** that
 - A lost key is a new trainer id (the old codes stay valid and show the old id). Nothing can be recovered by a server because there is none.
 - The save format gets one new field (`p.trainer.key`), repaired and merged like the others (park save version bump), the book entries get the id.
 
-### Tier 2: published parks and visits by trainer id (needs a hosting "go")
+### Tier 2: published parks and visits by trainer id: BUILT (the rules are Bruce's to deploy)
+
+**What shipped** (`js/park/published.js`, the Publish card and the trainer-id lookup in `js/ui/park-trainer-ui.js`, the `parkVisits` / `parkClaims` / `parkReports` blocks of `firestore.rules`, the numbers in `TrainerConfig.PUBLISH`; tests `tests/park-published.test.cjs`, `tests/park-published-ui.test.cjs`, and `tools/test_rules_emulator.js` against the real rules engine):
+
+- **Opt-in "Publish my park"** in the Trainer card (below Share). It shows the privacy paragraph first and the button stays off until the box "I understand what becomes public" is ticked, every time. One press writes **two documents in one batch**: the private `parkClaims/{trainerId}` `{ uid, at }` (binds the trainer id to the account; readable only by its owner and the admin) and the public `parkVisits/{trainerId}` `{ v: 1, at, card, park }` holding the **signed card code and the signed code of the chosen park** (the same PPK2 text Share shows; at most 3,400 characters each). No account id, email, IP or free text is in the public document. The save is not changed by publishing, except the key pair when it is the first signed code. **Update** is the same button; **Stop publishing** deletes the public document at once.
+- **Visit by trainer id:** "Look at a code" also takes `abcde-fghij` (any case, dashes and spaces ignored, `i l o` read as `1 1 0`). It is **one plain HTTP read** of `parkVisits/<id>` (Firestore REST with the project's public web key: no sign-in, no SDK, works for guests), cached on the device for a day (a visit costs one read a day), with the older copy shown when the connection or the quota fails. Both codes are **decoded and verified** (the signature, the kind, and that they were signed by exactly the id that was asked): a document that does not check out is never shown. Then it is the same read-only visit as for a code (Card / Park tabs, Visit, Keep in my book).
+- **Report** (fixed reasons: offensive, impersonation, spam, other) writes `parkReports/<id>__<uid>`: one per trainer per account (the document id), three a day per device. **Hide this trainer** is a device-local list (`pk.muted.v1`, up to 50) and a lookup of a hidden id says so and asks nothing.
+- **Account deletion** removes the public document and tries the claim (`js/core/db.js` `onLeave('delete')`).
+- **Degrades by itself:** no account, a guest, no WebCrypto, `PUBLISH.enabled = false`, no network, a closed server (HTTP 401/403), an empty quota (429 / `resource-exhausted`) or a 404 each give one line ("Visits are resting today. Use a code instead.", ...) and codes keep working. Nothing in the dev sandbox can publish (its `G.DB.fb` is null).
+
+**Defaults I assumed (Bruce can override each one):**
+
+| Choice | Default | Where to change it |
+| --- | --- | --- |
+| Free-plan Firestore of `pokesurvivor-free` | allowed | not applicable: it is the existing project |
+| Writes | **one publish per account and trainer id per 20 hours** (the client waits 22); a stop never reopens it the same day (the claim stays) | `TrainerConfig.PUBLISH.cooldownMs` and the two `every(..., 72000)` in the rules |
+| What is published | the card and **one** park (the one chosen in Share), signed | `published.js` `publish` |
+| Reads | public per document by id, **no list, no query, no search**; no sign-in needed | `allow get` / `allow list: if false` |
+| Who owns an id | the first account that publishes it (the claim); a squatter holding a copied code cannot show a flattering fake (the reader verifies the signature) but could block the real owner, so **the admin deletes the claim in the console** and the owner publishes again | rules `parkClaims` |
+| Reports | stored for the admin only (account `rshaa5gKD3fXw6lE4PPXITbowaG2`, the same as the moderation screen); **Bruce reads them in the console** (Firestore > `parkReports`); nobody is notified | `parkReports` rules |
+| Kill switch | `function parkOpen() { return true; }` in `firestore.rules`: change to `false` and deploy the rules: no read, publish or report works at once, with no rebuild; owners can still delete their copy. A slower switch: `PUBLISH.enabled = false` (needs a release) | `firestore.rules` |
+| Quota | about 4,000 publishers on the free plan (50,000 reads, 20,000 writes a day), see below; at 429 the client shows "Visits are resting" and codes work | none needed |
+| Privacy line | shown before the first publish; also in the table above | `publishCard` in the UI, and the site's privacy page (Bruce confirms the wording) |
+| Mute | device-local, not in the save | `published.js` |
+
+**What Bruce must do for Tier 2 to go live** (nothing here is a secret, nothing needs Identity Platform):
+
+1. Add the rules to Firebase: the **Firestore** database of `pokesurvivor-free` already exists. **Do not replace the live rules with this repository's `firestore.rules`** (the console's rules may be newer): copy the live rules from Firebase console > Firestore Database > Rules into `live-rules.txt`, run `node tools/park_rules_block.js live-rules.txt > merged-rules.txt` (it adds only the published-parks block, before the closed default, and refuses if a helper is missing), and paste `merged-rules.txt` back > Publish; or save it as `firestore.rules` and `npx firebase-tools@13 deploy --only firestore:rules --project pokesurvivor-free`. **Never** deploy anything but `--only firestore:rules`, and never click anything that says Identity Platform. The whole procedure, the alarms, the kill switch and the rollback are in `docs/park-deploy-runbook.md` section 7.
+2. Optional but wise: run the merged rules against the real engine first (needs Java 11-17 and npm, sends nothing to Firebase): see the header of `tools/test_rules_emulator.js` (10 checks, also run on rules merged into an older file).
+3. The web API key is already in `js/core/firebase-config.js`. If you ever restrict that key by HTTP referrer in Google Cloud console > APIs & Services > Credentials, allow `https://pokesurvivor.com/*` (and the preview address), or visits by id will answer 403.
+4. Set a **budget alert at 0 USD** (Billing > Budgets) and Firestore **usage alerts** (Firebase console > Usage) so a runaway is seen the same day; the free plan has no way to spend money by itself.
+5. Tell the players: update the privacy page of the site with the privacy paragraph (it is in `docs/park-social-mvp.md` above and in the Publish card). Decide who reads `parkReports` and how often.
+6. Deploy the new release of the site (docs/park-deploy-runbook.md): the park page only shows the Publish card to a signed-in account, and before the rules are deployed a publish is answered "The server did not accept it" and a lookup "Published parks are closed for now".
+
+**Known limits, on purpose:** the rules cannot check a signature (the reader does, so a bad document is never shown, but it can exist); a hacked client can create documents for ids it made up, at one write per 20 hours per id and refused writes cost nothing, so the realistic risk is wasted quota, watched by step 4 and stopped by the kill switch; an account can hold more than one claim if its client is hacked; deleting an account within 20 hours of a publish leaves the (private, `{ uid, at }`) claim behind for the admin to clean up.
+
+The text below is the plan it implements.
 
 Goal: share a **trainer id** instead of a long code, and keep a visitable park online (the trainer's latest signed snapshot).
 
@@ -58,7 +94,7 @@ Goal: share a **trainer id** instead of a long code, and keep a visitable park o
 - Quotas (Firestore free plan, as of this writing): 50,000 reads, 20,000 writes and 20,000 deletes a day. At one write a day per publisher and about five visits per publisher a day, the free plan holds roughly **4,000 publishers**; past that the project would need the paid plan, which `CLAUDE.md` forbids. The client must therefore **degrade to Tier 0/1 codes** when the quota is out (the Firestore error is expected, shown as "Visits are resting today, use a code").
 - Moderation: a report button writes a small document to a `parkReports` collection (id, reason from a fixed list, at most 3 a day per account); Bruce reads them in the console. A local **block list** hides a trainer id on the device.
 
-## 3. What would need Bruce's go
+## 3. What needed Bruce's go (built with the defaults above; he can still change them)
 
 1. **Is Firestore on the free plan allowed for this?** Tier 2 adds two collections and a daily write per publisher to a project that has been cutting writes. Decision: allow with the quota above, or keep the park to codes forever.
 2. **New security rules** for `parkVisits` and `parkReports` (written and tested by us in `firestore.rules`, deployed by Bruce: `firebase deploy --only firestore:rules`, never `--only` anything that touches Identity Platform).
@@ -87,7 +123,7 @@ Goal: share a **trainer id** instead of a long code, and keep a visitable park o
 | --- | --- | --- | --- |
 | 1 | Tier 0: the read-only visit screen from a code, tests (whitelist, no state change), checklist items | none | no |
 | 2 | Tier 1: key pair, `PPK2` codes, trainer id, book updates, migration of `PPK1`, tests with fixed keys | none | no |
-| 3 | Decision on Tier 2 (section 3) | | **yes** |
-| 4 | Tier 2: `parkVisits` and `parkReports` rules and their tests (emulator), publish / unpublish, client cache, the quota fallback, the kill switch | Firestore (free plan) | deploy of the rules |
+| 3 | Decision on Tier 2 (section 3) | | taken as the documented defaults |
+| 4 | Tier 2: `parkVisits`, `parkClaims` and `parkReports` rules and their tests (a text mirror in the suite, the real engine in `tools/test_rules_emulator.js`), publish / stop, client cache, the quota fallback, the kill switch: **built** | Firestore (free plan) | **deploy of the rules** (Tier 2 "What Bruce must do") |
 
 The first two steps are safe to build whenever Bruce wants them; they add no cost and no server call. Step 4 is the only one that touches a server and waits for the decision.

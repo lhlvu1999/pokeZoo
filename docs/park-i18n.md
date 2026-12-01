@@ -49,6 +49,8 @@ Slice 4 added **the partner's dialogue**: all 432 unique lines of `js/park/dialo
 
 How a line reaches the player: `dialogue.js` fills the placeholders (`{name}`, `{park}`, `{weather}`, `{item}`, `{n}`, `{partner}`) and the finished sentence is what the translator sees, so every row is a pattern with `{x}` in the same order (`Look at the {x}!`). The words that fill them are rows too (`lang-park-18.js`): the weather words come **with their article** in French, Italian and Portuguese (`la pluie`, `la pioggia`, `a chuva`) so a line can say `{x}` where English says `the {x}`; the gift is `berry` (feminine in all three). **The speech bubble** translates the whole sentence first and only then wraps it into rows (`js/park/bubbles.js`), draws the rows without a second translation (`I18n.rawCanvas`), and breaks Chinese between characters (a closing mark never starts a row). The captions, the live region and the bond moment popup are page text and are translated as they appear.
 
+Tier 2's published parks (the Publish card, the lookup by trainer id, Hide, Report and every line `js/park/published.js` can say) are in `lang-park-19.js`; `tests/park-published.test.cjs` reads the module's own source and checks each line in the five languages, and the privacy paragraph is translated as one text on purpose.
+
 **Still English, on purpose:** nothing of the dialogue. Left English in the park: the dev panels and the park changelog (by rule), and anything a player types (nicknames, names). `node tools/park_extract.cjs dialogue` lists 0 texts now; `tests/park-i18n-data.test.cjs` keeps it at 0.
 
 Each slice is: add rows (`lang-park-10.js` and on), `node tools/park_strings.cjs --write` if the page changed, `node tools/build_langs.js`, and the coverage tests grow with them.

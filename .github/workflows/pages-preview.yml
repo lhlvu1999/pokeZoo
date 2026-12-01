@@ -1,0 +1,46 @@
+# A PREVIEW of the site on GitHub Pages of THIS repository (https://<owner>.github.io/<repo>/), started by hand. It never touches pokesurvivor.com:
+# the CNAME file is left out of what is uploaded, so the custom domain (which another repository owns) is not claimed.
+# Needs, once: Settings > Pages > Build and deployment > Source: GitHub Actions (docs/park-deploy-runbook.md, path B). No secrets are used.
+# It runs the artifact check first and stops if the release does not hold together.
+name: pages-preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Does the release hold together?
+        run: node tools/deploy_check.js
+      - name: Assemble the site (what a visitor needs; no CNAME, no sources, no tests)
+        run: |
+          set -eu
+          mkdir _site
+          tar --exclude=./_site --exclude=./.git --exclude=./.github --exclude=./CNAME --exclude=./tests --exclude=./tools \
+              --exclude=./docs --exclude=./art-prompts --exclude=./infra --exclude=./firestore.rules --exclude=./database.rules.json \
+              --exclude=./firebase.json --exclude=./firestore.indexes.json --exclude=./CLAUDE.md --exclude=./GDD.md -cf - . | tar -xf - -C _site
+          du -sh _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

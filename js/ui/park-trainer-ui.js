@@ -8,6 +8,9 @@
  * SIGNED CODES (tier 1, signing.js): Share shows your code SIGNED (PPK2, with your trainer id; the key pair is made at the first one and saved with
  * the park); Look and Open check the signature before anything of a signed code is shown, Keep and Visit only work on a code that checked out, and a
  * code that fails the check is not shown at all. Unsigned PPK1 codes still read, marked as unsigned. No server is involved.
+ * PUBLISHED PARKS (tier 2, js/park/published.js, the only module here that asks a server anything): "Publish my park" (opt-in, with the line about what becomes
+ * public, one publish a day, Stop at any time) and "Look at a code" also takes a TRAINER ID (abcde-fghij): the published card and park are read, checked and
+ * shown like any signed code, with Hide this trainer and Report. With no account, no network or a closed server every line says so and the codes keep working.
  * park-ui.js routes the clicks (`handles` / `act`). Every text that comes from a code is HTML-escaped before it is shown.
  */
 G.ParkTrainerUI = (() => {
@@ -22,6 +25,12 @@ G.ParkTrainerUI = (() => {
   let signedCodes = {}; // what Share shows by selection: { vjson, code, id, signed } (the code signed for exactly that view)
   let signingNow = {}; // selections being signed
   let lookToken = 0; // a newer look makes an older check's answer stale
+  let pub = null; // the last read of Published.status (null: not read yet in this session of the popup)
+  let pubLoading = false;
+  let pubBusy = false; // a publish or a stop is on its way
+  let pubMsg = ""; // what the last publish, stop or report said
+  let pubConsent = false; // the box "I understand what becomes public"
+  let remote = null; // { id, items: [{ kind, code, view, sid }], active, stale, at }: the published trainer that Look is showing
 
   function init(helpers) {
     u = helpers;
@@ -36,6 +45,10 @@ G.ParkTrainerUI = (() => {
     signedCodes = {};
     signingNow = {};
     lookToken++;
+    pub = null;
+    pubLoading = pubBusy = pubConsent = false;
+    pubMsg = "";
+    remote = null;
   };
 
   // ---------------- views ----------------
@@ -232,6 +245,98 @@ G.ParkTrainerUI = (() => {
       }</div>`;
   }
 
+  // ---------------- publish my park (tier 2) ----------------
+
+  const when = (ms) => {
+    try {
+      return new Date(ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    } catch (e) {
+      return new Date(ms).toISOString().slice(0, 16).replace("T", " ");
+    }
+  };
+  const REASON_LABEL = { offensive: "Offensive", impersonation: "Impersonation", spam: "Spam", other: "Something else" };
+  /** The park a publish shows with the card: the one chosen in Share, else the first. */
+  const pubPark = (p) => (p.parks.some((k) => k.id === sel) ? sel : p.parks[0].id);
+
+  function publishCard(p) {
+    const PB = P.Published;
+    if (!PB) return "";
+    const a = PB.availability();
+    const head = `<h3>Publish my park</h3>`;
+    if (!a.ok) return `<div class="pk-card" id="pk-tpublish" data-publish="unavailable">${head}<p class="pk-muted">${esc(a.why)}</p></div>`;
+    if (!pub && !pubLoading) {
+      pubLoading = true;
+      PB.status(p).then((st) => {
+        pubLoading = false;
+        pub = st;
+        u.render();
+      });
+    }
+    const id = T().ownId(p);
+    const parkName = (p.parks.find((k) => k.id === pubPark(p)) || {}).name || "";
+    const now = PB.nowMs();
+    const wait = pub && pub.nextAt && now < pub.nextAt;
+    const privacy = `<p class="pk-muted" data-publish-privacy>Publishing puts a signed copy of your trainer card (name, motto, title, rank, counts, your partner and the Pokémon you show) and of the park you choose (its name, biome, size, buildings, decoration totals, a few residents and the mood) where anyone who knows your trainer id can read it. There is no list and no search, and nobody can change it. Your email and your account name are not in it; your account id is kept in a private record that only you and the site owner can read, and it is never shown. You can stop at any time and the public copy is deleted at once (also when you delete your account). It is one update a day.</p>`;
+    const state = !pub
+      ? `<p class="pk-muted" role="status" data-publish-state="loading">Checking…</p>`
+      : pub.ok === false
+        ? `<p class="pk-muted" role="status" data-publish-state="error">${esc(pub.why || "")}</p>`
+        : pub.published
+          ? `<p class="pk-muted" data-publish-state="on"><span class="pk-chip ok">Published</span> ${pub.at ? `<span>Last update ${esc(when(pub.at))}.</span> ` : ""}<span>Others find you with the trainer id</span> <b translate="no">${esc(P.Signing.showId(pub.id))}</b>. ${wait ? `<span>The next update opens ${esc(when(pub.nextAt))}.</span>` : ""}</p>`
+          : `<p class="pk-muted" data-publish-state="off"><span>Not published.</span> ${id ? "" : "<span>Your trainer id is made with your first signed code.</span> "}${wait ? `<span>You can publish again ${esc(when(pub.nextAt))}.</span>` : ""}</p>`;
+    const can = pub && pub.ok !== false;
+    return `<div class="pk-card" id="pk-tpublish" data-publish="${pub && pub.published ? "on" : "off"}">${head}
+      <p class="pk-muted">Opt in to let other trainers visit your park by your trainer id, without a code. Nothing is published until you press the button.</p>
+      ${privacy}
+      ${state}
+      <p class="pk-muted"><span>Shown with your card:</span> <b>${esc(parkName)}</b> <span>(choose another park with the buttons in Share)</span></p>
+      <label class="pk-check"><input type="checkbox" id="pk-tpubok" data-act="trainer-pub-consent" ${pubConsent ? "checked" : ""}> I understand what becomes public.</label>
+      <div class="pk-actions"><button type="button" class="btn small gold" data-act="trainer-publish" ${can && pubConsent && !pubBusy && !wait ? "" : "disabled"}>${pub && pub.published ? "Update my published park" : "Publish my park"}</button>
+        ${pub && pub.published ? `<button type="button" class="btn small ghost" data-act="trainer-unpublish" ${pubBusy ? "disabled" : ""}>Stop publishing</button>` : ""}</div>
+      <p class="pk-muted" id="pk-tpubmsg" role="status" data-publish-msg>${esc(pubMsg)}</p></div>`;
+  }
+
+  /** What Look shows under a published trainer: which of the two codes, the saved-copy note, Hide this trainer and Report. */
+  function remoteHtml() {
+    if (!remote || !look || !look.remote) return "";
+    const tabs =
+      remote.items.length > 1
+        ? `<div class="pk-ttitles" role="group" aria-label="Card or park">${remote.items
+            .map((it, i) => `<button type="button" class="btn small ${remote.active === i ? "gold" : "ghost"}" data-act="trainer-remote-tab" data-id="${i}" aria-pressed="${remote.active === i}">${it.kind === "card" ? "Trainer card" : "Park"}</button>`)
+            .join(" ")}</div>`
+        : "";
+    const reasons = P.TrainerConfig.PUBLISH.reasons;
+    return `<div data-remote="${esc(remote.id)}">
+      <p class="pk-muted"><span>Published by trainer</span> <b translate="no">${esc(P.Signing.showId(remote.id))}</b>. ${remote.at ? `<span>Last update ${esc(when(remote.at))}.</span> ` : ""}${remote.stale ? `<b>This is a copy saved on this device: the server could not be reached.</b>` : ""}</p>
+      ${tabs}
+      <div class="pk-actions"><button type="button" class="btn small ghost" data-act="trainer-mute">Hide this trainer</button>
+        <label for="pk-treason" class="pk-nick-l">Report</label>
+        <select id="pk-treason" class="field" data-keep>${reasons.map((r) => `<option value="${r}">${REASON_LABEL[r] || r}</option>`).join("")}</select>
+        <button type="button" class="btn small ghost" data-act="trainer-report">Send report</button></div></div>`;
+  }
+
+  /** Looks a trainer id up: one read, checked like any signed code. */
+  function lookRemote(id) {
+    const mine = ++lookToken;
+    remote = null;
+    look = { checking: true };
+    u.render();
+    return P.Published.lookup(id).then((r) => {
+      if (mine !== lookToken) return; // another look came meanwhile
+      if (!r.ok) {
+        look = { why: r.why, mutedId: r.kind === "muted" ? r.id : "" };
+        return u.render();
+      }
+      remote = { id: r.id, items: r.items, active: 0, stale: r.stale, at: r.at };
+      showRemote();
+    });
+  }
+  function showRemote() {
+    const it = remote.items[remote.active];
+    look = { view: it.view, code: it.code, trust: "ok", sid: it.sid, remote: true };
+    u.render();
+  }
+
   /** The chip that says what is known about the maker of a code. */
   const trustHtml = (l) =>
     l.trust === "checking"
@@ -242,18 +347,20 @@ G.ParkTrainerUI = (() => {
 
   function lookCard() {
     const res = look
-      ? look.view
+      ? look.checking
+        ? `<p class="pk-muted" role="status" data-remote-checking>Looking for that trainer…</p>`
+        : look.view
         ? `${look.trust === "checking" ? "" : viewHtml(look.view)}${trustHtml(look)}${
             look.trust === "checking"
               ? ""
               : `<div class="pk-actions"><button type="button" class="btn small gold" data-act="trainer-visit" data-id="look">Visit</button><button type="button" class="btn small" data-act="trainer-keep">Keep in my book</button></div>`
-          }`
-        : `<p class="pk-nick-err" role="alert">${esc(look.why)}</p>`
+          }${remoteHtml()}`
+        : `<p class="pk-nick-err" role="alert">${esc(look.why)}</p>${look.mutedId ? `<div class="pk-actions"><button type="button" class="btn small" data-act="trainer-unmute" data-id="${esc(look.mutedId)}">Show this trainer again</button></div>` : ""}`
       : "";
     return `<div class="pk-card" id="pk-tlook"><h3>Look at a code</h3>
-      <p class="pk-muted">Paste the code of another trainer's card or park. Reading it only shows it: nothing in your game changes.</p>
-      <label for="pk-timport" class="pk-nick-l">Code</label>
-      <textarea id="pk-timport" class="field pk-tcode" data-keep rows="3" spellcheck="false" placeholder="PPK1-…" maxlength="${P.TrainerConfig.LIMITS.code + 200}"></textarea>
+ <p class="pk-muted">Paste the code of another trainer's card or park, or type a trainer id (like abcde-fghij) to visit a park its trainer published. Reading it only shows it: nothing in your game changes.</p>
+      <label for="pk-timport" class="pk-nick-l">Code or trainer id</label>
+      <textarea id="pk-timport" class="field pk-tcode" data-keep rows="3" spellcheck="false" placeholder="PPK2-… or abcde-fghij" maxlength="${P.TrainerConfig.LIMITS.code + 200}"></textarea>
       <div class="pk-actions"><button type="button" class="btn small" data-act="trainer-look">Look</button></div>
       ${res}</div>`;
   }
@@ -281,7 +388,7 @@ G.ParkTrainerUI = (() => {
 
   function body() {
     const p = u.park();
-    return `<div class="pk-trainer">${cardHtml(T().card(p))}${profileCard(p)}${shareCard(p)}${lookCard()}${bookCard(p)}</div>`;
+    return `<div class="pk-trainer">${cardHtml(T().card(p))}${profileCard(p)}${shareCard(p)}${publishCard(p)}${lookCard()}${bookCard(p)}</div>`;
   }
 
   const POPUPS = {
@@ -419,7 +526,7 @@ G.ParkTrainerUI = (() => {
       });
   }
 
-  const ACTS = new Set(["trainer-visit", "trainer-save", "trainer-title", "trainer-show", "trainer-sel", "trainer-copy", "trainer-image", "trainer-look", "trainer-keep", "trainer-open", "trainer-forget"]);
+  const ACTS = new Set(["trainer-pub-consent", "trainer-publish", "trainer-unpublish", "trainer-remote-tab", "trainer-mute", "trainer-unmute", "trainer-report", "trainer-visit", "trainer-save", "trainer-title", "trainer-show", "trainer-sel", "trainer-copy", "trainer-image", "trainer-look", "trainer-keep", "trainer-open", "trainer-forget"]);
   const handles = (a) => ACTS.has(a);
   const value = (id) => {
     const el = document.getElementById(id);
@@ -459,8 +566,60 @@ G.ParkTrainerUI = (() => {
         const r = T().share(p, sel === "card" ? "card" : "park", sel);
         return r.ok ? savePicture(r.view) : u.toast(r.why);
       }
-      case "trainer-look":
-        return openCode(T().decode(value("pk-timport")), null);
+      case "trainer-look": {
+        const tid = P.Published ? P.Published.idFromInput(value("pk-timport")) : "";
+        return tid ? lookRemote(tid) : openCode(T().decode(value("pk-timport")), null);
+      }
+      case "trainer-pub-consent":
+        pubConsent = !pubConsent;
+        return u.render();
+      case "trainer-publish": {
+        if (pubBusy || !P.Published) return;
+        pubBusy = true;
+        pubMsg = "Publishing…";
+        u.render();
+        return P.Published.publish(p, pubPark(p), { consent: pubConsent }).then((r) => {
+          pubBusy = false;
+          pub = null; // read again
+          pubMsg = r.ok ? `Published. Others can visit you with the trainer id ${P.Signing.showId(r.id)}.` : r.why;
+          if (r.ok) pubConsent = false;
+          return r.created ? u.changed() : u.render(); // a new key pair is part of the save
+        });
+      }
+      case "trainer-unpublish": {
+        if (pubBusy || !P.Published) return;
+        pubBusy = true;
+        pubMsg = "Stopping…";
+        u.render();
+        return P.Published.unpublish(p).then((r) => {
+          pubBusy = false;
+          pub = null;
+          pubMsg = r.ok ? "Stopped. Your public copy is deleted." : r.why;
+          u.render();
+        });
+      }
+      case "trainer-remote-tab":
+        if (!remote || !remote.items[+id]) return;
+        remote.active = +id;
+        return showRemote();
+      case "trainer-mute": {
+        if (!remote) return;
+        P.Published.mute(remote.id);
+        remote = null;
+        look = { why: "Hidden on this device. You will not see this trainer until you show them again.", mutedId: "" };
+        return u.render();
+      }
+      case "trainer-unmute":
+        if (id) P.Published.unmute(id);
+        look = null;
+        return u.render();
+      case "trainer-report": {
+        if (!remote) return;
+        const rid = remote.id;
+        return P.Published.report(rid, value("pk-treason")).then((r) => {
+          u.toast(r.ok ? "Thank you. The report was sent." : r.why);
+        });
+      }
       case "trainer-keep": {
         if (!look || !look.view || look.trust === "checking") return;
         const r = T().keep(p, look.code, { verified: look.trust === "ok" });

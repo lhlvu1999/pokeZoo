@@ -33,6 +33,8 @@ browser.
    These rules make it so each player can only read, write, and delete **their**
    save. Without them, anyone could touch everyone else's.
 
+> **Pokémon Park, published parks:** they add three collections (`parkVisits`, `parkClaims`, `parkReports`) to these rules. Do not overwrite the rules you have live with this file: add only that block, as `docs/park-deploy-runbook.md` section 7 explains (`node tools/park_rules_block.js`).
+
 ### 3b. Realtime Database (rooms and multiplayer)
 
 1. **Build → Realtime Database** → **Create database** → location

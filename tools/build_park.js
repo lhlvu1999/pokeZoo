@@ -227,6 +227,8 @@ function build({ expose = false, force = false, minify = true, root = ROOT } = {
     ['js/park/signing.js', 'js/park/trainer.js'],
     ['js/park/trainer.js', 'js/park/park.js'],
     ['js/park/trainer.js', 'js/ui/park-trainer-ui.js'],
+    ['js/park/trainer.js', 'js/park/published.js'],
+    ['js/park/published.js', 'js/ui/park-trainer-ui.js'],
     ['js/ui/park-trainer-ui.js', 'js/ui/park-ui.js'],
     ['js/link/link.js', 'js/ui/park-ui.js']
   ];

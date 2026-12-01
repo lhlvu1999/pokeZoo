@@ -10,6 +10,8 @@ rules_version = '2';
 //   reports/{board__id__uid}  reports of suspicious records (only the admin reads them)
 //   lbs/{board}            summary with each board's top 50
 //   pres/{uid}             online (approximate) · inv/{to_from} invites
+//   parkVisits/{trainerId} a published Pokémon Park (tier 2): the signed card and park codes, public by id, never listed
+//   parkClaims/{trainerId} who published that trainer id (private: its owner and the admin) · parkReports/{id__uid} reports
 // Everything else is closed.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -254,6 +256,69 @@ service cloud.firestore {
         && request.resource.data.at == request.time
         && rid == request.resource.data.board + '__' + request.resource.data.e + '__' + me();
     }
+
+    // >>> park-published-begin (tools/park_rules_block.js merges this block into rules that do not have it yet: it needs signedIn(), me(), admin() and every() above)
+    // ---------- published parks (Pokémon Park tier 2, docs/park-social-mvp.md) ----------
+    // KILL SWITCH: change `return true` to `return false` and deploy the rules (firebase deploy --only firestore:rules): nobody can read, publish or
+    // report any more, at once, with no rebuild of the game. Deleting your own published park stays possible (privacy first).
+    function parkOpen() { return true; }
+    // A trainer id is 10 characters of Crockford base32 (js/park/signing.js): the first 50 bits of the SHA-256 of the public key.
+    function trainerId(s) { return s is string && s.matches('^[0-9a-hjkmnp-tv-z]{10}$'); }
+    // A published code is a SIGNED code (PPK2-<payload>-<this trainer id>-<86 characters of signature>) of at most 3400 characters. The rules cannot
+    // check a signature: the reader does (js/park/published.js lookup), and a code under another trainer id, or with a bad signature, is never shown.
+    function parkCode(c, id) { return c is string && c.size() <= 3400 && c.matches('^PPK2-[A-Za-z0-9_-]+-' + id + '-[A-Za-z0-9_-]{86}$'); }
+    function claimPath(id) { return /databases/$(database)/documents/parkClaims/$(id); }
+
+    // The claim binds a trainer id to the account that published it first. Only its owner (and the admin) reads it; it holds no name and nothing else.
+    // One publish per 20 hours (a write that comes sooner is refused, and refused writes are not billed). It can only be deleted after that time, so
+    // "delete and publish again" is not a way around the cap; the admin can delete a claim (a trainer id someone else took first).
+    match /parkClaims/{id} {
+      allow get: if signedIn() && (resource == null || resource.data.uid == me() || admin());
+      allow create: if signedIn() && parkOpen() && trainerId(id)
+        && request.resource.data.keys().hasOnly(['uid', 'at'])
+        && request.resource.data.uid == me()
+        && request.resource.data.at == request.time;
+      allow update: if signedIn() && parkOpen() && resource.data.uid == me()
+        && request.resource.data.keys().hasOnly(['uid', 'at'])
+        && request.resource.data.uid == me()
+        && request.resource.data.at == request.time
+        && every(resource.data.at, 72000);
+      allow delete: if signedIn() && ((resource.data.uid == me() && request.time > resource.data.at + duration.value(72000, 's')) || admin());
+    }
+
+    // The published park: ONE document per trainer id, public to read BY ID (no list, no query, no search), small, written only by the account that holds
+    // the claim, at most once per 20 hours, and only together with its claim (a batch).
+    function validVisit(id) {
+      let d = request.resource.data;
+      return parkOpen() && trainerId(id)
+        && d.keys().hasOnly(['v', 'at', 'card', 'park'])
+        && d.v == 1
+        && d.at == request.time
+        && parkCode(d.card, id)
+        && parkCode(d.park, id)
+        && getAfter(claimPath(id)).data.uid == me();
+    }
+    match /parkVisits/{id} {
+      allow get: if parkOpen();
+      allow list: if false;
+      allow create: if signedIn() && validVisit(id);
+      allow update: if signedIn() && validVisit(id) && every(resource.data.at, 72000);
+      allow delete: if signedIn() && (get(claimPath(id)).data.uid == me() || admin());
+    }
+
+    // Reports: a fixed reason, one per trainer id and account (the document id), only the admin reads them (Firebase console or the moderation screen).
+    match /parkReports/{rid} {
+      allow read, delete: if admin();
+      allow create: if signedIn() && parkOpen()
+        && request.resource.data.keys().hasOnly(['id', 'why', 'by', 'at'])
+        && trainerId(request.resource.data.id)
+        && request.resource.data.why in ['offensive', 'impersonation', 'spam', 'other']
+        && request.resource.data.by == me()
+        && request.resource.data.at == request.time
+        && rid == request.resource.data.id + '__' + me();
+    }
+
+    // <<< park-published-end
 
     // To delete all your records on account deletion (collection group query).
     match /{path=**}/e/{id} {

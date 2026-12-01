@@ -47,5 +47,29 @@ G.Park.TrainerConfig = (() => {
   const TITLE_BY_ID = {};
   for (const t of TITLES) TITLE_BY_ID[t.id] = t;
 
-  return { LIMITS, FACTS, TITLES, TITLE_BY_ID, PREFIX: "PPK1", PREFIX2: "PPK2", VERSION: 1 };
+  /**
+   * PUBLISHED PARKS (tier 2, docs/park-social-mvp.md): the defaults Bruce can change. The server side of every number is in firestore.rules (the rule
+   * is slightly looser than the client so a clock that is a little off never refuses an honest write).
+   *   enabled      false hides every publish and remote-visit control (a rebuild); the faster switch is `parkOpen()` in firestore.rules (a rules deploy)
+   *   cooldownMs   one publish per account and trainer id in this time (rules: 20 hours)
+   *   cacheMs      a visited trainer is kept on the device this long: a visit costs one read a day (offline, an older copy is still shown)
+   *   cacheMax     trainers kept in that cache
+   *   docChars     the most characters of the two codes in one published document (the two limits of a code, 3400 each)
+   *   mutedMax     trainer ids a device can hide
+   *   reportsPerDay  reports one device sends a day (the rules keep one per trainer per account)
+   *   reasons      the fixed list of report reasons (no free text)
+   */
+  const PUBLISH = {
+    enabled: true,
+    project: "pokesurvivor-free",
+    cooldownMs: 22 * 3600 * 1000,
+    cacheMs: 24 * 3600 * 1000,
+    cacheMax: 8,
+    docChars: 6800,
+    mutedMax: 50,
+    reportsPerDay: 3,
+    reasons: ["offensive", "impersonation", "spam", "other"],
+  };
+
+  return { LIMITS, FACTS, TITLES, TITLE_BY_ID, PUBLISH, PREFIX: "PPK1", PREFIX2: "PPK2", VERSION: 1 };
 })();
