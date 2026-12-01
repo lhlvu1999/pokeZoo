@@ -1,28 +1,114 @@
-# PokéSurvivor · Mystery Dungeon
+# Pokémon Park · Sanctuary Builder
 
-A Pokémon bullet-heaven in the style of Survivor.io and Megabonk, with
-_Pokémon Mystery Dungeon_ sprites, a roguelike layer, **967 Pokémon from all 9 generations**,
-shinies, and a gacha by region. Music and sound effects composed for the game.
+A web game where you restore and run a **Pokémon sanctuary**. The park funds exploration, exploration
+brings home new Pokémon, and every resident can help: in a habitat, on a park job, in the research
+lab, in the nursery, or on an expedition team. Cozy park management, creature collection and a
+real-time expedition walk, with _Pokémon Mystery Dungeon_ sprites and music and sound effects
+composed for the game.
 
-Vanilla HTML + CSS + JavaScript on Canvas 2D. No build step, no dependencies, and
-**fully local**: it does not need the internet to play.
+It lives in the same repository, and shares one save, with **PokéSurvivor**, the Pokémon bullet-heaven
+roguelike the project started from (see [PokéSurvivor, the linked game](#pokesurvivor-the-linked-game)).
 
-> **Authorship**
->
-> The source code and original music of PokéSurvivor are written and owned by
-> **Jonathan Piera Torregrosa**, owner of this GitHub account (JPTER78) and of
-> pokesurvivor.com. Google copyright removal request **4-2352000042234**
-> (against pokesurvivor.co) was submitted by me.
+Vanilla HTML + CSS + JavaScript on Canvas 2D. No dependencies for the game itself, and it works
+when opened as a file: no server is needed to play.
 
-> **Crypto disclaimer**
->
-> PokéSurvivor has **no official cryptocurrency, token or NFT**, and I have not
-> created any. Any token using the game's name was created by third parties.
-> **I take no responsibility for any purchase, sale or investment** you make
-> with them, and nothing here is investment advice. The game is free and will
-> stay free.
+> **Status.** A fan-made prototype under active development. The park's test pages are
+> `dev-park.html` and `dev-explore.html`; the park is not published as a site page yet. The design
+> document is [docs/Pokemon_Park_Game_Design_Document.md](docs/Pokemon_Park_Game_Design_Document.md).
 
-## Play
+## What you do in the park
+
+- **Run a sanctuary.** Start with a starter partner and a small Meadow park with a **Welcome Center**.
+  Habitats have space, comfort, food and safety; residents live there, work **park jobs** and
+  have a personality, a role and a bond with you (a favourite **partner**, dialogue and bond moments).
+  Park reputation grows through five **ranks** (Small Sanctuary to World Sanctuary) and unlocks more
+  parks, buildings, staff and content.
+- **Ten biomes, ten parks.** Meadow, Forest, Lake, Cave, Power Garden, Cold Reserve, Swamp,
+  Highland, Coast and Desert. You can run one park per biome, each with its own wild Pokémon, weather,
+  upkeep, land and music, and grow each through seven size steps.
+- **Build.** Nine buildings (Welcome Center, Berry Garden, Care Center, Nursery, Research Lab, Training Yard,
+  Workshop, Conservation Office, Trade Station), an **edit mode** with decoration, and a Bag and Storage for
+  everything the park owns.
+- **Lead expeditions.** Pick a team of three (Battler, Scout, Healer, Gatherer, Charmer), pack berries,
+  Poké Balls and supplies, and walk a **real-time top-down map** with fog of war, weather, hazards, obstacles
+  that need the right type or a tool, camps, resource sites, hidden items and rescues. A **Pocket**
+  shows what the team carries and what it gathered. Wild Pokémon are won in several ways, not only by
+  battle: observe, offer food, calm them, or a safe knock out.
+- **Research.** Visitor requests, discoveries and conservation releases earn research points. The **Research
+  Lab** opens a tree of 19 small permanent bonuses in four branches (habitat science, field research,
+  care and medicine, park operations).
+- **Eggs and evolution.** A **Nursery** hatches eggs with inherited traits; residents evolve by level,
+  friendship, items, time or weather, habitat and park achievements.
+- **Legends.** Ten legendary and five mythical **trails** (rank 4 and 5): restore the habitat, gather clues
+  on expeditions, win the guardian's trust in a story scene, and give it a shrine.
+- **Shinies.** Wild shiny Pokémon on expeditions and in eggs, with a Shiny Sign meter.
+- **A living calendar.** Four seasons with migrating species, specialist staff and conservation spotlights.
+- **Show it.** A trainer card, a park snapshot and a book of cards you can share as a code (no server involved).
+- **Pokédex** of the roster (every species with Mystery Dungeon sprites), with research milestones.
+
+The park has its own section in the shared save, and its own music and sound effects (original scores per
+biome, weather beds and synthesised cries).
+
+## Run it
+
+You need a recent browser. For development, serve the folder with the small static server (it sends no-cache
+headers, so a reload always shows the latest code):
+
+```
+node tools/dev_server.js 8765        # serves the repository root on http://127.0.0.1:8765
+```
+
+| Page | URL | What it is |
+| --- | --- | --- |
+| The park | `http://127.0.0.1:8765/dev-park.html` | Sign in or play as a guest (not saved), choose a starter |
+| The park, Dev mode | `http://127.0.0.1:8765/dev-park.html?dev` | A sandbox save with a DEV popup (scenarios, a clock, labs); never shipped in `park.html` |
+| One expedition walk | `http://127.0.0.1:8765/dev-explore.html?biome=forest&seed=7` | The walk on its own (add `&auto=1&reveal=1` to skip the setup) |
+| PokéSurvivor | `http://127.0.0.1:8765/dev.html` (source) or `index.html` (built) | The linked roguelike |
+
+You can also double-click `dev-park.html`: everything works from `file://` (metadata is in `.js`, not `.json`).
+
+Park controls: click or tap a Pokémon to inspect it, drag to pan, wheel or pinch to zoom, and use the bar at the bottom
+(Park, Residents, Expedition, Evolve, Pokédex, Bag, Edit). In a walk: `W` `A` `S` `D` or arrows to move, `E` to interact,
+`1` `2` `3` for abilities, `B` `M` `T` for berries, medicine and bait, `I` for the Pocket, `R` twice to retreat; on a phone a
+floating joystick, a prompt to tap and on-screen buttons. A **Next up** card in the Park popup tells a new player what to do first.
+
+### Tests
+
+```
+node --test tests/*.test.cjs         # 1171 tests: rules, saves, link, UI (jsdom) and the walk
+```
+
+The DOM tests need [jsdom](https://github.com/jsdom/jsdom), which is not a dependency of the repository: put it in `node_modules`, or
+set `JSDOM_PATH` to a folder that contains it (without it those tests are skipped). The browser smoke runs use headless Chrome
+through `puppeteer-core` (`tools/smoke_park.js`; its header lists every mode, for example `SMOKE_WALK=http`, `SMOKE_DEV=http`,
+`SMOKE_LINK=http`, with `SMOKE_VIEWPORT=390x844`).
+
+### Release build of the park
+
+`node tools/build_park.js` bundles `dev-park.html` into `park.html`, `js/park.min.js` and `park-version.json` (the dev block is
+stripped, and the build refuses to go on if anything dev is left in). Those files are generated: edit `dev-park.html`, never `park.html`.
+
+### Where to read more
+
+All of it is in [docs/Pokemon_Park_Game_Design_Document.md](docs/Pokemon_Park_Game_Design_Document.md): the real-time walk (section 5.6),
+the Nursery (7.3), the economy and the research tree (8), legend trails (9.3), the trainer card (16.2), parks and ranks (17.2), **Dev mode**
+(18), audio (19), the Survivor link (20), shiny encounters (21) and what is implemented (22). The playtest, economy and branch notes are in
+`docs/park-*.md`.
+
+## PokéSurvivor, the linked game
+
+PokéSurvivor is a Pokémon bullet-heaven in the style of Survivor.io and Megabonk, with a roguelike layer, **967 Pokémon from all
+9 generations**, shinies and a gacha by region. The park and PokéSurvivor are **linked** through one account and one save:
+
+- **Supplies from your runs.** A signed-in PokéSurvivor run of 2 minutes or more sends berries, coins and a little research to the park.
+- **Companions.** A species you own in PokéSurvivor can be invited into the park once (a copy: your collection is never changed).
+- **Back to PokéSurvivor.** A weekly gacha ticket by park rank, titles earned in the park, park **partners** that can join you in
+  PokéSurvivor, and shinies shared between the two.
+
+**The hard rule: nothing the park owns ever applies inside a PokéSurvivor run** (no stats, no starting items, no extra life): it is
+tested in `tests/link-survivor.test.cjs`. See section 20 of the design document and `js/link/`.
+
+## Playing PokéSurvivor
 
 Double-click `index.html`. Create an account or enter as a guest, take the
 personality quiz, and head into the dungeon.
@@ -104,32 +190,46 @@ the font (OFL), and the Pokémon trademarks have their own terms: see
 **The only official website is [pokesurvivor.com](https://pokesurvivor.com).**
 The game is and will stay free: if someone asks you to pay, it isn't us.
 
+## Notices
+
+> **Authorship**
+>
+> The source code and original music of PokéSurvivor are written and owned by
+> **Jonathan Piera Torregrosa**, owner of this GitHub account (JPTER78) and of
+> pokesurvivor.com. Google copyright removal request **4-2352000042234**
+> (against pokesurvivor.co) was submitted by me.
+
+> **Crypto disclaimer**
+>
+> PokéSurvivor has **no official cryptocurrency, token or NFT**, and I have not
+> created any. Any token using the game's name was created by third parties.
+> **I take no responsibility for any purchase, sale or investment** you make
+> with them, and nothing here is investment advice. The game is free and will
+> stay free.
+
 ## Structure
 
 ```
-index.html              screens + load order
-css/style.css           Mystery Dungeon style interface
+dev-park.html           the park page (loads each script; park.html is generated from it)
+dev-explore.html        the expedition walk on its own
+index.html, dev.html    PokéSurvivor (index.html is generated from dev.html: edit dev.html)
+css/                    style.css (PokéSurvivor), park.css, park-dev.css
 assets/pokemon/{dex}/   PMD sprite sheets (Idle, Walk, Attack, Shoot, Charge, Hurt, Faint)
 assets/pokemon/{dex}/s/ the same sheets, shiny
+assets/park/            the park's hand-made art (props, tiles, icons, buildings, biomes...), with code-drawn fallbacks
 assets/fonts/           Pixelify Sans (OFL) and a version with redrawn digits (tools/make_font.py)
 js/
-  net/      social (nickname, friends, rooms), net (WebRTC + relay),
-            coop (group run), ranking
-  core/     util, db (save), audio (synth + effects), input,
-            sprites (PMD animator), camera
-  data/     pokedex*, sprites-meta*, moves, starters (+ quiz), enemies,
-            upgrades, music (scores)
-  world/    tiles (pixel art in code), world (terrain, objects, collisions)
-  entities/ player, enemy, projectile, pickup, fx
-  systems/  combat, spawner, levelup, gacha
-  link/     the Sanctuary link with Pokémon Park: numbers, pure rules, the park's side
-  ui/       icons (pixel art), ui, hud, login, test, menu, gacha-ui, run-ui,
-            social-ui, ranking-ui
-  game.js   flow and main loop
-tools/      scripts that regenerate the files marked with *
+  park/     the park: rules and numbers (park, habitats, economy, research, legends, breeding, wild, expedition...)
+  explore/  the real-time expedition walk (map generation, session, team, HUD, render)
+  ui/park-*.js   the park's screens (the scene, the popups, the Pokédex, the Next up and trainer cards)
+  link/     the link between the two games: numbers, pure rules, the park's side
+  core/     util, db (save), audio, input, sprites (PMD animator), camera
+  data/     pokedex*, sprites-meta*, moves, starters, enemies, upgrades, music
+  net/, world/, entities/, systems/, ui/, game.js   PokéSurvivor (social, co-op, ranking, world, combat, gacha, menus)
+docs/       the park design document and the playtest, economy and push notes
+tests/      node:test suites (rules, saves, link, jsdom UI) and tools/smoke_park.js (browser)
+tools/      scripts that regenerate the files marked with *, the builds, the dev server and the smoke runs
 ```
-
-Pokémon Park test pages: `dev-park.html` (the park; add `?dev` for **Dev mode**, a sandbox save with a DEV popup, never shipped in `park.html`: see section 18 of `docs/Pokemon_Park_Game_Design_Document.md`) and `dev-explore.html` (the expedition walk). The two games share one save and are linked (supply deliveries from runs, companions from your collection, a weekly gift and titles, park partners, shared shinies) with the hard rule that **no park advantage ever applies inside a run**: see section 20 of `docs/Pokemon_Park_Game_Design_Document.md`, `js/link/` and `tests/link-*.test.cjs` (the browser run is `SMOKE_LINK=http node tools/smoke_park.js`, see its header). Wild **shiny Pokémon** on expeditions and in eggs (the Shiny Sign meter, the pity, the catch rules, what a shiny keeps, the Pokédex records, the Shiny lab of Dev mode) are section 21 of the same document, `js/park/shiny*.js`, `tests/park-shiny*.test.cjs` and `SMOKE_SHINY=http node tools/smoke_park.js`; the art to generate for them is section 15 of `docs/ART_PROMPTS.md`. **Visitor requests** (each park's board of goals, rewards, rerolls, the Request lab of Dev mode) and **resident nicknames** are sections 8.2 and 4.2 of the same document, `js/park/requests*.js`, `js/ui/park-requests-ui.js`, `tests/park-requests*.test.cjs`, `tests/park-nick.test.cjs` and `SMOKE_REQUESTS=http node tools/smoke_park.js`. The **Research Lab** and the **research tree** (19 small permanent bonuses in four branches, bought with research in a rank 3 building whose level opens the deeper tiers, priced by one scale constant, `RP_MUL` in `js/park/research-config.js` (about 42 hours of play for everything), shared by every park, with its own save merge, the Research lab of Dev mode and a model of how much research a player earns) are sections 3.3, 8.4 and 18 of the same document, `js/park/research*.js`, `js/ui/park-research-ui.js`, `tests/park-research*.test.cjs` and `SMOKE_RESEARCH=http node tools/smoke_park.js`; the four branch icons to generate are section 16 of `docs/ART_PROMPTS.md`. The **legend trails** (fifteen five-step stories that end with a legendary or mythical guardian choosing to stay: regional research, restoration objectives, clue fragments from expeditions, a trust scene of three rounds, a Guardian shrine and a protected home; never a gacha prize, a Survivor partner or a shiny; the Legends lab of Dev mode) are sections 9.3, 3.5 and 10.4 of the same document, `js/park/legends*.js`, `js/ui/park-legends-ui.js`, `tests/park-legends*.test.cjs` and `SMOKE_LEGENDS=http node tools/smoke_park.js`; the art to generate for them is section 17 of `docs/ART_PROMPTS.md`. The **favourite partner** (one account-wide favourite chosen for love, not power; four bond tiers that unlock small bounded team bonuses, a few short lines for every personality and event in speech bubbles, a bond moment the first time a friendship reaches a new tier, the animation variations; park save version 18; the Bond lab of Dev mode) is sections 4.2, 6.2 and 10.4 of the same document, `js/park/bond-config.js`, `dialogue-config.js`, `dialogue.js`, `partner.js`, `talk.js`, `bubbles.js`, `js/ui/park-bond-ui.js`, `tests/park-bond*.test.cjs` and `SMOKE_BOND=http node tools/smoke_park.js`; its one optional icon is section 18 of `docs/ART_PROMPTS.md`. The **trainer card and park snapshot** (the social layer before visits or trading: a profile with a name, a motto, an earned title and up to three Pokémon on show, a share code and a picture of the card or of one park, a box to look at another trainer's code that only reads it, and a book of up to eight kept cards; nothing of value in a code, no server, no reward, nothing inside Survivor; park save version 20) is section 16.2 of the same document, `js/park/trainer-config.js`, `js/park/trainer.js`, `js/ui/park-trainer-ui.js`, `tests/park-trainer*.test.cjs` and `SMOKE_SOCIAL=http node tools/smoke_park.js`. The **last four buildings** (Training Yard: limited practice sessions; Workshop: crafts 20% cheaper; Conservation Office: releases pay 25% more research with a higher daily limit; Trade Station: one more visitor request and free reroll; each changes one existing system and is neutral without it, with a map plot each; park save version 21) are section 3.3.1 of the same document, `js/park/facilities*.js`, `js/ui/park-facilities-ui.js`, `tests/park-facilities*.test.cjs` and `SMOKE_FACILITIES=http node tools/smoke_park.js`; **how many buildings a park can hold** is one switch, `ACTIVE` in `js/park/land-policy.js` (A accept, **B** one more land slot at the last size step where five buildings do not fit, the default, or C the habitat is free), explained with the tables and what a flip does to a save in section 22.5, `tests/park-land-policy.test.cjs`. The **walk's hand-made art** (tiles, gates, camps, sites, scenery) is checked in every biome by `SMOKE_WALK=http|file node tools/smoke_park.js`; the dev pages load `assets/park/manifest.js?v=<fingerprint>`, rewritten by `node tools/make_park_manifest.js` (and `prepare_park_art.js`), so a browser that cached an older art list cannot keep drawing newer art in code. `node tools/dev_server.js [port]` is a static server with no caching for trying the pages (the Python one lets a browser keep old scripts for hours). The walk's **hazard patches** are code-drawn pools (`js/explore/hazard-art.js`, `tests/explore-hazard-art.test.cjs`) until the `haz-*` strips of `docs/ART_PROMPTS.md` 7.2 and 13.6 are delivered. The **twelve last evolution achievements** (the ones once listed as not available: towers, candy, showcase, recoil moves, a Nincada's shell, a Milcery's spin, agile styles, a night at the Training Yard, a co-op run, Bisharp, a Shelmet stand-in) are in section 6.3, `js/park/milestones*.js`, `js/ui/park-milestones-ui.js` and `tests/park-milestones*.test.cjs`; a new game starts with a **Welcome Center** (10.2, `tests/park-new-game.test.cjs`); the park has its own **changelog** (`js/park/changelog.js`, the "What's new in the park" card of the Account popup, `tests/park-changelog.test.cjs`) and its DEV popup has a **land policy switch** (18.3).
 
 `*` = generated. To rebuild them (needs Python 3 + Pillow and the internet, only that once):
 
