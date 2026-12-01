@@ -1334,6 +1334,43 @@ test(
 );
 
 test(
+  "Training Yard: the profile shows the role mastery (tier, what it gives, how far the next one is), and the Land card has the level and its upgrade",
+  opts,
+  async () => {
+    const t = await bootClean();
+    const p = t.park(),
+      pk = p.parks[0],
+      F = t.G.Park.Facilities;
+    p.rep = 999;
+    p.coins = 5000;
+    p.rp = 500;
+    pk.size = 7;
+    t.G.Park.Habitats.build(p, pk, "training_yard");
+    const r = p.residents[0];
+    r.cnt["practice:" + r.role.toLowerCase()] = 8;
+    t.ui.open("profile", r.id);
+    const m = t.q('.pk-pop:not(.under) [data-mastery]');
+    assert.ok(m, "the profile has the mastery line");
+    assert.equal(m.dataset.tier, "2");
+    assert.match(m.textContent, /Skilled/);
+    assert.match(m.textContent, /ability cooldowns 6% shorter on a walk, park job \+10%/);
+    assert.match(m.textContent, /12 more sessions as a .* to Master/);
+    t.ui.closeAll();
+    t.ui.open("land");
+    const card = () => t.q('.pk-pop:not(.under) [data-yard-upgrade]');
+    assert.ok(card(), "the Land card has the Yard's level");
+    assert.match(card().textContent, /level 1\/3/);
+    const coins = p.coins;
+    t.click('.pk-pop:not(.under) [data-act="yard-upgrade"]');
+    assert.equal(F.yardLevel(pk), 2, "the upgrade is bought from the card");
+    assert.equal(coins - p.coins, 240);
+    assert.match(card().textContent, /level 2\/3/);
+    assert.deepEqual(t.errors, []);
+    t.close();
+  },
+);
+
+test(
   "park goals: a card in the Park popup lists today's and this week's goals with bars; a done goal raises the bar's alert, and Claim pays it once",
   opts,
   async () => {

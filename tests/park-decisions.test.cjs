@@ -70,6 +70,17 @@ test('GOALS (2026-12-01, F-DAILY and F-CAL): small on purpose: a day pays at mos
   assert.ok(GC.WEEKLY_MAX.rep + 0 < P.RequestsConfig.REP_DAILY_CAP);
 });
 
+test('MASTERY and YARD LEVELS (2026-12-01, F-MAST and F-BLD): tiers at 3, 8 and 20 sessions, cooldowns at most 10% shorter, a park job at most 15% better; a Yard of level 3 hosts 5 sessions a day', () => {
+  const FC = P.FacilitiesConfig;
+  assert.deepEqual(clone(FC.MASTERY.tiers.map(t => t.at)), [3, 8, 20]);
+  assert.deepEqual(clone(FC.MASTERY.tiers.map(t => t.name)), ['Apprentice', 'Skilled', 'Master']);
+  assert.deepEqual(clone(FC.MASTERY.cdMul), [0.97, 0.94, 0.9]);
+  assert.deepEqual(clone(FC.MASTERY.jobMul), [1.05, 1.1, 1.15]);
+  assert.deepEqual(clone(FC.YARD.levels.slice(1).map(l => l.perDay)), [3, 4, 5]);
+  assert.deepEqual(clone(FC.YARD.levels.slice(2).map(l => l.up)), [{ rank: 3, coins: 240, rp: 40 }, { rank: 4, coins: 480, rp: 90 }]);
+  assert.equal(FC.YARD.MAX_LEVEL, 3);
+});
+
 test('LOCKED: land policy B ships (one more land slot at the last size step where five buildings do not fit)', () => {
   assert.equal(P.LandPolicy.ACTIVE, 'B');
   assert.equal(P.LandPolicy.active, 'B');

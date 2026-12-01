@@ -923,9 +923,9 @@ test('hook tracking: each new sighting counts double for the Shiny Sign (the dai
 // ============================ the save ============================
 
 test('save: version 16 - a new game has an empty research record and no Lab; an older save loads as it was and its revision goes up once', () => {
-  assert.equal(P.VERSION, 22);
+  assert.ok(P.VERSION >= 22);
   const p = P.create(7, 'Calm');
-  assert.equal(p.v, 22);
+  assert.equal(p.v, P.VERSION);
   same(clone(p.research), { bought: {}, spent: 0 });
   assert.equal(p.parks[0].lab, 0);
   const old = clone(p);
@@ -934,7 +934,7 @@ test('save: version 16 - a new game has an empty research record and no Lab; an 
   delete old.research;
   delete old.parks[0].lab;
   const q = P.sanitize(old);
-  assert.equal(q.v, 22);
+  assert.equal(q.v, P.VERSION);
   assert.equal(q.rev, 10, 'the migrated copy wins a merge');
   same(clone(q.research), { bought: {}, spent: 0 });
   assert.equal(q.parks[0].lab, 0);

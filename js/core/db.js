@@ -308,6 +308,7 @@ G.DB = (() => {
       if (r.park && loser && G.Park && G.Park.Staff && G.Park.Staff.mergeInto) G.Park.Staff.mergeInto(r.park, loser);
       if (r.park && loser && G.Park && G.Park.Seasons && G.Park.Seasons.mergeInto) G.Park.Seasons.mergeInto(r.park, loser);
       if (r.park && loser && G.Park && G.Park.Goals && G.Park.Goals.mergeInto) G.Park.Goals.mergeInto(r.park, loser);
+      if (r.park && loser && G.Park && G.Park.Facilities && G.Park.Facilities.mergeInto) G.Park.Facilities.mergeInto(r.park, loser); // the higher Training Yard levels (charged in research)
       if (r.park && loser && G.Park && G.Park.Trainer && G.Park.Trainer.mergeInto) G.Park.Trainer.mergeInto(r.park, loser);
     }
     // Survivor link: a union / max merge (G.Link.merge): no device can undo a claim, a companion or a partner unlock of another.

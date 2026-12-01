@@ -29,6 +29,35 @@ G.Park.FacilitiesConfig = (() => {
     friend: 2, // friendship of a session (traits: quick_bond adds its 25%)
     perDay: 3, // sessions a Yard hosts per local day
     count: "yard", // the resident's counter (r.cnt.yard) and `practice_<role>`
+    MAX_LEVEL: 3,
+    /**
+     * The levels of the building (feature program F-BLD, the Research Lab's pattern): level 1 is the building itself (the numbers above are its
+     * row); each upgrade costs coins AND research and a reputation rank, and a Yard hosts more sessions a day and pays a little more experience.
+     * `xpLate` is the experience from level 50 (the Yard never replaces the trail). `up` = the price of REACHING the level.
+     */
+    levels: [
+      null,
+      { perDay: 3, xp: 14, xpLate: 7, upkeep: 1 },
+      { perDay: 4, xp: 17, xpLate: 8, upkeep: 1.5, up: { rank: 3, coins: 240, rp: 40 } },
+      { perDay: 5, xp: 20, xpLate: 10, upkeep: 2, up: { rank: 4, coins: 480, rp: 90 } },
+    ],
+  };
+  /**
+   * ROLE MASTERY (feature program F-MAST, design 6.1): a resident that practises in the Yard builds a record in the role it holds
+   * (`r.cnt["practice:<role>"]`, one session a day at most, so a tier is a matter of days). The record becomes a tier, and a tier a SMALL permanent
+   * bonus that only applies while the resident still holds that role, through one accessor (facilities.js `masteryEffect`):
+   *   cdMul   every ability cooldown of the walk (the host passes it with the traits: keen scout x0.9 stacks with it, never below x0.6 together with the partner)
+   *   jobMul  the output of its park job (habitats.js effects, with the green-thumb trait)
+   * Tier names are Apprentice, Skilled and Master; `at` is the number of sessions in that role.
+   */
+  const MASTERY = {
+    tiers: [
+      { at: 3, name: "Apprentice" },
+      { at: 8, name: "Skilled" },
+      { at: 20, name: "Master" },
+    ],
+    cdMul: [0.97, 0.94, 0.9],
+    jobMul: [1.05, 1.1, 1.15],
   };
   const WORKSHOP = {
     id: "workshop",
@@ -58,5 +87,5 @@ G.Park.FacilitiesConfig = (() => {
   };
   const IDS = [YARD.id, WORKSHOP.id, OFFICE.id, STATION.id];
 
-  return { YARD, WORKSHOP, OFFICE, STATION, IDS };
+  return { YARD, MASTERY, WORKSHOP, OFFICE, STATION, IDS };
 })();

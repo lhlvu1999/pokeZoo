@@ -212,7 +212,8 @@ G.Park.Habitats = (() => {
     for (const r of onDuty(p, pk)) {
       const sk = S().skill(r.dex);
       if (!sk) continue;
-      const jm = G.Park.Traits ? G.Park.Traits.jobMul(r) : 1; // green_thumb: its job gives a little more (traits.js)
+      let jm = G.Park.Traits ? G.Park.Traits.jobMul(r) : 1; // green_thumb: its job gives a little more (traits.js)
+      if (G.Park.Facilities) jm *= G.Park.Facilities.masteryEffect(r, 'jobMul'); // role mastery from the Training Yard (facilities.js)
       for (const k in sk.fx) fx[k] += sk.fx[k] * jm;
       who.push({
         name: r.nick || S().name(r.dex),
@@ -236,7 +237,7 @@ G.Park.Habitats = (() => {
     const base = biomeOf(pk).upkeep,
       size = grown(pk).upkeep;
     const dec = D() ? D().upkeepOf(pk) : { coins: 0, berries: 0 }; // lamps, heaters, feeders... (decor-config.js)
-    const bld = id => (id === 'nursery' ? G.Park.Nursery.upkeepOf(pk) : id === 'research_lab' ? RES().labUpkeep(pk) : BUILDINGS[id].upkeep);
+    const bld = id => (id === 'nursery' ? G.Park.Nursery.upkeepOf(pk) : id === 'research_lab' ? RES().labUpkeep(pk) : id === 'training_yard' && G.Park.Facilities ? G.Park.Facilities.yardUpkeep(pk) : BUILDINGS[id].upkeep);
     const cut = p && RES() ? RES().effect(p, 'upkeep') : 1; // research "energy savings": x0.9 (1 = no research)
     return {
       coins: Math.round((base.coins + size.coins + pk.buildings.reduce((t, id) => t + bld(id), 0) + dec.coins) * cut * 100) / 100,
@@ -471,6 +472,7 @@ G.Park.Habitats = (() => {
     pk.buildings.push(id);
     if (id === 'nursery') pk.nursery = 1; // level 1 (nursery.js)
     if (id === 'research_lab') pk.lab = 1; // level 1 (research.js)
+    if (id === 'training_yard') pk.yardLv = 1; // level 1 (facilities.js)
     return c;
   }
 

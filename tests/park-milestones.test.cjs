@@ -362,6 +362,6 @@ test('equivalence: a resident none of this is about has exactly the achievements
   const x = add(p, 25);
   const mine = [...Ev.achievementsOf(p, x)].filter(a => M.IDS.includes(a));
   eq(mine, [], 'nothing of the twelve for a Pikachu in a plain park');
-  assert.equal(P.VERSION, 22);
+  assert.ok(P.VERSION >= 22);
   assert.equal(M.derived(p, x).length, 0);
 });

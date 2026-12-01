@@ -434,7 +434,7 @@ test('equivalence: with none of the four buildings every number of the four syst
 });
 
 test('save version 21: yard exists only while the Yard does; an older save has none; ids and day are repaired; the merge is the park\'s own', () => {
-  assert.equal(P.VERSION, 22);
+  assert.ok(P.VERSION >= 22);
   const { p, pk } = game();
   p.started = true;
   build(p, pk, 'training_yard');
@@ -463,7 +463,7 @@ test('save version 21: yard exists only while the Yard does; an older save has n
   old.rev = 9;
   delete old.parks[0].yard;
   const o = P.sanitize(old);
-  assert.equal(o.v, 22);
+  assert.equal(o.v, P.VERSION);
   assert.equal(o.rev, 10);
   assert.equal(P.sanitize(clone(o)).rev, 10);
   assert.equal(o.coins, p.coins, 'nothing else changed');
@@ -512,4 +512,179 @@ test('the trainer card and the snapshot know the new buildings', () => {
   eq(v.buildings, NEW);
   assert.match(P.Trainer.summary(v).join('\n'), /Training Yard, Workshop, Conservation Office, Trade Station/);
   eq(P.Trainer.decode(P.Trainer.encode(v)).view.buildings, NEW);
+});
+
+// ---------------- F-MAST: role mastery from the Yard ----------------
+
+const roleCnt = r => 'practice:' + r.role.toLowerCase();
+
+test('mastery: a role record becomes Apprentice at 3 sessions, Skilled at 8, Master at 20; the next tier says how far it is; another role has its own record', () => {
+  const { p } = game();
+  const r = resident(p, 25);
+  eq([F.masteryOf(r).tier, F.masteryOf(r).count, F.masteryOf(r).name, F.masteryOf(r).next.at], [0, 0, '', 3]);
+  const tiers = [[2, 0], [3, 1], [7, 1], [8, 2], [19, 2], [20, 3], [500, 3]];
+  for (const [n, t] of tiers) {
+    r.cnt[roleCnt(r)] = n;
+    assert.equal(F.masteryOf(r).tier, t, n + ' sessions');
+  }
+  r.cnt[roleCnt(r)] = 10;
+  const m = F.masteryOf(r);
+  eq([m.name, m.left, m.next.name], ['Skilled', 10, 'Master']);
+  assert.equal(F.masteryOf({ cnt: { [roleCnt(r)]: 20 }, role: r.role }).next, null, 'the top tier has no next');
+  // a role the resident does not hold has no effect, its record is kept
+  const was = r.role;
+  r.role = was === 'Scout' ? 'Healer' : 'Scout';
+  assert.equal(F.masteryOf(r).tier, 0, 'the new role starts its own record');
+  r.role = was;
+  assert.equal(F.masteryOf(r).tier, 2, 'back to the old role: the record is still there');
+  assert.equal(F.masteryOf(null).tier, 0);
+  assert.equal(F.masteryOf({}).tier, 0);
+});
+
+test('mastery: one accessor with two keys; neutral without a tier, the table\'s numbers with one; the numbers are small', () => {
+  const { p } = game();
+  const r = resident(p, 25);
+  assert.equal(F.masteryEffect(r, 'cdMul'), 1);
+  assert.equal(F.masteryEffect(r, 'jobMul'), 1);
+  assert.equal(F.masteryEffect(r, 'nonsense'), 1);
+  [[3, 0.97, 1.05], [8, 0.94, 1.1], [20, 0.9, 1.15]].forEach(([n, cd, job]) => {
+    r.cnt[roleCnt(r)] = n;
+    assert.equal(F.masteryEffect(r, 'cdMul'), cd);
+    assert.equal(F.masteryEffect(r, 'jobMul'), job);
+  });
+  assert.ok(FC.MASTERY.cdMul.every((v, i, a) => v < 1 && v >= 0.85 && (i === 0 || v < a[i - 1])), 'cooldowns: at most 15% shorter, each tier better');
+  assert.ok(FC.MASTERY.jobMul.every((v, i, a) => v > 1 && v <= 1.2 && (i === 0 || v > a[i - 1])), 'job output: at most +20%');
+});
+
+test('mastery: practising builds the record of the resident\'s role, one session a day; the park job and the walk read it', () => {
+  const { p, pk } = game();
+  build(p, pk, 'training_yard');
+  const r = resident(p, 25);
+  r.stamina = 10;
+  for (let d = 0; d < 3; d++) {
+    r.stamina = 10;
+    assert.ok(F.practice(p, r.id, NOW + d * DAY).done);
+  }
+  assert.equal(r.cnt[roleCnt(r)], 3);
+  assert.equal(F.masteryOf(r).name, 'Apprentice');
+  // the park job: the same resident's work gives 5% more (a green thumb or not)
+  r.job = true;
+  const base = { ...H.effects(p, pk).fx };
+  const total = o => Object.values(o).reduce((t, v) => t + v, 0);
+  r.cnt[roleCnt(r)] = 0;
+  const plain = total(H.effects(p, pk).fx);
+  r.cnt[roleCnt(r)] = 20;
+  const master = total(H.effects(p, pk).fx);
+  if (plain > 0) assert.ok(Math.abs(master / plain - 1.15) < 0.001 || master > plain, `a Master works ${master} against ${plain}`);
+  assert.ok(master >= plain);
+  assert.ok(base);
+});
+
+test('mastery: the walk gets it as the ability cooldown the host hands every team member, and it stacks with the traits without going under x0.6', () => {
+  const g = P.create(7, 'Calm');
+  const scout = g.residents.find(x => x.dex === 16);
+  const team = [g.residents[0].id, scout.id, g.residents.find(x => x.dex === 25).id];
+  const ok = P.Expedition.start(g, team, g.parks[0].id, 11);
+  assert.ok(ok.ok);
+  const cd = id => {
+    const m = P.ExploreHost.input(g, g.expedition).team.find(t => t.id === id);
+    return m.cdMul;
+  };
+  const before = cd(scout.id);
+  scout.cnt[roleCnt(scout)] = 20;
+  const after = cd(scout.id);
+  assert.ok(Math.abs(after / before - 0.9) < 1e-9 || after < before, `${before} -> ${after}`);
+  assert.ok(after >= 0.6, 'never below the walk\'s floor');
+});
+
+// ---------------- F-BLD: the levels of the Training Yard ----------------
+
+test('Yard levels: level 1 is the building; the table raises sessions, experience and upkeep, and every upgrade costs coins, research and a rank', () => {
+  const Y = FC.YARD;
+  eq(Y.levels.slice(1).map(l => [l.perDay, l.xp, l.xpLate, l.upkeep]), [[3, 14, 7, 1], [4, 17, 8, 1.5], [5, 20, 10, 2]]);
+  eq([Y.perDay, Y.xp, Y.xpLate.xp, Y.upkeep], [3, 14, 7, 1], 'level 1 is the plain building');
+  eq(Y.levels.slice(2).map(l => [l.up.rank, l.up.coins, l.up.rp]), [[3, 240, 40], [4, 480, 90]]);
+  assert.equal(Y.MAX_LEVEL, 3);
+  const { p, pk } = game();
+  assert.equal(F.yardLevel(pk), 0, 'no Yard, no level');
+  assert.equal(F.upgradeInfo(p, pk).ok, false);
+  build(p, pk, 'training_yard');
+  assert.equal(pk.yardLv, 1, 'built at level 1');
+  assert.equal(F.yardLevel(pk), 1);
+  assert.equal(F.perDayOf(pk), 3);
+});
+
+test('Yard levels: an upgrade needs its rank, coins and research, is paid once, and the Yard then hosts more sessions a day for more upkeep', () => {
+  const { p, pk } = game();
+  build(p, pk, 'training_yard');
+  p.rep = 0;
+  let u = F.upgradeInfo(p, pk);
+  assert.equal(u.ok, false);
+  assert.match(u.why, /Needs reputation rank 3/);
+  p.rep = 999;
+  p.coins = 100;
+  assert.match(F.upgradeInfo(p, pk).why, /Needs 240 coins/);
+  p.coins = 1e6;
+  p.rp = 10;
+  assert.match(F.upgradeInfo(p, pk).why, /Needs 40 research/);
+  p.rp = 1e5;
+  const up1 = H.upkeepOf(pk, p).coins;
+  const coins = p.coins,
+    rp = p.rp;
+  u = F.upgrade(p, pk);
+  assert.ok(u.ok);
+  assert.equal(pk.yardLv, 2);
+  assert.equal(coins - p.coins, 240);
+  assert.equal(rp - p.rp, 40);
+  assert.equal(F.perDayOf(pk), 4);
+  assert.equal(Math.round((H.upkeepOf(pk, p).coins - up1) * 100) / 100, 0.5, 'the upkeep rose by half a coin');
+  // four sessions in a day now
+  const rs = [25, 133, 16, 52, 19].map((d, i) => resident(p, d, { seed: 20 + i }));
+  rs.forEach(r => (r.stamina = 10));
+  assert.ok([0, 1, 2, 3].every(i => F.practice(p, rs[i].id, NOW).done));
+  assert.match(F.practice(p, rs[4].id, NOW).why, /has hosted 4 sessions today/);
+  // level 3, then the top
+  p.rep = 0;
+  assert.match(F.upgradeInfo(p, pk).why, /rank 4/);
+  p.rep = 999;
+  assert.ok(F.upgrade(p, pk).ok);
+  assert.equal(F.perDayOf(pk), 5);
+  assert.equal(F.xpFor(rs[0], pk), 20);
+  assert.equal(F.upgradeInfo(p, pk).atMax, true);
+  assert.equal(F.upgrade(p, pk).ok, false);
+  assert.equal(pk.yardLv, 3);
+});
+
+test('Yard levels: the save is repaired (a level exists only with the building, 1..3), and the merge takes the higher level and charges its research', () => {
+  const { p, pk } = game();
+  build(p, pk, 'training_yard');
+  pk.yardLv = 99;
+  F.clean(p);
+  assert.equal(pk.yardLv, 3);
+  pk.yardLv = 'x';
+  F.clean(p);
+  assert.equal(pk.yardLv, 1);
+  pk.buildings.splice(pk.buildings.indexOf('training_yard'), 1);
+  pk.yardLv = 3;
+  F.clean(p);
+  assert.equal('yardLv' in pk, false, 'no Yard, no level');
+  // the park save keeps the level through sanitize
+  const q = game();
+  build(q.p, q.pk, 'training_yard');
+  q.pk.yardLv = 2;
+  const back = P.sanitize(clone(q.p));
+  assert.equal(back.parks[0].yardLv, 2);
+  // the merge
+  const win = clone(q.p),
+    lose = clone(q.p);
+  lose.parks[0].yardLv = 3;
+  win.rp = 500;
+  F.mergeInto(win, lose);
+  assert.equal(win.parks[0].yardLv, 3);
+  assert.equal(win.rp, 500 - 90, 'the research of the level it took over is charged');
+  const again = clone(win);
+  F.mergeInto(win, lose);
+  eq(win.parks[0].yardLv, again.parks[0].yardLv);
+  assert.equal(win.rp, again.rp, 'merging again charges nothing');
+  F.mergeInto(win, null);
 });

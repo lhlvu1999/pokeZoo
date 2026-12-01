@@ -138,7 +138,7 @@ G.Park.ExploreHost = (() => {
           level: r.lvl,
           friendship: r.friend,
           stamina: r.stamina,
-          cdMul: P().Partner.combineCd(P().Traits.cdMul(r), pf.cd), // inherited traits (traits.js): keen scout cools abilities faster (and a partner of tier 2+: 5% more, never below 0.6x)...
+          cdMul: P().Partner.combineCd(P().Traits.cdMul(r) * (P().Facilities ? P().Facilities.masteryEffect(r, "cdMul") : 1), pf.cd), // inherited traits (traits.js): keen scout cools abilities faster (and a partner of tier 2+: 5% more, never below 0.6x)...
           restMul: P().Partner.combineRest(P().Traits.restMul(r), pf.rest), // ...swift recovery rests better at camps (and a best-friend partner: +10%)
           ...(pf.cut ? { energyCut: pf.cut } : {}), // a best-friend partner's own ability costs 1 less energy
           ...(pf.lead ? { lead: true } : {}), // the partner is the leader by default (it is first in this list)

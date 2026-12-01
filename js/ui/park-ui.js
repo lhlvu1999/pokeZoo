@@ -1508,7 +1508,7 @@ G.ParkUI = (() => {
   const environmentBody = () =>
     backLink("park", "Park") + environmentCard(H.health(p, cur()));
   const landBody = () =>
-    backLink("park", "Park") + expandCard() + landCard(H.health(p, cur())) + ResearchUI.landCard(p, cur());
+    backLink("park", "Park") + expandCard() + landCard(H.health(p, cur())) + ResearchUI.landCard(p, cur()) + FacUI.landCard(p, cur());
 
   /**
    * The park switcher at the top of the Park popup: one chip per park (biome emblem, name, a health dot and, when that park
