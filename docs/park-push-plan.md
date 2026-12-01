@@ -4,11 +4,15 @@ Companion to [park-next-steps.md](./park-next-steps.md) (Phase 3 there points he
 **Nothing in this document has been run against a remote. No `git push` was made.** Facts below were read from the checkout at
 `~/Repo/Mino/pokesurvivor` on 2026-11-30 and re-checked with the commands shown.
 
+> **Decision 2026-12-01 (Bruce, later): one integration branch and one PR.** The canonical branch is **`cursor/park-social-trainer-card`** (linear, 28 commits since `11fe868c`, tip `152db038` before this docs commit) and it goes out as **one draft PR** (base `main`). The 7-slice stack below is now only a **historical map of which commit does what** (section 4); `park/00` to `park/06` are **not created**, and there is no separate slice 0 branch: base A is done by `git merge origin/main` **on the canonical branch itself** (one merge commit). The redundant local branch pointers were deleted and the stale staff worktree removed: see `docs/park-branch-policy.md`. **Push is still blocked on repo access** (the active `gh` account is `ble_axoncorp`, a second login `lhlvu1999` has no access either; nothing was pushed, no merge was started). The pre-flight of section 8.2 applies the moment Bruce says go.
+
 > **Decisions locked 2026-12-01 (Bruce): `auth: personal`, `base: A`** (details in section 8). Push as the **personal** GitHub account (never `ble_axoncorp`, never `git.taservs.net`); slice 0 is **option A**: merge `origin/main` into `park/00-english-base` (section 3), then rebase the park stack onto it. **Status 2026-12-01: blocked at pre-flight.** `gh auth status -h github.com` still shows only `ble_axoncorp`, `gh repo view JPTER78/pokesurvivor` returns "Could not resolve to a Repository" and `git ls-remote origin` returns "Repository not found", so `git fetch origin` cannot refresh `origin/main` (last fetched 2026-10-26, `bed34edb`) and the merge was **not started** (a merge against a stale `origin/main` would have to be redone). Nothing was pushed. Tip `a3b19c90` (plus a docs commit for this note), 26 commits since `11fe868c`, tests 1171/1171. What Bruce runs: section 8.1.
 
 > **Update 2026-11-30 (PPSL-13, push prep run):** the tip is now `968c2064` on `cursor/park-social-trainer-card`: **25 commits** since the merge base `11fe868c` (the 19 above plus `d3807c4d` product decisions locked, `068483fd` first hour: Next up, Survivor loop CTA, first-walk strip, `e336ee0d` backlog and polish docs, `1abed87c` polish 1, `bdbede11` backlog P0 done, `968c2064` the first-walk strip kept clear of the leader on phones). Tests **1171/1171**, 0 skipped. All 25 commits still carry `Co-authored-by:` (strip them as in 7.3). **Push attempt result: no write access, nothing was pushed** (`gh` is `ble_axoncorp`; `JPTER78/pokesurvivor` is not visible to it). Automation results: [park-playtest-automation.md](./park-playtest-automation.md). Slice mapping of the new commits: `d3807c4d` to slice 5; `068483fd`, `e336ee0d`, `1abed87c`, `bdbede11`, `968c2064` to slice 6.
 
 ## 0. TL;DR
+
+> **Superseded in part (2026-12-01):** the "7 stacked PRs" strategy below was replaced by **one integration branch and one PR** (see the decision at the top and section 8.2). Keep reading the rest for the facts (state, divergence, gates, PR body, auth).
 
 - **Recommended strategy:** push a backup of the branch first (after stripping the `Co-authored-by` trailers), then open **7 stacked PRs**, not one
   integration PR. The first slice has to reconcile the English-source conversion with the 36 Spanish commits `origin/main` gained since the branch
@@ -102,7 +106,7 @@ Shared Survivor files the park branch edits after the conversion (review aid):
 `git diff --stat 8619564a HEAD -- js/core js/world js/data/breeding.js js/game.js js/systems js/ui/menu.js js/ui/run-ui.js js/link js/ui/link-ui.js firestore.rules`
 (14 files, +2240 / -8; `js/data/breeding.js` is +981 of that: Nursery data).
 
-## 4. Slices (25 commits)
+## 4. Commit map (historical: the 7 slices are not branches any more; one branch, one PR)
 
 Line counts are `git show --stat` of each commit at the current SHAs. SHAs change when the trailers are stripped, so the branch commands in
 section 7 find each commit by its subject.
@@ -250,7 +254,7 @@ git update-ref -d refs/original/refs/heads/cursor/park-social-trainer-card
 # any new commit gets the trailer again from the Cursor hook: strip once more right before pushing.
 ```
 
-### 7.4 Cut the stack (after the strip; and after slice 0 is decided)
+### 7.4 Cut the stack (**not used**: kept only in case a stacked PR is wanted later) (after the strip; and after slice 0 is decided)
 
 ```bash
 cd ~/Repo/Mino/pokesurvivor
@@ -276,6 +280,8 @@ wc -l /tmp/park-paths.txt     # expect about 854
 ```
 
 ### 7.5 Push and open PRs (run only when you decide)
+
+> **Replaced by section 8.2** (one branch, one draft PR). The block below is the old 7-branch version, kept for reference only.
 
 ```bash
 cd ~/Repo/Mino/pokesurvivor
@@ -312,7 +318,7 @@ Notes:
 | --- | --- | --- |
 | Which account pushes | **`personal`**: the GitHub login that owns or collaborates on `JPTER78/pokesurvivor` (not `ble_axoncorp`, not `git.taservs.net`) | `gh auth status -h github.com` must show that login as active before any fetch or push |
 | Slice 0 | **`base A`**: `git merge origin/main` on `park/00-english-base` (75 conflicting paths as of the last fetch). Keep main's behaviour (Halloween event, ranking, co-op, mobile, cloud-read cuts); English source wins for strings; honour main's deletions (`firestore.rules`, `docs/FIREBASE.md`, `infra/coturn/*`); regenerate the generated files, never hand-merge them | work order in 8.2 |
-| Stack or fewer PRs | **still open** (default: 7 stacked drafts; slices 3 to 6 may become one PR if Bruce asks) | PRs 1 to 6 only when Bruce asks |
+| Stack or fewer PRs | **decided 2026-12-01 (later): one integration branch, one PR** (override of the 7-stack default) | the slice table in section 4 is a commit map only |
 | `version.json` reload | **accepted** as part of the slice 0 merge (base A): every player's page reloads once (`js/core/updater.js`) | draft PR 0 only; Bruce merges it |
 
 ### 8.1 What Bruce must run (blocked on access, 2026-12-01)
@@ -329,15 +335,13 @@ If the personal login is not `JPTER78` and the repo is private, the owner first 
 renamed or moved, send the new `owner/name` and the remote is changed (`git remote set-url origin https://github.com/<owner>/<name>.git`). With write access no fork is needed.
 Then say "go": the work order below runs in that order.
 
-### 8.2 Work order once access works (each milestone reports auth, fetch, SHA, test count, push URLs)
+### 8.2 Work order once access works (one branch, one PR; each milestone reports auth, fetch, SHA, test count, push URL)
 
-1. Pre-flight: `gh auth status` (not `ble_axoncorp`), `gh repo view ... viewerPermission` (WRITE or ADMIN), `git fetch origin`, refresh the divergence numbers against the tip, run the full test suite.
-2. `park/00-english-base`: the English conversion baseline (the non-park half of `8619564a`, split by path as in 7.4 if needed), then `git merge origin/main`; resolve; regenerate with
-   `node tools/build.js && node tools/export_data.js && python tools/make_seo_pages.py`; tests green; the conflict summary in `docs/park-slice0-merge-notes.md` (repo and parent store).
-3. Rebase the 26 park commits onto the slice 0 tip (options reported first if it is messy).
-4. Safety branch `backup/pre-strip-<short-sha>`, strip `Co-authored-by` (7.3), re-run the tests and the key smokes.
-5. Push `cursor/park-social-trainer-card` and `park/00-english-base` to `origin`; open **draft PR 0** only (base `main`, head `park/00-english-base`) when the merge is complete and the tests are green.
-   `--force-with-lease` only on branches Bruce owns after the strip; never `--force`.
+1. **Pre-flight:** `gh auth status -h github.com` (the personal account active, not `ble_axoncorp`), `gh repo view <upstream> --json viewerPermission` (WRITE or ADMIN), `git fetch origin`, refresh the divergence numbers against the tip, run the full test suite. If any of it fails, stop and report.
+2. **Safety and trailers:** `git branch backup/pre-strip-<short-sha>`, strip `Co-authored-by` from every commit since `11fe868c` (7.3: tree unchanged), re-run the tests. Done **before** the merge, so the merge commit is the only commit that is not a rewrite.
+3. **Base A, on the canonical branch:** `git merge origin/main` (about 75 conflicting paths as of the last fetch): main's behaviour kept (events, ranking, co-op, mobile, cloud-read cuts), English source wins for strings, main's deletions honoured (`firestore.rules`, `docs/FIREBASE.md`, `infra/coturn/*`); regenerate with `node tools/build.js && node tools/export_data.js && python tools/make_seo_pages.py` (never hand-merge generated files); `docs/park-slice0-merge-notes.md` (repo and parent store) records the conflict summary; full tests green, plus the default, WALK, DEV, PLOTS and LEGENDS smokes at the usual viewports.
+4. **Push:** `git push -u origin cursor/park-social-trainer-card`, then **one draft PR** (base `main`, head the canonical branch, title and body from section 6). Rename the branch (for example `park/integration`) only if Bruce asks, before the push. `--force-with-lease` only on a branch Bruce owns after a later strip; never `--force`.
+5. Nothing else is opened: no slice PRs.
 
 ### 8.3 Still open
 
