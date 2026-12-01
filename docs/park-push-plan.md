@@ -302,9 +302,11 @@ Notes:
 - Tidy later: `git worktree remove ../pokesurvivor-staff-events` and `git branch -D cursor/park-staff-seasons-events` once
   `git diff 5ad44d24 8d329b75 --stat` shows nothing you need.
 
-## 8. Decisions needed from Bruce
+## 8. Decisions from Bruce
 
-1. **Which account pushes**, and the owner's invite or fork route (7.1). Without it nothing can be pushed.
-2. **Slice 0, option A or B** (section 3): merge main into the English branch now, or wait for the English-source flip and rebase the park stack on it.
-3. **Stack or fewer PRs** (slices 3 to 6 may be merged into one).
-4. **When the English conversion may change `version.json`** (everyone's page reloads on merge).
+**Locked 2026-12-01:**
+
+1. **Auth:** **`personal`** GitHub account (`gh auth login -h github.com`, not `ble_axoncorp`).
+2. **Slice 0:** **`base A`** — merge `origin/main` into the English branch (`park/00-english-base`).
+3. **Stack or fewer PRs** — still open (default: 7 stacked drafts).
+4. **`version.json` reload** — accepted as part of slice 0 merge (base A).
